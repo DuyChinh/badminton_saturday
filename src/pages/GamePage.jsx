@@ -5,6 +5,8 @@ import { useAuth } from '../contexts/AuthContext';
 import api from '../api/axios';
 import MatchView from '../components/game/MatchView';
 import Leaderboard, { Avatar, TierBadge } from '../components/game/Leaderboard';
+import IdentityGate from '../components/game/IdentityGate';
+import { getGuest, registerGuest, guestHeaders } from '../game/guest';
 import { BOT_LEVELS } from '../game/ai';
 import { FORMATS } from '../game/physics';
 import { connectGame, closeGame } from '../game/net';
@@ -15,6 +17,11 @@ const STATUS_LABEL = { idle: 'Sẵn sàng', queue: 'Đang tìm trận', match: '
 export default function GamePage() {
   const { user, isAuthenticated } = useAuth();
   const isMember = isAuthenticated && user?.role === 'user';
+  // Not logged in as a member? Then the visitor plays as a guest under a chosen name.
+  const [guest, setGuest] = useState(getGuest);
+  const guestPlayer = isMember ? null : guest;
+  const hasPlayer = isMember || !!guestPlayer;
+  const [gate, setGate] = useState(null); // { pending?: () => void, rename?: boolean }
 
   const [active, setActive] = useState(null);
   const [format, setFormat] = useState('quick');
@@ -24,7 +31,7 @@ export default function GamePage() {
   const [board, setBoard] = useState([]);
   const [records, setRecords] = useState({});
   const [lobby, setLobby] = useState({ players: [], queue: 0, matches: 0 });
-  const [conn, setConn] = useState(isMember ? 'connecting' : 'off');
+  const [conn, setConn] = useState(hasPlayer ? 'connecting' : 'off');
   const [connError, setConnError] = useState(null);
   const [searching, setSearching] = useState(null);
   const [searchSecs, setSearchSecs] = useState(0);
@@ -42,7 +49,7 @@ export default function GamePage() {
   }, []);
 
   const localBotLevel = Number(localStorage.getItem('game_bot_level') || 1);
-  const botLevel = isMember ? profile?.botLevel || 1 : localBotLevel;
+  const botLevel = hasPlayer ? profile?.botLevel || 1 : localBotLevel;
 
   const loadBoard = useCallback(() => {
     api
@@ -55,16 +62,17 @@ export default function GamePage() {
   }, []);
 
   const loadMe = useCallback(() => {
-    if (!isMember) return;
+    if (!hasPlayer) return;
     api
-      .get('/game/me')
+      .get('/game/me', { headers: guestHeaders(guestPlayer) })
       .then((r) => {
         setProfile(r.data.profile);
         setMyRank(r.data.rank);
         setRecent(r.data.recent || []);
       })
       .catch(() => {});
-  }, [isMember]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPlayer, guestPlayer?.token]);
 
   useEffect(() => {
     loadBoard();
@@ -73,11 +81,11 @@ export default function GamePage() {
 
   // ---- realtime lobby
   useEffect(() => {
-    if (!isMember) {
+    if (!hasPlayer) {
       setConn('off');
       return undefined;
     }
-    const socket = connectGame();
+    const socket = connectGame(guestPlayer?.token);
     if (!socket) return undefined;
     socketRef.current = socket;
     setConn(socket.connected ? 'on' : 'connecting');
@@ -94,7 +102,7 @@ export default function GamePage() {
       },
       connect_error: (err) => {
         setConn('error');
-        setConnError(err?.message === 'MEMBERS_ONLY' ? 'Chỉ tài khoản thành viên mới chơi online được.' : err?.message === 'AUTH_REQUIRED' ? 'Phiên đăng nhập hết hạn, hãy đăng nhập lại.' : 'Không kết nối được máy chủ game. Đang thử lại…');
+        setConnError(err?.message === 'AUTH_REQUIRED' ? (guestPlayer ? 'Hồ sơ khách không còn hợp lệ, hãy đổi tên để tạo lại.' : 'Phiên đăng nhập hết hạn, hãy đăng nhập lại.') : 'Không kết nối được máy chủ game. Đang thử lại…');
       },
       lobby: (d) => setLobby(d),
       'session:replaced': () => {
@@ -136,7 +144,8 @@ export default function GamePage() {
       closeGame();
       socketRef.current = null;
     };
-  }, [isMember]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPlayer, guestPlayer?.token]);
 
   useEffect(() => {
     if (!searching) return undefined;
@@ -151,7 +160,7 @@ export default function GamePage() {
     return () => clearInterval(t);
   }, [incoming, outgoing]);
 
-  const myId = String(user?.id || user?._id || '');
+  const myId = isMember ? String(user?.id || user?._id || '') : guestPlayer?.id || '';
   const others = useMemo(() => lobby.players.filter((p) => p.userId !== myId), [lobby, myId]);
 
   // Let the lobby know while this member is busy with a bot match.
@@ -171,7 +180,23 @@ export default function GamePage() {
     }
     return { name: BOT_LEVELS[lvl - 1].bot };
   };
-  const playBot = (lvl) => setActive({ mode: 'bot', level: lvl, format, key: `bot-${lvl}-${Date.now()}`, opponent: pickBot(lvl) });
+  const startBot = (lvl) => setActive({ mode: 'bot', level: lvl, format, key: `bot-${lvl}-${Date.now()}`, opponent: pickBot(lvl) });
+
+  // Anyone can open the hub; playing needs an identity (account or a name).
+  const requirePlayer = (fn) => {
+    if (hasPlayer) fn();
+    else setGate({ pending: fn });
+  };
+  const playBot = (lvl) => requirePlayer(() => startBot(lvl));
+
+  const submitGuest = async (name) => {
+    const g = await registerGuest(name);
+    const pending = gate?.pending;
+    setGuest(g);
+    setGate(null);
+    toast.success(`Chào ${g.name}! Thành tích của bạn sẽ được lưu.`);
+    if (pending) pending();
+  };
 
   const findMatch = () => {
     const s = socketRef.current;
@@ -215,7 +240,7 @@ export default function GamePage() {
     loadBoard();
   };
 
-  const me = { name: user?.name || user?.username || 'Bạn', avatarUrl: user?.avatarUrl };
+  const me = guestPlayer ? { name: guestPlayer.name, avatarUrl: '' } : { name: user?.name || user?.username || 'Bạn', avatarUrl: user?.avatarUrl };
   const tier = tierOf(profile?.rating ?? 1000);
 
   if (active) {
@@ -228,7 +253,8 @@ export default function GamePage() {
         me={me}
         opponent={active.opponent}
         online={active.online}
-        loggedIn={isMember}
+        loggedIn={hasPlayer}
+        guestToken={guestPlayer?.token}
         onExit={exitMatch}
         onPlayAgain={(lvl) => {
           loadMe();
@@ -264,7 +290,7 @@ export default function GamePage() {
             </div>
           </div>
 
-          {isMember ? (
+          {hasPlayer ? (
             <div className="glass-card p-5 w-full lg:w-[340px] shrink-0">
               <div className="flex items-center gap-3">
                 <Avatar src={user?.avatarUrl} name={me.name} size={48} />
@@ -300,18 +326,30 @@ export default function GamePage() {
                   <div className="text-[10px] text-muted font-semibold">ĐẬP KM/H</div>
                 </div>
               </div>
+              {guestPlayer && (
+                <div className="mt-4 rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs text-muted leading-relaxed">
+                  Bạn đang chơi với tên <b className="text-main">{guestPlayer.name}</b> (khách). Thành tích vẫn được lưu; <b className="text-primary">đăng nhập</b> để gắn với tài khoản CLB và không lo mất khi đổi máy.
+                  <div className="mt-2 flex gap-2">
+                    <Link to="/login" className="btn-primary px-3 py-1.5 text-xs">Đăng nhập</Link>
+                    <button onClick={() => setGate({ rename: true })} className="btn-secondary px-3 py-1.5 text-xs cursor-pointer">Đổi tên</button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="glass-card p-5 w-full lg:w-[340px] shrink-0">
-              <div className="font-bold text-main">Muốn lên bảng xếp hạng?</div>
+              <div className="font-bold text-main">Vào sân thi đấu</div>
               <p className="text-sm text-muted mt-1">
-                {isAuthenticated ? 'Tài khoản quản trị không tham gia xếp hạng. Bạn vẫn có thể đấu với máy.' : 'Đăng nhập tài khoản thành viên để đấu online, lưu thành tích và leo hạng.'}
+                Đăng nhập để thành tích gắn với tài khoản CLB (khuyên dùng), hoặc đặt tên để chơi ngay. Cả hai cách đều lưu kết quả và lên bảng xếp hạng.
               </p>
               {!isAuthenticated && (
                 <Link to="/login" className="btn-primary mt-3 w-full">
-                  Đăng nhập
+                  Đăng nhập (khuyên dùng)
                 </Link>
               )}
+              <button onClick={() => setGate({})} className="btn-secondary mt-2 w-full cursor-pointer">
+                Đặt tên để chơi
+              </button>
             </div>
           )}
         </div>
@@ -340,7 +378,7 @@ export default function GamePage() {
           <div className="grid sm:grid-cols-2 gap-3">
             {BOT_LEVELS.map((l) => {
               const locked = l.id > botLevel;
-              const beaten = isMember ? (profile?.botWins?.[l.id - 1] || 0) > 0 : l.id < botLevel;
+              const beaten = hasPlayer ? (profile?.botWins?.[l.id - 1] || 0) > 0 : l.id < botLevel;
               return (
                 <button
                   key={l.id}
@@ -358,7 +396,7 @@ export default function GamePage() {
                   <div className="font-display text-lg font-extrabold text-main mt-1">{l.name}</div>
                   <div className="text-[13px] text-muted mt-0.5">{l.bot}{clubNames.length > 0 && ' & các bot thành viên'}</div>
                   <div className="text-[12px] text-muted mt-2 leading-snug">{locked ? `Thắng cấp ${l.id - 1} để mở` : l.desc}</div>
-                  {isMember && profile?.botWins?.[l.id - 1] > 0 && <div className="mt-2 text-[11px] font-bold text-primary">Đã thắng {profile.botWins[l.id - 1]} lần</div>}
+                  {hasPlayer && profile?.botWins?.[l.id - 1] > 0 && <div className="mt-2 text-[11px] font-bold text-primary">Đã thắng {profile.botWins[l.id - 1]} lần</div>}
                 </button>
               );
             })}
@@ -373,16 +411,19 @@ export default function GamePage() {
               <p className="text-sm text-muted">Solo với thành viên đang online.</p>
             </div>
             <span className={`text-[11px] font-bold rounded-full px-2.5 py-1 ${conn === 'on' ? 'bg-primary/15 text-primary' : conn === 'off' ? 'bg-surface text-muted' : 'bg-warn/15 text-warn'}`}>
-              {conn === 'on' ? '● Đã kết nối' : conn === 'off' ? 'Cần đăng nhập' : conn === 'error' ? 'Lỗi kết nối' : 'Đang kết nối…'}
+              {conn === 'on' ? '● Đã kết nối' : conn === 'off' ? 'Cần có tên' : conn === 'error' ? 'Lỗi kết nối' : 'Đang kết nối…'}
             </span>
           </div>
 
-          {!isMember ? (
+          {!hasPlayer ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center rounded-2xl bg-surface p-6">
               <div className="text-4xl mb-2">🏸</div>
-              <div className="font-bold text-main">Đăng nhập để đấu online</div>
+              <div className="font-bold text-main">Đăng nhập hoặc đặt tên để đấu online</div>
               <p className="text-sm text-muted mt-1">Tìm trận xếp hạng, thách đấu bạn bè, leo từ Đồng lên Thách đấu.</p>
-              {!isAuthenticated && <Link to="/login" className="btn-primary mt-4">Đăng nhập</Link>}
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {!isAuthenticated && <Link to="/login" className="btn-primary">Đăng nhập (khuyên dùng)</Link>}
+                <button onClick={() => setGate({})} className="btn-secondary cursor-pointer">Đặt tên để chơi</button>
+              </div>
             </div>
           ) : (
             <>
@@ -427,7 +468,10 @@ export default function GamePage() {
                       <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[var(--bg-surface)] ${p.status === 'idle' ? 'bg-emerald-400' : p.status === 'match' ? 'bg-red-400' : 'bg-yellow-400'}`} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-main truncate">{p.name}</div>
+                      <div className="text-sm font-semibold text-main truncate">
+                        {p.name}
+                        {p.guest && <span className="ml-1.5 rounded bg-surface-hover px-1 text-[10px] font-bold text-muted align-middle border border-border-color">Khách</span>}
+                      </div>
                       <div className="flex items-center gap-1.5">
                         <TierBadge rating={p.rating} small />
                         <span className="text-[11px] text-muted">{STATUS_LABEL[p.status] || ''}</span>
@@ -450,13 +494,13 @@ export default function GamePage() {
 
       <div className="grid xl:grid-cols-[1.6fr_1fr] gap-5 items-start">
         {/* Leaderboard */}
-        <Leaderboard board={board} records={records} myId={myId} myRank={myRank} profile={profile} isMember={isMember} />
+        <Leaderboard board={board} records={records} myId={myId} myRank={myRank} profile={profile} isMember={hasPlayer} />
 
         {/* Recent */}
         <section className="glass-card p-5">
           <h2 className="font-display text-xl font-extrabold text-main mb-3">Trận gần đây</h2>
-          {!isMember ? (
-            <div className="text-sm text-muted py-8 text-center">Đăng nhập để xem lịch sử thi đấu của bạn.</div>
+          {!hasPlayer ? (
+            <div className="text-sm text-muted py-8 text-center">Đăng nhập hoặc đặt tên để lưu và xem lịch sử thi đấu của bạn.</div>
           ) : recent.length === 0 ? (
             <div className="text-sm text-muted py-8 text-center">Chưa có trận nào. Ra sân thôi!</div>
           ) : (
@@ -566,6 +610,15 @@ export default function GamePage() {
             </div>
           </div>
         </div>
+      )}
+
+      {gate && (
+        <IdentityGate
+          rename={!!gate.rename}
+          initialName={gate.rename ? guestPlayer?.name || '' : ''}
+          onSubmit={submitGuest}
+          onClose={() => setGate(null)}
+        />
       )}
     </div>
   );

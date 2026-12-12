@@ -59,7 +59,7 @@ function Avatar({ src, name, color, size = 28 }) {
 }
 
 // mode 'bot': { level, format }. mode 'online': { socket, start } where start is the server's match:start payload.
-export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn }) {
+export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn, guestToken }) {
   const wrapRef = useRef(null);
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
   const joyRef = useRef({ x: 0, y: 0 });
@@ -253,7 +253,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             games: d.score.history,
             stats: { smashes: st.smashes, maxSmash: st.maxSmash, winners: st.winners, errors: st.errors },
             longestRally: d.longestRally,
-          });
+          }, guestToken ? { headers: { 'X-Game-Guest': guestToken } } : undefined);
           setResult((cur) => ({ ...cur, unlocked: r.data.unlocked, saved: true }));
         } catch {
           setResult((cur) => ({ ...cur, saveFailed: true }));

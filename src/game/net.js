@@ -20,8 +20,9 @@ export function getRtt() {
   return rtt;
 }
 
-export function connectGame() {
-  const t = localStorage.getItem('badminton_token');
+// token: a guest's game token; without it the logged-in member's token is used.
+export function connectGame(guestToken) {
+  const t = guestToken || localStorage.getItem('badminton_token');
   if (!t) return null;
   if (socket && token === t) {
     if (!socket.connected) socket.connect();

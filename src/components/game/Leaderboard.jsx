@@ -23,6 +23,10 @@ export function TierBadge({ rating, small }) {
   );
 }
 
+function GuestChip() {
+  return <span className="ml-1.5 rounded border border-border-color bg-surface px-1 text-[10px] font-bold text-muted align-middle">Khách</span>;
+}
+
 const MEDALS = ['#E8C14A', '#C4CCD4', '#D08B57'];
 
 const TABS = [
@@ -100,6 +104,7 @@ function Podium({ rows, tab, myId }) {
             </div>
             <div className={`mt-3 w-full truncate text-sm font-bold ${mine ? 'text-primary' : 'text-main'}`} title={r.name}>
               {r.name}
+              {r.guest && <GuestChip />}
             </div>
             <div className="font-display text-lg sm:text-xl font-black text-main tabular-nums leading-tight">
               {tab.value(r)}
@@ -133,6 +138,7 @@ function Row({ r, rank, tab, mine }) {
         <div className="min-w-0">
           <div className={`truncate text-sm font-semibold ${mine ? 'text-primary' : 'text-main'}`}>
             {r.name}
+            {r.guest && <GuestChip />}
             {mine && <span className="ml-1.5 rounded bg-primary/20 px-1 text-[10px] font-bold text-primary align-middle">BẠN</span>}
           </div>
           <div className="flex items-center gap-1.5 mt-0.5">
