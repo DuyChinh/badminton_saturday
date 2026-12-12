@@ -112,7 +112,7 @@ export function chooseShot({ kind, mod, contactY, contactX, airborne, serve }) {
 // Returns launch velocity for a stroke. quality (0..1) comes from swing timing and widens the error.
 // aimD lets the bot pick its own depth; humans get a random depth inside the stroke's band.
 // aimZ is the lateral target on the far side (world z); it gets a timing-dependent error too.
-export function planShot({ shot, x, y, z = 0, dir, mod = 0, quality = 0.7, stamina = 100, rng = Math.random, aimD = null, aimZ = 0 }) {
+export function planShot({ shot, x, y, z = 0, dir, mod = 0, quality = 0.7, stamina = 100, powerMul = null, rng = Math.random, aimD = null, aimZ = 0 }) {
   const err = 1 - quality;
   AIM.z0 = z;
   AIM.zt = aimZ + gauss(rng) * (0.08 + 0.55 * err * err);
@@ -120,7 +120,8 @@ export function planShot({ shot, x, y, z = 0, dir, mod = 0, quality = 0.7, stami
   const depthErr = gauss(rng) * (0.1 + 0.95 * err * err);
   const angErr = gauss(rng) * (0.6 + 3.6 * Math.pow(err, 1.5)) * deg;
   const perfect = quality >= 0.82;
-  const staminaF = 0.84 + 0.16 * Math.min(1, stamina / 100);
+  // powerMul (engine: tiredness and gear) replaces the old stamina factor when given
+  const staminaF = powerMul ?? 0.84 + 0.16 * Math.min(1, stamina / 100);
   let angle;
   let speed;
   let d;

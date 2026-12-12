@@ -9,6 +9,7 @@ import { commentate, streakLine } from '../../game/commentary';
 import { getRtt } from '../../game/net';
 import { tierOf } from '../../game/ranks';
 import api from '../../api/axios';
+import VictoryCelebration from './VictoryCelebration';
 
 // Movement is relative to the screen: up = toward the net, right = screen right.
 const KEYMAP = {
@@ -61,7 +62,9 @@ function Avatar({ src, name, color, size = 28 }) {
 }
 
 // mode 'bot': { level, format }. mode 'online': { socket, start } where start is the server's match:start payload.
-export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn, guestToken }) {
+// gear: { stats: {power, control, speed, endurance}, ids: {racket, shoes, shirt, shorts} } of the local player
+// catalog: Map itemId -> shop item (for colours of both players' gear); coins: balance for Revive.
+export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn, guestToken, gear, catalog, coins: coinsIn = 0, revivePrice = 40, onCoins }) {
   const wrapRef = useRef(null);
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
   const joyRef = useRef({ x: 0, y: 0 });
@@ -83,6 +86,12 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   // Replays: replayOn while one is on screen (shows the skip hint); reel = end-of-match highlights.
   const [replayOn, setReplayOn] = useState(false);
   const [reel, setReel] = useState(false);
+  // Stamina bars for the HUD, sampled from the engine a few times a second.
+  const [bars, setBars] = useState([{ e: 100, b: 100 }, { e: 100, b: 100 }]);
+  const [canRevive, setCanRevive] = useState(false);
+  const [reviveOpen, setReviveOpen] = useState(false);
+  const [reviveBusy, setReviveBusy] = useState(false);
+  const [coins, setCoins] = useState(coinsIn);
   const [muted, setMuted] = useState(() => localStorage.getItem('game_muted') === '1');
   const [voice, setVoice] = useState(() => localStorage.getItem('game_voice') !== '0');
   const [assist, setAssist] = useState(mode === 'bot' && level === 1);
@@ -145,13 +154,20 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     audioRef.current = audio;
     const renderer = new Renderer3D(wrapRef.current);
     rendererRef.current = renderer;
-    renderer.setPlayers(namesRef.current, colors);
+    const lookOf = (ids) => {
+      if (!ids || !catalog) return null;
+      const it = (slot) => catalog.get(ids[slot]);
+      return { shirt: it('shirt')?.look.color, shorts: it('shorts')?.look.color, shoes: it('shoes')?.look.color, racket: it('racket')?.look.color, racketAccent: it('racket')?.look.accent };
+    };
+    const oppGear = online?.start ? online.start.players[1 - (online.start.you ?? 0)]?.gear : null;
+    renderer.setPlayers(namesRef.current, colors, [lookOf(gear?.ids), lookOf(oppGear)]);
     const socket = online?.socket;
     const you = youRef.current;
     const mir = you === 0 ? 1 : -1;
     let lastServer = null;
     let finished = false;
     let replayShown = false;
+    let barT = 0;
     // At the end, show the best moments first (skippable), then the result card.
     const startReel = () => {
       if (engineRef.current?.playReel()) setReel(true);
@@ -224,6 +240,10 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         case 'reelEnd':
           setReel(false);
           break;
+        case 'revive':
+          audio.cheer(0.4);
+          flashBanner({ text: 'REVIVE!', sub: `${namesRef.current[d.player]} uống Revive, hồi đầy thể lực`, kind: 'info' }, 1800);
+          break;
         default:
           break;
       }
@@ -236,6 +256,8 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
 
     const engine = new Engine({ mode: mode === 'online' ? 'online' : 'local', format: online?.start?.format || format, firstServer: Math.random() < 0.5 ? 0 : 1, onEvent, onLocalHit });
     engineRef.current = engine;
+    // Gear stats count in bot and friendly matches, not in ranked ones.
+    if (gear?.stats && !(mode === 'online' && online?.start?.ranked)) engine.setGear(0, gear.stats);
     if (online?.start?.resumed) {
       const s = online.start;
       engine.score.points = [s.points[you], s.points[1 - you]];
@@ -245,6 +267,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     if (mode === 'bot') {
       const bot = new Bot(level, 1);
       bot.attach(engine);
+      engine.players[1].autoRevive = true; // the bot drinks its own Revive when worn out
       botRef.current = bot;
     }
 
@@ -265,7 +288,11 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             stats: { smashes: st.smashes, maxSmash: st.maxSmash, winners: st.winners, errors: st.errors },
             longestRally: d.longestRally,
           }, guestToken ? { headers: { 'X-Game-Guest': guestToken } } : undefined);
-          setResult((cur) => ({ ...cur, gained: r.data.gained, rating: r.data.rating, capped: r.data.capped, saved: true }));
+          setResult((cur) => ({ ...cur, gained: r.data.gained, rating: r.data.rating, capped: r.data.capped, coinsGained: r.data.coinsGained, saved: true }));
+          if (r.data.coins != null) {
+            setCoins(r.data.coins);
+            onCoins?.(r.data.coins);
+          }
         } catch {
           setResult((cur) => ({ ...cur, saveFailed: true }));
         }
@@ -328,6 +355,12 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         });
       };
       handlers['match:pos'] = (p) => engine.setRemote({ ...p, x: p.x * mir, z: (p.z || 0) * mir });
+      handlers['match:revive'] = (d) => engine.drinkRevive(d.from === you ? 0 : 1);
+      handlers['match:coins'] = (d) => {
+        setResult((cur) => (cur ? { ...cur, coinsGained: d.gained } : cur));
+        setCoins(d.coins);
+        onCoins?.(d.coins);
+      };
       handlers['match:emote'] = (e) => {
         const key = Math.random();
         const side = e.from === you ? 0 : 1;
@@ -391,6 +424,15 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         audio.setTension(Math.min(1, eng.rallyHits / 16) * (eng.phase === 'rally' ? 1 : 0.4));
       }
       renderer.draw(eng, dt, { assist: assistRef.current });
+      barT += dt;
+      if (barT > 0.15) {
+        barT = 0;
+        const [a, b] = eng.players;
+        const nb = [{ e: Math.round(a.energy), b: Math.round(a.breath) }, { e: Math.round(b.energy), b: Math.round(b.breath) }];
+        setBars((cur) => (cur[0].e === nb[0].e && cur[0].b === nb[0].b && cur[1].e === nb[1].e && cur[1].b === nb[1].b ? cur : nb));
+        const cr = eng.canRevive(0);
+        setCanRevive((c) => (c === cr ? c : cr));
+      }
       if (!!eng.replay !== replayShown) {
         replayShown = !!eng.replay;
         setReplayOn(replayShown);
@@ -409,6 +451,11 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       }
       if (e.code === 'Escape' && mode === 'bot') {
         setPaused((p) => !p);
+        return;
+      }
+      if (e.code === 'KeyR' && !e.repeat && !finished) {
+        e.preventDefault();
+        setReviveOpen((o) => !o);
         return;
       }
       // S during a replay skips it (in the end-of-match reel: skips the whole reel)
@@ -480,8 +527,8 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   }, []);
 
   useEffect(() => {
-    if (engineRef.current) engineRef.current.paused = mode === 'bot' && (paused || ((showHelp || showGuide) && !result));
-  }, [paused, showHelp, showGuide, result, mode]);
+    if (engineRef.current) engineRef.current.paused = mode === 'bot' && (paused || ((showHelp || showGuide || reviveOpen) && !result));
+  }, [paused, showHelp, showGuide, reviveOpen, result, mode]);
   useEffect(() => {
     audioRef.current?.setMuted(muted);
   }, [muted]);
@@ -566,6 +613,32 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     onExit?.(result);
   };
 
+  const buyRevive = async () => {
+    const eng = engineRef.current;
+    if (!eng || reviveBusy) return;
+    setReviveBusy(true);
+    try {
+      if (mode === 'online') {
+        const r = await new Promise((res) => online.socket.emit('match:revive', {}, res));
+        if (!r?.ok) throw new Error(r?.message || 'Không mua được Revive');
+        setCoins(r.coins);
+        onCoins?.(r.coins);
+        // the server echoes match:revive to both players, which refills the bars
+      } else {
+        if (!eng.canRevive(0)) throw new Error('Chỉ uống được khi cầu đã chết, mỗi ván 1 chai');
+        const r = await api.post('/game/revive', {}, guestToken ? { headers: { 'X-Game-Guest': guestToken } } : undefined);
+        setCoins(r.data.coins);
+        onCoins?.(r.data.coins);
+        eng.drinkRevive(0);
+      }
+      setReviveOpen(false);
+    } catch (err) {
+      flashSub(err?.response?.data?.message || err.message || 'Không mua được Revive');
+    } finally {
+      setReviveBusy(false);
+    }
+  };
+
   const togglePause = () => {
     if (mode === 'bot') setPaused((p) => !p);
   };
@@ -617,7 +690,10 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             <div key={i} className={`flex items-center gap-2 px-2.5 py-1.5 ${i === 0 ? 'border-b border-white/5' : ''}`}>
               <span className={`w-2 h-2 rounded-full ${score.server === i ? 'bg-yellow-300 shadow-[0_0_8px_#fde047]' : 'bg-transparent'}`} />
               <Avatar src={i === 0 ? me.avatarUrl : opponent.avatarUrl} name={names[i]} color={colors[i]} size={22} />
-              <span className="text-[13px] font-semibold text-white max-w-[110px] sm:max-w-[160px] truncate">{names[i]}</span>
+              <span className="flex flex-col min-w-0">
+                <span className="text-[13px] font-semibold text-white max-w-[110px] sm:max-w-[160px] truncate leading-tight">{names[i]}</span>
+                <StaminaBars e={bars[i].e} b={bars[i].b} />
+              </span>
               {score.status[i] && (
                 <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded ${score.status[i] === 'match' ? 'bg-red-500 text-white' : 'bg-yellow-400 text-black'}`}>
                   {score.status[i] === 'match' ? 'MATCH PT' : 'GAME PT'}
@@ -661,6 +737,11 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         {mode === 'bot' && (
           <button onClick={togglePause} className="game-btn" title="Tạm dừng (Esc)">
             ⏸
+          </button>
+        )}
+        {!result && (
+          <button onClick={() => setReviveOpen(true)} className={`game-btn ${canRevive ? 'ring-1 ring-sky-300/70' : 'opacity-60'}`} title="Revive: hồi đầy thể lực (R)">
+            🧃
           </button>
         )}
         <button onClick={() => setShowGuide(true)} className="game-btn font-bold" title="Hướng dẫn">
@@ -833,6 +914,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
                     ['Đánh nhẹ, bỏ nhỏ', isTouch ? 'nút NHẸ' : 'K / X', 'text-violet-300'],
                     ['Đập cầu', isTouch ? 'nút ĐẬP' : 'L', 'text-orange-300'],
                     ['Nhảy', isTouch ? 'nút NHẢY' : 'Space', 'text-white'],
+                    ['Uống Revive', isTouch ? 'nút 🧃' : 'R', 'text-sky-300'],
                     ...(isTouch ? [] : [['Tạm dừng / đóng', 'Esc', 'text-white/70']]),
                   ].map(([what, key, color]) => (
                     <div key={what} className="contents">
@@ -855,6 +937,9 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
                   <li><b className="text-sky-300">Phông cao an toàn</b>: giữ xuống ({isTouch ? 'kéo xuống' : 'S / ↓'}) khi đánh.</li>
                   <li><b>Đưa cầu dọc biên</b>: giữ trái / phải ({isTouch ? 'kéo sang bên' : 'A / D'}) khi đánh.</li>
                   <li><b className="text-red-400">Jump smash</b>: nhảy ({isTouch ? 'NHẢY' : 'Space'}) rồi bấm Phông ({isTouch ? 'PHÔNG' : 'J'}) hoặc Đập ({isTouch ? 'ĐẬP' : 'L'}) khi cầu cao.</li>
+                  <li><b className="text-amber-300">Thể lực</b> (thanh cam dưới tên): tụt dần cả trận. Dưới một nửa là chạy chậm, đánh yếu đi.</li>
+                  <li><b className="text-sky-300">Hơi</b> (thanh xanh): tụt trong pha cầu dài, càng cạn cầu càng yếu và dễ hỏng; hồi đầy khi sang điểm mới.</li>
+                  <li><b className="text-sky-300">Revive</b>: {revivePrice} xu, hồi đầy cả hai thanh. Mỗi ván 1 chai, uống khi cầu đã chết.</li>
                   <li>Giao cầu chéo sân vào ô sáng vàng.</li>
                   <li>Cầu sắp ra ngoài? Cứ để rơi.</li>
                 </ul>
@@ -906,6 +991,53 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         </div>
       )}
 
+      {/* Fireworks and the prize-spin victory music when you win (after the highlights reel) */}
+      <VictoryCelebration active={!!(result?.won && !reel)} muted={muted} />
+
+      {/* Revive shop popup */}
+      {reviveOpen && !result && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setReviveOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Revive" className="w-full max-w-sm overflow-hidden rounded-3xl border border-sky-300/30 bg-[#08141F] text-white shadow-2xl animate-scale-up">
+            <div className="relative flex items-center gap-4 px-5 pt-5 pb-4" style={{ background: 'radial-gradient(120% 120% at 0% 0%, rgba(56,189,248,0.28), transparent 60%)' }}>
+              <ReviveBottle />
+              <div className="min-w-0">
+                <div className="text-[11px] font-extrabold tracking-[0.2em] text-sky-300">NƯỚC BÙ KHOÁNG</div>
+                <div className="font-display text-2xl font-black italic tracking-tight">Revive</div>
+                <div className="text-[13px] text-white/75 mt-0.5">Hồi đầy <b className="text-amber-300">thể lực</b> và <b className="text-sky-300">hơi</b> ngay lập tức.</div>
+              </div>
+            </div>
+            <div className="px-5 pb-5">
+              <div className="grid grid-cols-2 gap-2 text-center">
+                <div className="rounded-xl bg-white/5 py-2">
+                  <div className="text-[10px] font-bold text-white/50">GIÁ</div>
+                  <div className="font-mono font-extrabold text-amber-200">{revivePrice} xu</div>
+                </div>
+                <div className="rounded-xl bg-white/5 py-2">
+                  <div className="text-[10px] font-bold text-white/50">BẠN CÓ</div>
+                  <div className="font-mono font-extrabold">{coins.toLocaleString('vi-VN')} xu</div>
+                </div>
+              </div>
+              <div className="mt-3">
+                <div className="flex justify-between text-[11px] text-white/60 mb-1"><span>Thể lực của bạn</span><span className="font-mono">{bars[0].e}%</span></div>
+                <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${bars[0].e}%`, background: energyColor(bars[0].e) }} /></div>
+              </div>
+              <div className="mt-3 text-[12px] text-white/55">Mỗi ván 1 chai. Chỉ uống được khi cầu đã chết (giữa hai điểm).{mode === 'bot' ? ' Trận đang tạm dừng.' : ''}</div>
+              <div className="mt-4 flex gap-2">
+                <button onClick={() => setReviveOpen(false)} className="flex-1 rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5">Để sau</button>
+                <button
+                  onClick={buyRevive}
+                  disabled={reviveBusy || !canRevive || coins < revivePrice}
+                  className="flex-1 rounded-xl py-2.5 font-extrabold text-[#04263A] disabled:opacity-45"
+                  style={{ background: 'linear-gradient(135deg,#7DD3FC,#38BDF8)' }}
+                >
+                  {!canRevive ? 'Chưa uống được' : coins < revivePrice ? 'Thiếu xu' : reviveBusy ? 'Đang mở nắp…' : 'Mua & uống'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Replay skip hint: only while a replay is on screen */}
       {replayOn && (
         <div className="absolute inset-x-0 bottom-[11%] z-40 flex justify-center pointer-events-none">
@@ -942,6 +1074,11 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
               </div>
               {result.online && result.ranked && (
                 <RatingChange delta={result.delta} rating={result.rating} />
+              )}
+              {result.coinsGained > 0 && (
+                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-300/15 border border-amber-300/40 px-3 py-1 text-sm font-extrabold text-amber-200">
+                  💰 +{result.coinsGained} xu
+                </div>
               )}
               {mode === 'bot' && result.won && result.saved && (
                 <div className="mt-3 rounded-xl bg-yellow-300/15 border border-yellow-300/40 px-3 py-2 text-sm font-bold text-yellow-200">
@@ -1038,5 +1175,47 @@ function RatingChange({ delta, rating }) {
         </div>
       )}
     </div>
+  );
+}
+
+const energyColor = (e) => (e > 50 ? '#F59E0B' : e > 25 ? '#F97316' : '#EF4444');
+
+// Two thin bars under a name: thể lực (whole match) and hơi (this rally).
+function StaminaBars({ e, b }) {
+  return (
+    <span className="mt-0.5 flex flex-col gap-[2px] w-[96px] sm:w-[120px]" title={`Thể lực ${e}% · Hơi ${b}%`}>
+      <span className="h-[4px] rounded-full bg-white/10 overflow-hidden">
+        <span className="block h-full rounded-full transition-[width] duration-150" style={{ width: `${e}%`, background: energyColor(e) }} />
+      </span>
+      <span className="h-[3px] rounded-full bg-white/10 overflow-hidden">
+        <span className="block h-full rounded-full transition-[width] duration-150" style={{ width: `${b}%`, background: b > 30 ? '#38BDF8' : '#A78BFA' }} />
+      </span>
+    </span>
+  );
+}
+
+// A sports-drink bottle drawn in SVG (white bottle, blue cap and label).
+function ReviveBottle() {
+  return (
+    <svg width="64" height="96" viewBox="0 0 64 96" aria-hidden="true" className="shrink-0 drop-shadow-[0_8px_18px_rgba(56,189,248,0.45)]">
+      <defs>
+        <linearGradient id="rvBody" x1="0" x2="1">
+          <stop offset="0" stopColor="#E6F6FF" />
+          <stop offset="0.45" stopColor="#FFFFFF" />
+          <stop offset="1" stopColor="#CFE9F7" />
+        </linearGradient>
+        <linearGradient id="rvLabel" x1="0" x2="1">
+          <stop offset="0" stopColor="#0369A1" />
+          <stop offset="1" stopColor="#0EA5E9" />
+        </linearGradient>
+      </defs>
+      <rect x="22" y="2" width="20" height="12" rx="3" fill="#0284C7" />
+      <rect x="22" y="10" width="20" height="3" fill="#0369A1" />
+      <path d="M24 14 h16 v6 c0 3 10 6 10 16 v48 c0 6 -4 10 -10 10 h-16 c-6 0 -10 -4 -10 -10 v-48 c0 -10 10 -13 10 -16 z" fill="url(#rvBody)" stroke="#BAE6FD" strokeWidth="1" />
+      <rect x="14" y="44" width="36" height="28" fill="url(#rvLabel)" />
+      <text x="32" y="58" textAnchor="middle" fontSize="11" fontWeight="900" fontStyle="italic" fill="#FFFFFF" fontFamily="system-ui, sans-serif">Revive</text>
+      <text x="32" y="67" textAnchor="middle" fontSize="5" fontWeight="700" fill="#BAE6FD" fontFamily="system-ui, sans-serif">ISOTONIC</text>
+      <rect x="18" y="24" width="4" height="56" rx="2" fill="#FFFFFF" opacity="0.7" />
+    </svg>
   );
 }

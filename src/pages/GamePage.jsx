@@ -6,6 +6,7 @@ import api from '../api/axios';
 import MatchView from '../components/game/MatchView';
 import Leaderboard, { Avatar, TierBadge } from '../components/game/Leaderboard';
 import IdentityGate from '../components/game/IdentityGate';
+import ShopPanel from '../components/game/ShopPanel';
 import { getGuest, registerGuest, guestHeaders } from '../game/guest';
 import { BOT_LEVELS, BOT_DAILY_CAP } from '../game/ai';
 import { FORMATS } from '../game/physics';
@@ -48,6 +49,8 @@ export default function GamePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [pendingRoom, setPendingRoom] = useState(() => (searchParams.get('room') || '').toUpperCase() || null);
   const [nickOpen, setNickOpen] = useState(false);
+  // Shop: catalog for everyone, plus coins / owned / equipped for the current player.
+  const [shop, setShop] = useState(null);
   const [inviteFilter, setInviteFilter] = useState('');
   useEffect(() => {
     api
@@ -82,10 +85,41 @@ export default function GamePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasPlayer, guestPlayer?.token]);
 
+  const loadShop = useCallback(() => {
+    api
+      .get('/game/shop', { headers: guestHeaders(guestPlayer) })
+      .then((r) => setShop(r.data))
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPlayer, guestPlayer?.token]);
+
   useEffect(() => {
     loadBoard();
     loadMe();
-  }, [loadBoard, loadMe]);
+    loadShop();
+  }, [loadBoard, loadMe, loadShop]);
+
+  const catalog = useMemo(() => new Map((shop?.items || []).map((it) => [it.id, it])), [shop?.items]);
+  // Summed, capped bonuses of what the player wears (the server uses the same caps).
+  const gearStats = useMemo(() => {
+    const total = { power: 0, control: 0, speed: 0, endurance: 0 };
+    for (const id of Object.values(shop?.equipped || {})) {
+      for (const [k, v] of Object.entries(catalog.get(id)?.stats || {})) total[k] = (total[k] || 0) + v;
+    }
+    for (const k of Object.keys(total)) total[k] = Math.min(shop?.caps?.[k] ?? 0, total[k]);
+    return total;
+  }, [shop?.equipped, shop?.caps, catalog]);
+  const setCoins = (c) => setShop((cur) => (cur ? { ...cur, coins: c } : cur));
+  const buyItem = async (itemId) => {
+    const r = await api.post('/game/shop/buy', { itemId }, { headers: guestHeaders(guestPlayer) });
+    setShop((cur) => ({ ...cur, coins: r.data.coins, owned: r.data.owned, equipped: r.data.equipped }));
+    socketRef.current?.emit('me:refresh'); // the lobby and opponents see the new gear
+  };
+  const equipItem = async (itemId) => {
+    const r = await api.post('/game/shop/equip', { itemId }, { headers: guestHeaders(guestPlayer) });
+    setShop((cur) => ({ ...cur, equipped: r.data.equipped }));
+    socketRef.current?.emit('me:refresh');
+  };
 
   // ---- realtime lobby
   useEffect(() => {
@@ -323,6 +357,7 @@ export default function GamePage() {
     setActive(null);
     loadMe();
     loadBoard();
+    loadShop();
   };
 
   const me = guestPlayer ? { name: guestPlayer.name, avatarUrl: '' } : { name: profile?.nickname || user?.name || user?.username || 'Bạn', avatarUrl: user?.avatarUrl };
@@ -346,6 +381,11 @@ export default function GamePage() {
         online={active.online}
         loggedIn={hasPlayer}
         guestToken={guestPlayer?.token}
+        gear={shop?.equipped ? { stats: gearStats, ids: shop.equipped } : null}
+        catalog={catalog}
+        coins={shop?.coins ?? 0}
+        revivePrice={shop?.revivePrice ?? 40}
+        onCoins={setCoins}
         onExit={exitMatch}
         onPlayAgain={(lvl) => {
           loadMe();
@@ -411,6 +451,12 @@ export default function GamePage() {
                   <div className="h-full rounded-full transition-all" style={{ width: `${tier.progress * 100}%`, background: tier.color }} />
                 </div>
               </div>
+              {shop?.coins != null && (
+                <div className="mt-3 flex items-center justify-between rounded-xl border border-amber-300/30 bg-amber-300/10 px-3 py-2">
+                  <span className="text-[11px] font-bold tracking-[0.12em] text-muted">TIỀN THƯỞNG</span>
+                  <span className="font-mono font-extrabold text-amber-500 dark:text-amber-300">💰 {shop.coins.toLocaleString('vi-VN')} xu</span>
+                </div>
+              )}
               <div className="mt-4 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl bg-surface py-2">
                   <div className="font-mono font-bold text-main">{profile?.wins ?? 0}-{profile?.losses ?? 0}</div>
@@ -671,6 +717,13 @@ export default function GamePage() {
           )}
         </section>
       </div>
+
+      {/* Shop: coins from wins buy gear */}
+      {shop?.items && (
+        <div className="mb-6" id="shop">
+          <ShopPanel shop={shop} hasPlayer={hasPlayer} onBuy={buyItem} onEquip={equipItem} onNeedPlayer={() => setGate({})} />
+        </div>
+      )}
 
       <div className="grid xl:grid-cols-[1.6fr_1fr] gap-5 items-start">
         {/* Leaderboard */}

@@ -45,6 +45,18 @@ import { P } from './engine.js';
 
 const deg = Math.PI / 180;
 
+// Gear colours -> Athlete options (only the ones that are set).
+function gearLook(l) {
+  if (!l) return {};
+  const o = {};
+  if (l.shirt) o.shirt = l.shirt;
+  if (l.shorts) o.shorts = l.shorts;
+  if (l.shoes) o.shoe = l.shoes;
+  if (l.racket) o.racketColor = l.racket;
+  if (l.racketAccent) o.racketAccent = l.racketAccent;
+  return o;
+}
+
 const FONT = '"Bricolage Grotesque", system-ui, sans-serif';
 const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
@@ -180,9 +192,13 @@ function numberFor(name) {
 // ------------------------------------------------------------------ athlete
 
 class Athlete {
-  constructor({ name = '', color = '#10B981', skin = '#DDA67F', hair = '#1A120D', shorts = '#141B26', racket = true, shoe = '#F4F6F8' }) {
+  // color = the player's identity colour (headband, wristband, soles); shirt/shorts/shoe/racket*
+  // come from the gear they wear.
+  constructor({ name = '', color = '#10B981', skin = '#DDA67F', hair = '#1A120D', shirt = null, shorts = '#141B26', racket = true, shoe = '#F4F6F8', racketColor = '#1C1F24', racketAccent = null }) {
     this.root = new Group();
-    const shirtM = new MeshStandardMaterial({ color, roughness: 0.55 });
+    this.racketColor = racketColor;
+    this.racketAccent = racketAccent || color;
+    const shirtM = new MeshStandardMaterial({ color: shirt || color, roughness: 0.55 });
     const skinM = new MeshStandardMaterial({ color: skin, roughness: 0.65 });
     const shortsM = new MeshStandardMaterial({ color: shorts, roughness: 0.75 });
     const sockM = new MeshStandardMaterial({ color: '#F1F3F4', roughness: 0.9 });
@@ -284,7 +300,7 @@ class Athlete {
         const wrist = new Mesh(new CylinderGeometry(0.045, 0.045, 0.05, 10), accentM);
         wrist.position.y = 0.06;
         hand.add(wrist);
-        hand.add(this.buildRacket(color));
+        hand.add(this.buildRacket(this.racketAccent));
       }
       this.torso.add(up, fore, hand);
       return { up, fore, hand };
@@ -326,7 +342,7 @@ class Athlete {
 
   buildRacket(color) {
     const r = new Group();
-    const frameM = new MeshStandardMaterial({ color: '#1C1F24', roughness: 0.3, metalness: 0.4 });
+    const frameM = new MeshStandardMaterial({ color: this.racketColor, roughness: 0.3, metalness: 0.4 });
     const gripM = new MeshStandardMaterial({ color: '#F5F5F5', roughness: 0.8 });
     const accM = new MeshStandardMaterial({ color, roughness: 0.3 });
     const grip = new Mesh(new CylinderGeometry(0.015, 0.016, 0.2, 8), gripM);
@@ -495,16 +511,19 @@ export class Renderer3D {
     this.setPlayers(this.names, this.colors);
   }
 
-  setPlayers(names, colors) {
+  // looks[i] (optional): { shirt, shorts, shoes, racket, racketAccent } colours from equipped gear
+  setPlayers(names, colors, looks) {
     this.names = names;
     if (colors) this.colors = colors;
+    if (looks) this.looks = looks;
+    const L = this.looks || [];
     for (const a of this.athletes) {
       this.scene.remove(a.root);
       a.dispose();
     }
     this.athletes = [
-      new Athlete({ name: names[0], color: this.colors[0], skin: '#E2AE88', hair: '#18110C' }),
-      new Athlete({ name: names[1], color: this.colors[1], skin: '#D29C74', hair: '#2B1B12', shorts: '#F2F2F2', shoe: '#1E2430' }),
+      new Athlete({ name: names[0], color: this.colors[0], skin: '#E2AE88', hair: '#18110C', ...gearLook(L[0]) }),
+      new Athlete({ name: names[1], color: this.colors[1], skin: '#D29C74', hair: '#2B1B12', shorts: '#F2F2F2', shoe: '#1E2430', ...gearLook(L[1]) }),
     ];
     for (const a of this.athletes) this.scene.add(a.root);
     for (const r of this.playerRings || []) r.material.color.set(this.colors[this.playerRings.indexOf(r)]);
@@ -928,6 +947,9 @@ export class Renderer3D {
         this.flashColor = '255,190,140';
       }
       this.excite = Math.min(1, this.excite + 0.05 + (d.rally > 8 ? 0.05 : 0));
+    } else if (type === 'revive') {
+      // a Revive: a burst of electrolyte blue around the player (the HUD banner says what happened)
+      this.burst(d.x, 1.2, d.z ?? 0, 30, 2.6, '#7DD3FC', 2, 0.7);
     } else if (type === 'land') {
       this.landMark = { x: d.x, z: d.z ?? 0, t: 0, net: d.net, color: '#FFFFFF' };
       this.burst(d.x, 0.03, d.z ?? 0, 12, 1.6, '#DFFFEF', 5, 0.45);

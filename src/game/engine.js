@@ -22,6 +22,29 @@ export const P = {
   baseX: 3.3,
 };
 
+// Two stamina bars, both 0..100:
+//  energy - lasts the whole match. Every stroke, smash, jump and sprint costs a little; it only
+//           comes back a bit between points and games, or all at once with a Revive. Below
+//           ENERGY_SOFT the player gets slower and hits weaker.
+//  breath - one rally's worth. Drains fast during a long rally and is full again at each serve.
+//           The emptier it is, the weaker and less accurate the shots.
+// Gear 'endurance' (percent) slows both drains.
+export const STAMINA = {
+  energyHit: 0.36,
+  energySmash: 1.1,
+  energyJump: 0.9,
+  energyRun: 0.13, // per second at full speed
+  energyPointRegen: 0.4, // per second between rallies
+  energyGameRegen: 12,
+  ENERGY_SOFT: 50,
+  breathHit: 4,
+  breathSmash: 7,
+  breathJump: 4,
+  breathRun: 4.5, // per second at full speed
+  breathIdleRegen: 3, // per second, standing still mid-rally
+};
+const MAX_LAUNCH = 55.5; // just under the server's speed cap, so both sides see the same flight
+
 const REPLAY_TICKS = 160;
 const REPLAY_EXTRA = 1.6; // seconds a replay adds to the pause after a point
 
@@ -57,7 +80,10 @@ function makePlayer(idx) {
     onGround: true,
     swing: null,
     cd: 0,
-    stamina: 100,
+    energy: 100,
+    breath: 100,
+    gear: null, // { power, control, speed, endurance } percent bonuses, or null
+    autoRevive: false, // bots drink a Revive by themselves when worn out
     run: 0,
     celebrate: 0,
     slump: 0,
@@ -95,6 +121,7 @@ export class Engine {
     this.frames = [];
     this.replay = null;
     this.highlights = []; // best replays of the match, for the end-of-match reel
+    this.revived = new Set(); // `${idx}:${gameNo}`: one Revive per player per game
     this.reel = null;
     this.lastHit = null;
     this.judgeTimer = -1;
@@ -121,8 +148,58 @@ export class Engine {
     }
   }
 
+  // ---- stamina, gear, Revive
+  drain(p, energy, breath) {
+    const keep = 1 - (p.gear?.endurance || 0) / 100;
+    p.energy = Math.max(0, p.energy - energy * keep);
+    p.breath = Math.max(0, p.breath - breath * keep);
+  }
+
+  // 0 while fresh, up to 1 when the bar is empty
+  tiredness(p) {
+    const e = p.energy < STAMINA.ENERGY_SOFT ? (STAMINA.ENERGY_SOFT - p.energy) / STAMINA.ENERGY_SOFT : 0;
+    const b = p.breath < 60 ? (60 - p.breath) / 60 : 0;
+    return { e, b };
+  }
+
+  moveMul(p) {
+    const { e, b } = this.tiredness(p);
+    return (1 - 0.14 * e) * (1 - 0.08 * b) * (1 + (p.gear?.speed || 0) / 100);
+  }
+
+  powerMul(p) {
+    const { e, b } = this.tiredness(p);
+    return (1 - 0.1 * e) * (1 - 0.18 * b) * (1 + (p.gear?.power || 0) / 100);
+  }
+
+  controlMul(p) {
+    const { e, b } = this.tiredness(p);
+    return (1 - 0.12 * e) * (1 - 0.25 * b);
+  }
+
+  setGear(idx, gear) {
+    this.players[idx].gear = gear || null;
+  }
+
+  canRevive(idx) {
+    return !this.score.over && this.phase !== 'rally' && !this.revived.has(`${idx}:${this.score.history.length}`);
+  }
+
+  // Full energy and breath. Online, call it when the server confirms the purchase.
+  drinkRevive(idx) {
+    const p = this.players[idx];
+    this.revived.add(`${idx}:${this.score.history.length}`);
+    p.energy = 100;
+    p.breath = 100;
+    this.onEvent('revive', { player: idx, x: p.x, z: p.z });
+  }
+
   startServe(server) {
     this.score.server = server;
+    for (const p of this.players) {
+      p.breath = 100;
+      if (p.autoRevive && p.energy < 30 && this.canRevive(p.idx)) this.drinkRevive(p.idx);
+    }
     this.courts = serviceCourts(server, this.score.points[server]);
     this.phase = 'serve';
     this.phaseT = 0;
@@ -182,7 +259,8 @@ export class Engine {
     p.tz = r.z ?? p.tz;
     p.y = r.y;
     p.onGround = r.y <= 0.001;
-    p.stamina = r.st ?? p.stamina;
+    p.energy = r.st ?? p.energy;
+    p.breath = r.br ?? p.breath;
     if (r.sw != null && !p.swing) p.swing = { t: r.sw, kind: r.k || 'power', hit: true, style: r.sv === 'u' ? 'under' : 'over' };
   }
 
@@ -203,7 +281,7 @@ export class Engine {
 
   snapshotForNet() {
     const p = this.players[0];
-    return { x: p.x, y: p.y, z: p.z, st: Math.round(p.stamina), sw: p.swing ? p.swing.t : null, k: p.swing ? p.swing.kind : null, sv: p.swing?.style === 'under' ? 'u' : 'o' };
+    return { x: p.x, y: p.y, z: p.z, st: Math.round(p.energy), br: Math.round(p.breath), sw: p.swing ? p.swing.t : null, k: p.swing ? p.swing.kind : null, sv: p.swing?.style === 'under' ? 'u' : 'o' };
   }
 
   status(i) {
@@ -283,8 +361,7 @@ export class Engine {
         mz /= m;
       }
     }
-    const tired = p.stamina < 22 ? 0.84 : 1;
-    let top = P.speed * tired * (p.speedMul || 1);
+    let top = P.speed * this.moveMul(p) * (p.speedMul || 1);
     if (p.swing) top *= 0.72;
     const a = P.accel * (p.onGround ? 1 : P.airControl) * DT;
     const dvx = mx * top - p.vx;
@@ -298,10 +375,10 @@ export class Engine {
       p.vz += (dvz / dv) * a;
     }
 
-    if (inp.jump && p.onGround && movable && !serveLock && p.stamina > 6) {
-      p.vy = P.jumpV * (p.stamina < 22 ? 0.82 : 1);
+    if (inp.jump && p.onGround && movable && !serveLock && p.energy > 4) {
+      p.vy = P.jumpV * (p.breath < 15 || p.energy < 15 ? 0.85 : 1);
       p.onGround = false;
-      p.stamina -= 9;
+      this.drain(p, STAMINA.energyJump, STAMINA.breathJump);
     }
     inp.jump = false;
 
@@ -319,8 +396,13 @@ export class Engine {
     this.clamp(p);
 
     const sp = Math.hypot(p.vx, p.vz);
-    const regen = sp < 0.4 && p.onGround ? 18 : 9;
-    p.stamina = Math.min(100, p.stamina + regen * DT);
+    if (this.phase === 'rally') {
+      const run = Math.min(1, sp / P.speed);
+      this.drain(p, STAMINA.energyRun * run * DT, STAMINA.breathRun * run * DT);
+      if (sp < 0.4 && p.onGround) p.breath = Math.min(100, p.breath + STAMINA.breathIdleRegen * DT);
+    } else if (this.phase === 'point' || this.phase === 'serve') {
+      p.energy = Math.min(100, p.energy + STAMINA.energyPointRegen * DT);
+    }
     if (sp > 0.3 && p.onGround) p.run += sp * DT * 2.4;
 
     // swings. smash = a power swing that always plays the attacking shot (in the air: jump smash).
@@ -410,13 +492,15 @@ export class Engine {
     quality *= 1 - 0.38 * Math.min(1, Math.hypot(p.vx, p.vz) / P.speed);
     const horiz = Math.hypot(s.x - p.x, s.z - p.z);
     if (horiz > 1.0 && s.y < p.y + 1.3) quality *= 0.8;
+    quality = Math.min(1, quality * this.controlMul(p) + (p.gear?.control || 0) / 100);
     const inp = this.inputs[p.idx];
     const mod = sw.attack ? 1 : Math.abs(inp.mx) > 0.3 ? Math.sign(inp.mx) * p.dir : 0;
     const prevTick = s.tick;
     const shot = chooseShot({ kind: sw.kind, mod, contactY: s.y, contactX: s.x, airborne: !p.onGround, serve: false });
-    if (shot === 'smash' || shot === 'jumpSmash') p.stamina = Math.max(0, p.stamina - 7);
-    const plan = planShot({ shot, x: s.x, y: s.y, z: s.z, dir: p.dir, mod, quality, stamina: p.stamina, rng: this.rng, aimD: inp.aimD, aimZ: this.aimFor(p, inp, s) });
+    const big = shot === 'smash' || shot === 'jumpSmash';
+    const plan = planShot({ shot, x: s.x, y: s.y, z: s.z, dir: p.dir, mod, quality, powerMul: this.powerMul(p), rng: this.rng, aimD: inp.aimD, aimZ: this.aimFor(p, inp, s) });
     this.launch(p, plan, false);
+    this.drain(p, STAMINA.energyHit + (big ? STAMINA.energySmash : 0), big ? STAMINA.breathSmash : STAMINA.breathHit);
     if (this.mode === 'online' && p.idx === 0) {
       this.onLocalHit({ tick: prevTick, x: s.x, y: s.y, z: s.z, vx: plan.vx, vy: plan.vy, vz: plan.vz, shot, kind: sw.kind, style: sw.style, speed: plan.speed, perfect: plan.perfect, serve: false });
     }
@@ -436,7 +520,7 @@ export class Engine {
       const mag = lat > 0.3 ? 2.0 : lat < -0.3 ? 0.45 : 0.7 + this.rng() * 1.1;
       aimZ = c.targetSign * mag;
     }
-    const plan = planShot({ shot, x: s.x, y: s.y, z: s.z, dir: p.dir, mod: 0, quality: 0.8, stamina: p.stamina, rng: this.rng, aimD: inp.aimD, aimZ });
+    const plan = planShot({ shot, x: s.x, y: s.y, z: s.z, dir: p.dir, mod: 0, quality: 0.8, powerMul: this.powerMul(p), rng: this.rng, aimD: inp.aimD, aimZ });
     this.phase = 'rally';
     this.launch(p, plan, true);
     if (this.mode === 'online' && p.idx === 0) {
@@ -446,6 +530,14 @@ export class Engine {
 
   launch(p, plan, serve) {
     const s = this.shuttle;
+    const v = Math.hypot(plan.vx, plan.vy, plan.vz);
+    if (v > MAX_LAUNCH) {
+      const k = MAX_LAUNCH / v;
+      plan.vx *= k;
+      plan.vy *= k;
+      plan.vz *= k;
+      plan.speed = MAX_LAUNCH;
+    }
     s.vx = plan.vx;
     s.vy = plan.vy;
     s.vz = plan.vz;
@@ -524,6 +616,7 @@ export class Engine {
     this.players[1 - pt.winner].slump = 1.4;
     this.phase = 'point';
     this.phaseT = 0;
+    if (pt.gameWon && !pt.matchWon) for (const p of this.players) p.energy = Math.min(100, p.energy + STAMINA.energyGameRegen);
 
     const closeCall = pt.margin != null && Math.abs(pt.margin) < 0.16 && pt.reason !== 'net';
     const bigShot = pt.reason === 'in' && (s.shot === 'jumpSmash' || s.shot === 'smash' || s.shot === 'slice');
