@@ -38,7 +38,7 @@ export function inReachZone(px, py, pz, dir, sx, sy, sz, shrink = 0) {
 
 // Inputs are in world axes: mx toward +x, mz toward +z, both -1..1 (keyboard or joystick).
 export function newInput() {
-  return { mx: 0, mz: 0, jump: false, power: false, soft: false, smash: false, jumpSmash: false, aimD: null, aimZ: null };
+  return { mx: 0, mz: 0, jump: false, power: false, soft: false, smash: false, aimD: null, aimZ: null };
 }
 
 function makePlayer(idx) {
@@ -56,7 +56,6 @@ function makePlayer(idx) {
     onGround: true,
     swing: null,
     cd: 0,
-    jsArmed: false,
     stamina: 100,
     run: 0,
     celebrate: 0,
@@ -292,25 +291,10 @@ export class Engine {
       p.vz += (dvz / dv) * a;
     }
 
-    // Jump smash: leap, then swing on the way up so the racket meets the shuttle at the top.
-    let wantsJS = inp.jumpSmash;
-    inp.jumpSmash = false;
-    const serving = this.phase === 'serve' && this.score.server === p.idx;
-    if (wantsJS && serving) {
-      inp.smash = true; // on your own serve it is just a power serve
-      wantsJS = false;
-    }
-    if (wantsJS && !p.onGround) {
-      p.jsArmed = true;
-      wantsJS = false;
-    }
-    if ((inp.jump || wantsJS) && p.onGround && movable && !serveLock && p.stamina > 6) {
+    if (inp.jump && p.onGround && movable && !serveLock && p.stamina > 6) {
       p.vy = P.jumpV * (p.stamina < 22 ? 0.82 : 1);
       p.onGround = false;
       p.stamina -= 9;
-      if (wantsJS) p.jsArmed = true;
-    } else if (wantsJS) {
-      inp.smash = true; // too tired / locked to jump: still smash from the ground
     }
     inp.jump = false;
 
@@ -321,7 +305,6 @@ export class Engine {
         p.y = 0;
         p.vy = 0;
         p.onGround = true;
-        p.jsArmed = false;
       }
     }
     p.x += p.vx * DT;
@@ -333,12 +316,8 @@ export class Engine {
     p.stamina = Math.min(100, p.stamina + regen * DT);
     if (sp > 0.3 && p.onGround) p.run += sp * DT * 2.4;
 
-    // swings
-    let attack = inp.smash;
-    if (p.jsArmed && !p.onGround && p.vy <= P.sweet * P.gravity + 0.1) {
-      attack = true;
-      p.jsArmed = false;
-    }
+    // swings. smash = a power swing that always plays the attacking shot (in the air: jump smash).
+    const attack = inp.smash;
     const wantsPower = inp.power || attack;
     const wantsSoft = inp.soft;
     inp.power = false;

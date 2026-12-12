@@ -25,7 +25,6 @@ const KEYMAP = {
   KeyK: 'soft',
   KeyX: 'soft',
   KeyL: 'smash',
-  KeyI: 'jumpSmash',
   Space: 'jump',
 };
 const MOVE_KEYS = ['up', 'down', 'left', 'right'];
@@ -40,11 +39,10 @@ const DPAD = [
 const STROKES = [
   ['soft', 'NHẸ', 'K', 'w-14 h-14 text-[11px] font-bold', 'rgba(167,139,250,0.42)', 'rgba(167,139,250,0.9)'],
   ['jump', 'NHẢY', 'Space', 'w-14 h-14 text-[11px] font-bold', 'rgba(255,255,255,0.14)', 'rgba(255,255,255,0.45)'],
-  ['jumpSmash', 'JUMP SMASH', 'I', 'w-[76px] h-14 text-[10px] font-extrabold leading-tight', 'rgba(239,68,68,0.55)', 'rgba(239,68,68,0.95)'],
   ['power', 'PHÔNG', 'J', 'w-[124px] h-16 text-[15px] font-extrabold justify-self-end', 'rgba(56,189,248,0.42)', 'rgba(56,189,248,0.9)'],
   ['smash', 'ĐẬP', 'L', 'w-[76px] h-16 text-[15px] font-extrabold', 'rgba(255,122,69,0.6)', 'rgba(255,122,69,0.98)'],
 ];
-const STROKE_GRID = { gridTemplateAreas: '"soft jump jumpSmash" "power power smash"' };
+const STROKE_GRID = { gridTemplateAreas: '"soft jump" "power smash"' };
 
 const EMOTES = ['🔥', '👏', '😂', '😱', '💪', '🙏', '😤', '🏸'];
 const isTouch = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
@@ -712,7 +710,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
               </div>
             )}
           </div>
-          <div className="absolute bottom-4 right-3 z-10 grid grid-cols-3 gap-2 items-end justify-items-center" style={STROKE_GRID}>
+          <div className="absolute bottom-4 right-3 z-10 grid grid-cols-2 gap-2 items-end justify-items-center" style={STROKE_GRID}>
             {STROKES.map(([a, label, , size, bg, lit]) => (
               <button
                 key={a}
@@ -750,7 +748,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
               </button>
             ))}
           </div>
-          <div className="absolute bottom-4 right-4 z-10 grid grid-cols-3 gap-2 items-end justify-items-center" style={STROKE_GRID}>
+          <div className="absolute bottom-4 right-4 z-10 grid grid-cols-2 gap-2 items-end justify-items-center" style={STROKE_GRID}>
             {STROKES.map(([a, label, hint, size, bg, lit]) => (
               <button
                 key={a}
@@ -776,7 +774,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             <ul className="space-y-0.5">
               <li><b>Di chuyển</b>: {isTouch ? 'kéo bên trái màn hình' : 'W A S D / mũi tên'}</li>
               <li><b className="text-sky-300">Phông cầu</b>{isTouch ? '' : ' (J)'} · <b className="text-violet-300">Đánh nhẹ, bỏ nhỏ</b>{isTouch ? '' : ' (K)'}</li>
-              <li><b className="text-orange-300">Đập</b>{isTouch ? '' : ' (L)'} · <b className="text-red-400">Jump smash</b>{isTouch ? '' : ' (I)'} khi cầu cao</li>
+              <li><b className="text-orange-300">Đập cầu</b>{isTouch ? '' : ' (L)'} khi cầu cao</li>
             </ul>
             <p className="mt-1 text-white/70">Bấm đúng lúc cầu tới vợt để ra <b className="text-yellow-200">PERFECT</b>. Xem thêm ở nút <b>?</b></p>
             <button onClick={dismissHelp} className="mt-2 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-bold text-black">
@@ -811,7 +809,6 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
                     ['Phông cầu', isTouch ? 'nút PHÔNG' : 'J / Z', 'text-sky-300'],
                     ['Đánh nhẹ, bỏ nhỏ', isTouch ? 'nút NHẸ' : 'K / X', 'text-violet-300'],
                     ['Đập cầu', isTouch ? 'nút ĐẬP' : 'L', 'text-orange-300'],
-                    ['Jump smash', isTouch ? 'nút JUMP SMASH' : 'I', 'text-red-400'],
                     ['Nhảy', isTouch ? 'nút NHẢY' : 'Space', 'text-white'],
                     ...(isTouch ? [] : [['Tạm dừng / đóng', 'Esc', 'text-white/70']]),
                   ].map(([what, key, color]) => (
@@ -834,7 +831,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
                   <li><b className="text-orange-300">Đập, tạt, chặt</b>: giữ lên ({isTouch ? 'kéo lên' : 'W / ↑'}) khi đánh.</li>
                   <li><b className="text-sky-300">Phông cao an toàn</b>: giữ xuống ({isTouch ? 'kéo xuống' : 'S / ↓'}) khi đánh.</li>
                   <li><b>Đưa cầu dọc biên</b>: giữ trái / phải ({isTouch ? 'kéo sang bên' : 'A / D'}) khi đánh.</li>
-                  <li><b className="text-red-400">Jump smash</b>: bấm khi cầu cao đang tới ({isTouch ? 'nút JUMP SMASH' : 'I'}), tự bật nhảy và đập ở điểm cao nhất.</li>
+                  <li><b className="text-red-400">Jump smash</b>: nhảy ({isTouch ? 'NHẢY' : 'Space'}) rồi bấm Phông ({isTouch ? 'PHÔNG' : 'J'}) hoặc Đập ({isTouch ? 'ĐẬP' : 'L'}) khi cầu cao.</li>
                   <li>Giao cầu chéo sân vào ô sáng vàng.</li>
                   <li>Cầu sắp ra ngoài? Cứ để rơi.</li>
                 </ul>
