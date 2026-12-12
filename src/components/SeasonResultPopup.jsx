@@ -195,7 +195,8 @@ const SeasonResultPopup = () => {
       .then((res) => {
         if (!alive) return;
         setPostId(res.data?.data?.postId || '');
-        if (res.data?.data?.visible) {
+        // Older backends have no kind: that slot was always the season popup.
+        if (res.data?.data?.visible && (res.data.data.kind ?? 'season-result') === 'season-result') {
           setOpen(true);
         }
       })
@@ -214,7 +215,7 @@ const SeasonResultPopup = () => {
       const cfg = e.detail;
       if (!cfg) return;
       if (cfg.postId !== undefined) setPostId(cfg.postId || '');
-      if (!cfg.visible && !isPreview) {
+      if ((!cfg.visible || (cfg.kind && cfg.kind !== 'season-result')) && !isPreview) {
         setOpen(false);
       }
     };

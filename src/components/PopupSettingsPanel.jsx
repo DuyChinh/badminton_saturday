@@ -29,6 +29,8 @@ const PopupSettingsPanel = ({ onConfigChange }) => {
   const [startAt, setStartAt] = useState('');
   const [endAt, setEndAt] = useState('');
   const [postId, setPostId] = useState('');
+  const [kind, setKind] = useState('game-launch');
+  const [switchingKind, setSwitchingKind] = useState(false);
 
   const apply = useCallback(
     (data, notify = false) => {
@@ -37,6 +39,7 @@ const PopupSettingsPanel = ({ onConfigChange }) => {
       setStartAt(toInput(data.startAt));
       setEndAt(toInput(data.endAt));
       setPostId(data.postId || '');
+      setKind(data.kind || 'season-result');
       if (notify) {
         onConfigChange?.(data);
         window.dispatchEvent(new CustomEvent('badminton:popup-config-updated', { detail: data }));
@@ -118,11 +121,30 @@ const PopupSettingsPanel = ({ onConfigChange }) => {
   };
 
   const handlePreview = () => {
+    if (kind === 'game-launch') {
+      window.dispatchEvent(new CustomEvent('badminton:preview-game-popup'));
+      return;
+    }
     window.dispatchEvent(
       new CustomEvent('badminton:preview-season-popup', {
         detail: { postId },
       })
     );
+  };
+
+  // Switching the content takes effect right away, like the on/off switch.
+  const handleKind = async (next) => {
+    if (next === kind || switchingKind || !loaded || loadError) return;
+    setSwitchingKind(true);
+    try {
+      const res = await api.put('/popup-config', { kind: next });
+      apply(res.data.data, true);
+      toast.success(next === 'game-launch' ? 'Popup mở đầu: Ra mắt game Đấu cầu 3D' : 'Popup mở đầu: Kết quả mùa giải');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Không đổi được nội dung popup');
+    } finally {
+      setSwitchingKind(false);
+    }
   };
 
   const st = STATUS[status] || STATUS.live;
@@ -134,7 +156,7 @@ const PopupSettingsPanel = ({ onConfigChange }) => {
       <div className="glass-card p-6 border-l-4 border-l-primary flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <h3 className="text-lg font-bold text-main m-0 flex items-center gap-2">
-            <span>🎉</span> Popup mở đầu (Chúc mừng kết quả giải)
+            <span>{kind === 'game-launch' ? '🏸' : '🎉'}</span> Popup mở đầu ({kind === 'game-launch' ? 'Ra mắt game Đấu cầu 3D' : 'Chúc mừng kết quả giải'})
           </h3>
           <p className="text-sm text-muted mt-1 m-0">
             Hiện mỗi lần mở trang (kể cả khách chưa đăng nhập) khi đang bật và nằm trong khoảng thời gian bên dưới.
@@ -161,6 +183,35 @@ const PopupSettingsPanel = ({ onConfigChange }) => {
       )}
 
       <div className={`glass-card p-6 space-y-6 ${loadError ? 'opacity-50 pointer-events-none' : ''}`}>
+        {/* Content */}
+        <div>
+          <span className="block font-bold text-main text-base mb-2">Nội dung popup</span>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {[
+              ['game-launch', '🏸', 'Ra mắt game Đấu cầu 3D', 'Giới thiệu game, nút “Vào chơi ngay”, top bảng xếp hạng. Mỗi người thấy 1 lần mỗi phiên.'],
+              ['season-result', '🎉', 'Kết quả mùa giải', 'Popup chúc mừng nhà vô địch mùa giải, hiện mỗi lần mở trang.'],
+            ].map(([id, icon, title, desc]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleKind(id)}
+                disabled={switchingKind}
+                className={`text-left rounded-2xl border p-4 transition-all cursor-pointer disabled:opacity-60 ${
+                  kind === id ? 'border-primary bg-primary/10 ring-1 ring-primary/40' : 'border-border-color bg-surface/60 hover:border-primary/50'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-main">
+                    {icon} {title}
+                  </span>
+                  {kind === id && <span className="text-[11px] font-bold text-primary">ĐANG DÙNG</span>}
+                </div>
+                <p className="text-xs text-muted mt-1.5 mb-0 leading-relaxed">{desc}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Instant On / off */}
         <div className="p-4 sm:p-5 rounded-2xl bg-surface/80 border border-border-color flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>

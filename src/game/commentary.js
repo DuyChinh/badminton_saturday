@@ -12,9 +12,11 @@ export function commentate(pt, names, youIdx = 0) {
 
   if (pt.reason === 'delay') return { title: 'GIAO CẦU QUÁ GIỜ', sub: `${l} bị phạt lỗi trì hoãn`, tone };
   if (pt.reason === 'short') return { title: 'GIAO CẦU NGẮN!', sub: 'Cầu không qua vạch giao cầu ngắn', tone };
+  if (pt.reason === 'wrongCourt') return { title: 'GIAO SAI Ô!', sub: 'Giao cầu phải chéo sân, vào ô đối diện', tone };
   if (pt.reason === 'out') {
     if (pt.margin != null && pt.margin < 0.06) return { title: 'RA NGOÀI TRONG GANG TẤC!', sub: `Chỉ ${Math.max(1, Math.round(pt.margin * 1000))} mm`, tone };
-    return { title: pick(['CẦU RA NGOÀI!', 'QUÁ TAY RỒI!', 'MẤT ĐIỂM ĐÁNG TIẾC']), sub: `${l} đánh hỏng`, tone };
+    if (pt.line === 'side') return { title: pick(['RA BIÊN DỌC!', 'CẦU CHỆCH BIÊN!']), sub: `${l} đánh hỏng`, tone };
+    return { title: pick(['CẦU RA NGOÀI!', 'QUÁ TAY RỒI!', 'DÀI QUÁ!']), sub: `${l} đánh hỏng`, tone };
   }
   if (pt.reason === 'net') return { title: pick(['CẦU VÀO LƯỚI!', 'LƯỚI!', 'KHÔNG QUA ĐƯỢC LƯỚI']), sub: `${l} đánh hỏng`, tone };
 

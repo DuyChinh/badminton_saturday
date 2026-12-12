@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Engine } from '../../game/engine';
-import { Renderer } from '../../game/renderer';
+import { Renderer3D } from '../../game/renderer3d';
 import { ArenaAudio } from '../../game/audio';
 import { Bot, BOT_LEVELS } from '../../game/ai';
 import { FORMATS } from '../../game/physics';
@@ -10,20 +10,37 @@ import { getRtt } from '../../game/net';
 import { tierOf } from '../../game/ranks';
 import api from '../../api/axios';
 
+// Movement is relative to the screen: up = toward the net, right = screen right.
 const KEYMAP = {
+  ArrowUp: 'up',
+  KeyW: 'up',
+  ArrowDown: 'down',
+  KeyS: 'down',
   ArrowLeft: 'left',
   KeyA: 'left',
   ArrowRight: 'right',
   KeyD: 'right',
-  ArrowUp: 'jump',
-  KeyW: 'jump',
   KeyJ: 'power',
   KeyZ: 'power',
-  Space: 'power',
   KeyK: 'soft',
   KeyX: 'soft',
-  KeyL: 'soft',
+  Space: 'jump',
+  KeyL: 'jump',
 };
+const MOVE_KEYS = ['up', 'down', 'left', 'right'];
+// On-screen D-pad for PC (cross layout): [dir, arrow, key hint, grid cell]
+const DPAD = [
+  ['up', '▲', 'W', '1 / 2'],
+  ['left', '◀', 'A', '2 / 1'],
+  ['down', '▼', 'S', '2 / 2'],
+  ['right', '▶', 'D', '2 / 3'],
+];
+// Stroke buttons: [action, label, key hint, size classes, idle bg, lit bg, grid area]
+const STROKES = [
+  ['jump', 'NHẢY', 'Space', 'w-14 h-14 text-[11px] font-bold justify-self-end', 'rgba(255,255,255,0.14)', 'rgba(255,255,255,0.45)'],
+  ['soft', 'NHẸ', 'K', 'w-16 h-16 text-[12px] font-bold', 'rgba(167,139,250,0.4)', 'rgba(167,139,250,0.85)'],
+  ['power', 'MẠNH', 'J', 'w-[136px] h-[72px] text-[15px] font-extrabold justify-self-end', 'rgba(255,122,69,0.5)', 'rgba(255,122,69,0.95)'],
+];
 
 const EMOTES = ['🔥', '👏', '😂', '😱', '💪', '🙏', '😤', '🏸'];
 const isTouch = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
@@ -44,7 +61,10 @@ function Avatar({ src, name, color, size = 28 }) {
 // mode 'bot': { level, format }. mode 'online': { socket, start } where start is the server's match:start payload.
 export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn }) {
   const wrapRef = useRef(null);
-  const canvasRef = useRef(null);
+  const keysRef = useRef({ up: false, down: false, left: false, right: false });
+  const joyRef = useRef({ x: 0, y: 0 });
+  const joyOrigin = useRef(null);
+  const [joy, setJoy] = useState(null);
   const engineRef = useRef(null);
   const rendererRef = useRef(null);
   const audioRef = useRef(null);
@@ -65,13 +85,38 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const [oppOffline, setOppOffline] = useState(null);
   const [emotes, setEmotes] = useState([]);
   const [showHelp, setShowHelp] = useState(() => localStorage.getItem('game_help_seen') !== '1');
-  const [portrait, setPortrait] = useState(false);
   const [rematchAsked, setRematchAsked] = useState(false);
   const [oppRematch, setOppRematch] = useState(false);
   const [netLost, setNetLost] = useState(false);
   const [orphaned, setOrphaned] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+  const guideRef = useRef(false);
+  guideRef.current = showGuide;
   const assistRef = useRef(assist);
   assistRef.current = assist;
+
+  // Which actions are lit on the PC pads. Only set state on change, so held keys don't re-render every repeat.
+  const heldRef = useRef({});
+  const [held, setHeld] = useState({});
+  const markHeld = useCallback((a, v) => {
+    if (!!heldRef.current[a] === v) return;
+    heldRef.current = { ...heldRef.current, [a]: v };
+    setHeld(heldRef.current);
+  }, []);
+  const clearHeld = useCallback(() => {
+    heldRef.current = {};
+    setHeld({});
+  }, []);
+  const flashTimers = useRef({});
+  const flashPad = useCallback(
+    (a) => {
+      markHeld(a, true);
+      clearTimeout(flashTimers.current[a]);
+      flashTimers.current[a] = setTimeout(() => markHeld(a, false), 150);
+    },
+    [markHeld]
+  );
+  const mouseDirs = useRef({});
 
   const fmt = FORMATS[online?.start?.format || format] || FORMATS.quick;
   const botInfo = mode === 'bot' ? BOT_LEVELS.find((l) => l.id === level) : null;
@@ -93,7 +138,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   useEffect(() => {
     const audio = new ArenaAudio();
     audioRef.current = audio;
-    const renderer = new Renderer(canvasRef.current);
+    const renderer = new Renderer3D(wrapRef.current);
     rendererRef.current = renderer;
     renderer.setPlayers(namesRef.current, colors);
     const socket = online?.socket;
@@ -172,7 +217,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
 
     const onLocalHit = (h) => {
       if (!socket) return;
-      socket.emit('match:hit', { ...h, x: h.x * mir, vx: h.vx * mir, seq: seqRef.current });
+      socket.emit('match:hit', { ...h, x: h.x * mir, z: h.z * mir, vx: h.vx * mir, vz: h.vz * mir, seq: seqRef.current });
     };
 
     const engine = new Engine({ mode: mode === 'online' ? 'online' : 'local', format: online?.start?.format || format, firstServer: Math.random() < 0.5 ? 0 : 1, onEvent, onLocalHit });
@@ -203,6 +248,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             level,
             won,
             format,
+            botName: namesRef.current[1],
             points: d.score.history.at(-1),
             games: d.score.history,
             stats: { smashes: st.smashes, maxSmash: st.maxSmash, winners: st.winners, errors: st.errors },
@@ -232,7 +278,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         seqRef.current = h.seq;
         if (h.hitter === you) return;
         const forward = Math.round(((h.lag + getRtt() / 2) / 1000) * 120);
-        engine.applyRemoteHit({ ...h, x: h.x * mir, vx: h.vx * mir }, forward);
+        engine.applyRemoteHit({ ...h, x: h.x * mir, z: (h.z || 0) * mir, vx: h.vx * mir, vz: (h.vz || 0) * mir }, forward);
       };
       handlers['match:point'] = (p) => {
         const pts = [p.points[you], p.points[1 - you]];
@@ -242,6 +288,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
           reason: p.reason,
           hitter: p.hitter == null ? null : L(p.hitter),
           landX: p.landX == null ? null : p.landX * mir,
+          landZ: p.landZ == null ? null : p.landZ * mir,
           margin: p.margin,
           line: p.line,
           points: pts,
@@ -270,7 +317,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
           longestRally: r.longestRally,
         });
       };
-      handlers['match:pos'] = (p) => engine.setRemote({ ...p, x: p.x * mir });
+      handlers['match:pos'] = (p) => engine.setRemote({ ...p, x: p.x * mir, z: (p.z || 0) * mir });
       handlers['match:emote'] = (e) => {
         const key = Math.random();
         const side = e.from === you ? 0 : 1;
@@ -293,7 +340,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       Object.entries(handlers).forEach(([ev, fn]) => ev !== '__cleanup' && socket.on(ev, fn));
       posTimer = setInterval(() => {
         const s = engine.snapshotForNet();
-        socket.volatile.emit('match:pos', { ...s, x: s.x * mir });
+        socket.volatile.emit('match:pos', { ...s, x: s.x * mir, z: s.z * mir });
       }, 50);
     }
 
@@ -303,7 +350,6 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       if (!el) return;
       const r = el.getBoundingClientRect();
       renderer.resize(r.width, r.height, Math.min(2, window.devicePixelRatio || 1));
-      setPortrait(r.height > r.width * 1.1);
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -312,10 +358,22 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     // ---- loop
     let raf = 0;
     let last = performance.now();
+    const lastMove = { mx: 0, mz: 0 };
     const loop = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const eng = engineRef.current;
+      // keyboard + joystick, in screen terms: up = toward the net (+x), right = +z
+      const k = keysRef.current;
+      const j = joyRef.current;
+      const inp0 = eng.inputs[0];
+      const mx = Math.max(-1, Math.min(1, (k.up ? 1 : 0) - (k.down ? 1 : 0) + j.y));
+      const mz = Math.max(-1, Math.min(1, (k.right ? 1 : 0) - (k.left ? 1 : 0) + j.x));
+      // only on change, so a test harness (or future autoplay) can drive input 0 too
+      if (mx !== lastMove.mx || mz !== lastMove.mz) {
+        inp0.mx = lastMove.mx = mx;
+        inp0.mz = lastMove.mz = mz;
+      }
       if (!eng.paused) {
         const slow = mode === 'bot' && renderer.hitStop > 0 ? 0.15 : 1;
         if (botRef.current) botRef.current.update(eng, dt * slow);
@@ -331,6 +389,10 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     const down = (e) => {
       const a = KEYMAP[e.code];
       audio.unlock();
+      if (e.code === 'Escape' && guideRef.current) {
+        setShowGuide(false);
+        return;
+      }
       if (e.code === 'Escape' && mode === 'bot') {
         setPaused((p) => !p);
         return;
@@ -339,14 +401,29 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       e.preventDefault();
       // Space/J must not also press whichever HUD button was clicked last.
       if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
-      const inp = engine.inputs[0];
-      if (a === 'left' || a === 'right') inp[a] = true;
-      else if (!e.repeat) inp[a] = true;
+      if (MOVE_KEYS.includes(a)) {
+        keysRef.current[a] = true;
+        markHeld(a, true);
+      } else if (!e.repeat) {
+        engine.inputs[0][a] = true;
+        flashPad(a);
+      }
     };
     const up = (e) => {
       const a = KEYMAP[e.code];
-      if (a === 'left' || a === 'right') engine.inputs[0][a] = false;
+      if (MOVE_KEYS.includes(a)) {
+        keysRef.current[a] = false;
+        mouseDirs.current[a] = false;
+        markHeld(a, false);
+      }
     };
+    const timers = flashTimers.current;
+    const blurKeys = () => {
+      keysRef.current = { up: false, down: false, left: false, right: false };
+      mouseDirs.current = {};
+      clearHeld();
+    };
+    window.addEventListener('blur', blurKeys);
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     const unlock = () => audio.unlock();
@@ -368,20 +445,23 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       ro.disconnect();
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blurKeys);
       window.removeEventListener('pointerdown', unlock);
       if (posTimer) clearInterval(posTimer);
       if (socket) Object.entries(handlers).forEach(([ev, fn]) => (ev === '__cleanup' ? fn() : socket.off(ev, fn)));
       window.removeEventListener('beforeunload', warnLeave);
       document.removeEventListener('visibilitychange', onHidden);
+      Object.values(timers).forEach(clearTimeout);
       audio.dispose();
+      renderer.dispose();
     };
     // The match is set up once per mount; parents remount with a new key for a new match.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (engineRef.current) engineRef.current.paused = mode === 'bot' && (paused || (showHelp && !result));
-  }, [paused, showHelp, result, mode]);
+    if (engineRef.current) engineRef.current.paused = mode === 'bot' && (paused || ((showHelp || showGuide) && !result));
+  }, [paused, showHelp, showGuide, result, mode]);
   useEffect(() => {
     audioRef.current?.setMuted(muted);
   }, [muted]);
@@ -401,10 +481,61 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     const inp = engineRef.current?.inputs[0];
     if (inp) inp[a] = true;
   };
-  const release = (a) => (e) => {
+
+  // PC pads: mouse presses drive the same inputs as the keyboard and light up the same way.
+  const pressPad = (a) => (e) => {
+    press(a)(e);
+    flashPad(a);
+  };
+  const dirDown = (d) => (e) => {
     e.preventDefault();
-    const inp = engineRef.current?.inputs[0];
-    if (inp && (a === 'left' || a === 'right')) inp[a] = false;
+    audioRef.current?.unlock();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    mouseDirs.current[d] = true;
+    keysRef.current[d] = true;
+    markHeld(d, true);
+  };
+  const dirUp = (d) => () => {
+    if (!mouseDirs.current[d]) return; // hovering off while a key holds it must not release it
+    mouseDirs.current[d] = false;
+    keysRef.current[d] = false;
+    markHeld(d, false);
+  };
+
+  // Floating joystick: appears where the thumb lands in the left zone.
+  const JOY_R = 52;
+  const joyDown = (e) => {
+    e.preventDefault();
+    audioRef.current?.unlock();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const r = e.currentTarget.getBoundingClientRect();
+    const j = { id: e.pointerId, ox: e.clientX - r.left, oy: e.clientY - r.top, dx: 0, dy: 0 };
+    joyOrigin.current = j;
+    setJoy(j);
+  };
+  const joyMove = (e) => {
+    const o = joyOrigin.current;
+    if (!o || e.pointerId !== o.id) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    let dx = e.clientX - r.left - o.ox;
+    let dy = e.clientY - r.top - o.oy;
+    const d = Math.hypot(dx, dy);
+    if (d > JOY_R) {
+      dx = (dx / d) * JOY_R;
+      dy = (dy / d) * JOY_R;
+    }
+    // small dead zone, then full speed from ~60% of the throw
+    const m = Math.hypot(dx, dy) / JOY_R;
+    const k = m < 0.15 ? 0 : Math.min(1, (m - 0.15) / 0.45) / (m || 1);
+    joyRef.current = { x: (dx / JOY_R) * k, y: (-dy / JOY_R) * k };
+    setJoy({ ...o, dx, dy });
+  };
+  const joyUp = (e) => {
+    const o = joyOrigin.current;
+    if (o && e.pointerId !== o.id) return;
+    joyOrigin.current = null;
+    joyRef.current = { x: 0, y: 0 };
+    setJoy(null);
   };
 
   const leave = () => {
@@ -453,14 +584,12 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
 
   return createPortal(
     <div className="fixed inset-0 z-[80] bg-black select-none touch-none" style={{ WebkitUserSelect: 'none' }}>
-      <div ref={wrapRef} className="absolute inset-0">
-        <canvas ref={canvasRef} className="block" />
-      </div>
+      <div ref={wrapRef} className="absolute inset-0" />
 
       {/* Scoreboard */}
       <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 pointer-events-none">
         <div className="rounded-xl overflow-hidden border border-white/10 shadow-2xl" style={{ background: 'rgba(6,14,11,0.88)', backdropFilter: 'blur(8px)' }}>
-          <div className="px-3 py-1 text-[10px] font-bold tracking-[0.18em] text-emerald-300/80 bg-emerald-500/10 flex items-center gap-2">
+          <div className="px-3 py-1 text-[10px] font-bold tracking-[0.18em] text-emerald-300/80 bg-emerald-500/10 flex items-center gap-2 max-w-[260px] sm:max-w-none truncate">
             <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
             {mode === 'online' ? (online?.start?.ranked ? 'XẾP HẠNG' : 'GIAO HỮU') : `ĐẤU MÁY · ${botInfo?.name.toUpperCase()}`} · {fmt.label.toUpperCase()}
           </div>
@@ -492,7 +621,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       </div>
 
       {/* Top-right controls */}
-      <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 flex gap-1.5">
+      <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 flex flex-col sm:flex-row gap-1.5">
         {mode === 'bot' && (
           <button onClick={() => setAssist((a) => !a)} className={`game-btn ${assist ? 'ring-1 ring-yellow-300/70' : ''}`} title="Hiện điểm rơi của cầu">
             🎯
@@ -514,6 +643,9 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             ⏸
           </button>
         )}
+        <button onClick={() => setShowGuide(true)} className="game-btn font-bold" title="Hướng dẫn">
+          ?
+        </button>
         <button onClick={leave} className="game-btn" title="Rời trận">
           ✕
         </button>
@@ -521,7 +653,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
 
       {/* Emotes */}
       {mode === 'online' && !result && (
-        <div className="absolute top-14 right-2 sm:right-3 z-10 flex flex-col gap-1">
+        <div className="absolute top-[260px] sm:top-14 right-2 sm:right-3 z-10 flex flex-col gap-1">
           {EMOTES.map((e) => (
             <button key={e} onClick={() => sendEmote(e)} className="w-8 h-8 rounded-lg bg-black/40 hover:bg-black/70 text-[16px]">
               {e}
@@ -557,29 +689,80 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         </div>
       )}
 
-      {/* Touch controls */}
+      {/* Touch controls: floating joystick on the left, strokes on the right */}
       {isTouch && !result && (
         <>
-          <div className="absolute bottom-3 left-3 z-10 flex gap-2">
-            {[
-              ['left', '◀'],
-              ['right', '▶'],
-            ].map(([a, label]) => (
-              <button key={a} onPointerDown={press(a)} onPointerUp={release(a)} onPointerCancel={release(a)} onPointerLeave={release(a)} className="touch-pad w-16 h-16 text-2xl">
-                {label}
+          <div
+            className="absolute left-0 bottom-0 z-10 w-1/2 h-[62%] touch-none"
+            onPointerDown={joyDown}
+            onPointerMove={joyMove}
+            onPointerUp={joyUp}
+            onPointerCancel={joyUp}
+          >
+            {joy ? (
+              <div className="absolute pointer-events-none" style={{ left: joy.ox - JOY_R, top: joy.oy - JOY_R, width: JOY_R * 2, height: JOY_R * 2 }}>
+                <div className="absolute inset-0 rounded-full border-2 border-white/30 bg-white/10" />
+                <div
+                  className="absolute rounded-full bg-white/70 shadow-lg"
+                  style={{ width: 46, height: 46, left: JOY_R - 23 + joy.dx, top: JOY_R - 23 + joy.dy }}
+                />
+              </div>
+            ) : (
+              <div className="absolute left-6 bottom-6 pointer-events-none w-[104px] h-[104px] rounded-full border-2 border-dashed border-white/25 flex items-center justify-center text-[10px] font-bold text-white/45">
+                DI CHUYỂN
+              </div>
+            )}
+          </div>
+          <div className="absolute bottom-4 right-4 z-10 grid grid-cols-2 gap-2.5 items-end" style={{ gridTemplateAreas: '"jump soft" "power power"' }}>
+            <button onPointerDown={press('jump')} className="touch-pad w-14 h-14 text-[11px] font-bold justify-self-end" style={{ gridArea: 'jump' }}>
+              NHẢY
+            </button>
+            <button onPointerDown={press('soft')} className="touch-pad w-16 h-16 text-[12px] font-bold" style={{ gridArea: 'soft', background: 'rgba(167,139,250,0.4)' }}>
+              NHẸ
+            </button>
+            <button onPointerDown={press('power')} className="touch-pad w-[136px] h-[72px] text-[15px] font-extrabold justify-self-end" style={{ gridArea: 'power', background: 'rgba(255,122,69,0.5)' }}>
+              MẠNH
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* PC controls: D-pad bottom-left, stroke buttons bottom-right. Lit while held by key or mouse. */}
+      {!isTouch && !result && (
+        <>
+          <div className="absolute left-4 bottom-4 z-10 grid grid-cols-3 grid-rows-2 gap-1.5">
+            {DPAD.map(([d, arrow, hint, cell]) => (
+              <button
+                key={d}
+                tabIndex={-1}
+                onPointerDown={dirDown(d)}
+                onPointerUp={dirUp(d)}
+                onPointerCancel={dirUp(d)}
+                onPointerLeave={dirUp(d)}
+                onContextMenu={(e) => e.preventDefault()}
+                className={`pc-pad w-12 h-12 rounded-xl flex-col leading-none ${held[d] ? 'pad-on' : ''}`}
+                style={{ gridArea: cell }}
+                title={`Di chuyển (${hint})`}
+              >
+                <span className="text-[15px]">{arrow}</span>
+                <span className="mt-0.5 text-[9px] font-bold text-white/60">{hint}</span>
               </button>
             ))}
           </div>
-          <div className="absolute bottom-3 right-3 z-10 flex items-end gap-2">
-            <button onPointerDown={press('jump')} className="touch-pad w-14 h-14 text-[11px] font-bold">
-              NHẢY
-            </button>
-            <button onPointerDown={press('soft')} className="touch-pad w-16 h-16 text-[12px] font-bold" style={{ background: 'rgba(167,139,250,0.35)' }}>
-              NHẸ
-            </button>
-            <button onPointerDown={press('power')} className="touch-pad w-20 h-20 text-[13px] font-extrabold" style={{ background: 'rgba(255,122,69,0.45)' }}>
-              MẠNH
-            </button>
+          <div className="absolute bottom-4 right-4 z-10 grid grid-cols-2 gap-2.5 items-end" style={{ gridTemplateAreas: '"jump soft" "power power"' }}>
+            {STROKES.map(([a, label, hint, size, bg, lit]) => (
+              <button
+                key={a}
+                tabIndex={-1}
+                onPointerDown={pressPad(a)}
+                onContextMenu={(e) => e.preventDefault()}
+                className={`touch-pad pc-pad ${size} flex-col leading-none ${held[a] ? 'pad-on' : ''}`}
+                style={{ gridArea: a, background: held[a] ? lit : bg }}
+              >
+                <span>{label}</span>
+                <span className="mt-1 text-[9px] font-bold text-white/65">{hint}</span>
+              </button>
+            ))}
           </div>
         </>
       )}
@@ -590,15 +773,15 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
           <div className="max-w-xl rounded-2xl border border-white/15 bg-black/80 backdrop-blur px-4 py-3 text-[13px] text-white/90 shadow-2xl">
             <div className="font-bold text-emerald-300 mb-1">Cách chơi</div>
             {isTouch ? (
-              <p>◀ ▶ di chuyển · <b>NHẢY</b> để bật đập · <b>MẠNH</b>: phông / đập · <b>NHẸ</b>: bỏ nhỏ / cầu lưới.</p>
+              <p>Kéo <b>bên trái màn hình</b> để di chuyển · <b>MẠNH</b>: phông / đập · <b>NHẸ</b>: bỏ nhỏ / cầu lưới · <b>NHẢY</b> để bật đập.</p>
             ) : (
               <p>
-                <b>A D</b> / <b>← →</b> di chuyển · <b>W</b> / <b>↑</b> nhảy · <b>J</b> / <b>Space</b> đánh mạnh · <b>K</b> đánh nhẹ.
+                <b>W A S D</b> / <b>mũi tên</b> di chuyển · <b>J</b> đánh mạnh · <b>K</b> đánh nhẹ · <b>Space</b> nhảy.
               </p>
             )}
             <p className="mt-1 text-white/70">
-              Bấm đánh đúng lúc cầu tới vợt để ra <b className="text-yellow-200">PERFECT</b>. Giữ hướng <b>về phía lưới</b> khi đánh = tấn công (đập, tạt, chặt); giữ <b>lùi</b> = phông cao an toàn.
-              Nhảy lên khi cầu cao rồi bấm mạnh = <b className="text-orange-300">bật nhảy đập</b>. Cầu sắp ra ngoài? Cứ để rơi.
+              Bấm đánh đúng lúc cầu tới vợt để ra <b className="text-yellow-200">PERFECT</b>. Lúc đánh: giữ <b>lên</b> (về phía lưới) = tấn công (đập, tạt, chặt), giữ <b>xuống</b> = phông cao an toàn,
+              giữ <b>trái/phải</b> = đưa cầu dọc biên bên đó. Nhảy khi cầu cao rồi bấm mạnh = <b className="text-orange-300">bật nhảy đập</b>. Giao cầu chéo sân vào ô sáng vàng. Cầu sắp ra ngoài? Cứ để rơi.
             </p>
             <button onClick={dismissHelp} className="mt-2 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-bold text-black">
               Đã hiểu
@@ -607,9 +790,66 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         </div>
       )}
 
-      {portrait && !result && (
-        <div className="absolute inset-x-0 bottom-28 z-20 flex justify-center pointer-events-none">
-          <div className="rounded-full bg-black/70 px-3 py-1.5 text-xs text-white/85">📱 Xoay ngang máy để chơi sướng hơn</div>
+      {/* Help popup */}
+      {showGuide && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/65 p-3" onClick={() => setShowGuide(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Hướng dẫn"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0D1C17] text-white shadow-2xl animate-scale-up"
+          >
+            <div className="flex items-center justify-between px-5 pt-4 pb-2">
+              <div className="font-display text-xl font-extrabold text-emerald-300">Hướng dẫn</div>
+              <button onClick={() => setShowGuide(false)} className="game-btn" title="Đóng (Esc)">
+                ✕
+              </button>
+            </div>
+            <div className="px-5 pb-5 text-[13px] text-white/85 space-y-3">
+              <div>
+                <div className="font-bold text-white mb-1">Điều khiển</div>
+                {isTouch ? (
+                  <ul className="space-y-1 list-disc pl-5">
+                    <li>Kéo <b>bên trái màn hình</b> (cần điều khiển) để di chuyển.</li>
+                    <li><b className="text-orange-300">MẠNH</b>: phông cao / đập cầu.</li>
+                    <li><b className="text-violet-300">NHẸ</b>: bỏ nhỏ / cầu lưới.</li>
+                    <li><b>NHẢY</b>: bật nhảy khi cầu cao.</li>
+                  </ul>
+                ) : (
+                  <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                    <span className="font-mono font-bold text-emerald-200">W A S D / ↑ ← ↓ →</span>
+                    <span>Di chuyển (lên = về phía lưới)</span>
+                    <span className="font-mono font-bold text-orange-300">J / Z</span>
+                    <span>Đánh mạnh: phông / đập</span>
+                    <span className="font-mono font-bold text-violet-300">K / X</span>
+                    <span>Đánh nhẹ: bỏ nhỏ / cầu lưới</span>
+                    <span className="font-mono font-bold text-white">Space / L</span>
+                    <span>Nhảy</span>
+                    <span className="font-mono font-bold text-white/70">Esc</span>
+                    <span>{mode === 'bot' ? 'Tạm dừng / đóng hướng dẫn' : 'Đóng hướng dẫn'}</span>
+                    <span className="col-span-2 mt-1 text-white/65">
+                      Có thể bấm chuột vào các nút mũi tên (góc trái dưới) và nút đánh (góc phải dưới); nút sẽ sáng lên khi đang được bấm.
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div>
+                <div className="font-bold text-white mb-1">Mẹo chơi</div>
+                <ul className="space-y-1 list-disc pl-5 text-white/75">
+                  <li>Bấm đánh đúng lúc cầu tới vợt để ra <b className="text-yellow-200">PERFECT</b>.</li>
+                  <li>Lúc đánh: giữ <b>lên</b> (về phía lưới) = tấn công (đập, tạt, chặt); giữ <b>xuống</b> = phông cao an toàn; giữ <b>trái/phải</b> = đưa cầu dọc biên bên đó.</li>
+                  <li>Nhảy khi cầu cao rồi bấm mạnh = <b className="text-orange-300">bật nhảy đập</b>.</li>
+                  <li>Giao cầu chéo sân vào ô sáng vàng.</li>
+                  <li>Cầu sắp ra ngoài? Cứ để rơi.</li>
+                </ul>
+              </div>
+              {mode === 'bot' && !result && <div className="text-[11px] text-white/45">Trận đấu đang tạm dừng trong lúc xem hướng dẫn.</div>}
+              <button onClick={() => setShowGuide(false)} className="btn-primary w-full">
+                Đã hiểu
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

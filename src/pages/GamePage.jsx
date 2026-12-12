@@ -4,28 +4,11 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../api/axios';
 import MatchView from '../components/game/MatchView';
+import Leaderboard, { Avatar, TierBadge } from '../components/game/Leaderboard';
 import { BOT_LEVELS } from '../game/ai';
 import { FORMATS } from '../game/physics';
 import { connectGame, closeGame } from '../game/net';
 import { tierOf } from '../game/ranks';
-
-function Avatar({ src, name, size = 36 }) {
-  if (src) return <img src={src} alt="" className="rounded-full object-cover shrink-0" style={{ width: size, height: size }} />;
-  return (
-    <span className="rounded-full bg-primary/15 text-primary flex items-center justify-center font-bold shrink-0" style={{ width: size, height: size, fontSize: size * 0.4 }}>
-      {(name || '?').charAt(0).toUpperCase()}
-    </span>
-  );
-}
-
-function TierBadge({ rating, small }) {
-  const t = tierOf(rating);
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-full font-bold whitespace-nowrap ${small ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'}`} style={{ color: t.color, background: `color-mix(in srgb, ${t.color} 16%, transparent)` }}>
-      {t.icon} {t.name}
-    </span>
-  );
-}
 
 const STATUS_LABEL = { idle: 'Sẵn sàng', queue: 'Đang tìm trận', match: 'Đang thi đấu', bot: 'Đang đấu máy' };
 
@@ -50,6 +33,13 @@ export default function GamePage() {
   const [challengeTarget, setChallengeTarget] = useState(null);
   const [challengeRanked, setChallengeRanked] = useState(true);
   const socketRef = useRef(null);
+  const [clubNames, setClubNames] = useState([]);
+  useEffect(() => {
+    api
+      .get('/members')
+      .then((r) => setClubNames((r.data.data || []).filter((m) => typeof m.name === 'string' && m.name.trim()).map((m) => ({ name: m.name, avatarUrl: m.avatarUrl }))))
+      .catch(() => {});
+  }, []);
 
   const localBotLevel = Number(localStorage.getItem('game_bot_level') || 1);
   const botLevel = isMember ? profile?.botLevel || 1 : localBotLevel;
@@ -171,7 +161,17 @@ export default function GamePage() {
   }, [botBusy, conn]);
 
   // ---- actions
-  const playBot = (lvl) => setActive({ mode: 'bot', level: lvl, format, key: `bot-${lvl}-${Date.now()}`, opponent: { name: BOT_LEVELS[lvl - 1].bot } });
+  // The bot is either the level's joke name or a club member's name with " bot" added.
+  // Member names are used exactly as stored: never re-spelled or given extra diacritics.
+  const pickBot = (lvl) => {
+    const pool = clubNames.filter((m) => m.name !== user?.name);
+    if (pool.length && Math.random() < 0.65) {
+      const m = pool[Math.floor(Math.random() * pool.length)];
+      return { name: `${m.name} bot`, avatarUrl: m.avatarUrl };
+    }
+    return { name: BOT_LEVELS[lvl - 1].bot };
+  };
+  const playBot = (lvl) => setActive({ mode: 'bot', level: lvl, format, key: `bot-${lvl}-${Date.now()}`, opponent: pickBot(lvl) });
 
   const findMatch = () => {
     const s = socketRef.current;
@@ -356,7 +356,7 @@ export default function GamePage() {
                     <span className="text-lg">{locked ? '🔒' : beaten ? '✅' : '⚔️'}</span>
                   </div>
                   <div className="font-display text-lg font-extrabold text-main mt-1">{l.name}</div>
-                  <div className="text-[13px] text-muted mt-0.5">{l.bot}</div>
+                  <div className="text-[13px] text-muted mt-0.5">{l.bot}{clubNames.length > 0 && ' & các bot thành viên'}</div>
                   <div className="text-[12px] text-muted mt-2 leading-snug">{locked ? `Thắng cấp ${l.id - 1} để mở` : l.desc}</div>
                   {isMember && profile?.botWins?.[l.id - 1] > 0 && <div className="mt-2 text-[11px] font-bold text-primary">Đã thắng {profile.botWins[l.id - 1]} lần</div>}
                 </button>
@@ -448,36 +448,9 @@ export default function GamePage() {
         </section>
       </div>
 
-      <div className="grid lg:grid-cols-[1.25fr_1fr] gap-5">
+      <div className="grid xl:grid-cols-[1.6fr_1fr] gap-5 items-start">
         {/* Leaderboard */}
-        <section className="glass-card p-5">
-          <h2 className="font-display text-xl font-extrabold text-main mb-3">Bảng xếp hạng</h2>
-          {board.length === 0 ? (
-            <div className="text-sm text-muted py-8 text-center">Chưa có trận xếp hạng nào. Người đầu tiên lên đỉnh sẽ là bạn?</div>
-          ) : (
-            <div className="space-y-1.5">
-              {board.slice(0, 20).map((r, i) => {
-                const mine = isMember && String(r.memberId) === myId;
-                return (
-                  <div key={r.memberId} className={`flex items-center gap-3 rounded-xl px-3 py-2 ${mine ? 'bg-primary/12 ring-1 ring-primary/40' : i < 3 ? 'bg-surface' : ''}`}>
-                    <span className="w-7 text-center font-display font-extrabold text-main">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</span>
-                    <Avatar src={r.avatarUrl} name={r.name} size={32} />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-main truncate">
-                        {r.name} {r.streak >= 3 && <span className="text-xs">🔥{r.streak}</span>}
-                      </div>
-                      <div className="text-[11px] text-muted">
-                        {r.wins}T · {r.losses}B {r.maxSmash ? `· ⚡${r.maxSmash} km/h` : ''}
-                      </div>
-                    </div>
-                    <TierBadge rating={r.rating} small />
-                    <span className="w-12 text-right font-mono font-bold text-main">{r.rating}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
+        <Leaderboard board={board} records={records} myId={myId} myRank={myRank} profile={profile} isMember={isMember} />
 
         {/* Recent */}
         <section className="glass-card p-5">
@@ -498,7 +471,7 @@ export default function GamePage() {
                     <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-extrabold ${won ? 'bg-primary/20 text-primary' : 'bg-danger/15 text-danger'}`}>{won ? 'T' : 'B'}</span>
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-semibold text-main truncate">
-                        {m.mode === 'bot' ? `🤖 ${BOT_LEVELS[(opp.bot || 1) - 1]?.bot}` : `vs ${opp.name}`}
+                        {m.mode === 'bot' ? `🤖 ${opp.name && !/^Bot cấp \d$/.test(opp.name) ? opp.name : BOT_LEVELS[(opp.bot || 1) - 1]?.bot}` : `vs ${opp.name}`}
                       </div>
                       <div className="text-[11px] text-muted font-mono">
                         {g.map((x) => x.join('-')).join(' · ')} {m.endedBy === 'forfeit' ? '· bỏ cuộc' : ''}
