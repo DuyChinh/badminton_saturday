@@ -427,14 +427,14 @@ export default function GamePage() {
                 <Avatar src={user?.avatarUrl} name={me.name} size={48} />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <div className="font-bold text-main truncate">{me.name}</div>
+                    <div className="font-bold text-main break-words leading-snug">{me.name}</div>
                     {isMember && (
                       <button onClick={() => setNickOpen(true)} className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold text-primary hover:bg-primary/10 cursor-pointer" title="Đặt biệt danh trong game">
                         ✏️ {profile?.nickname ? 'Sửa' : 'Biệt danh'}
                       </button>
                     )}
                   </div>
-                  {isMember && profile?.nickname && <div className="text-[11px] text-muted truncate">{user?.name}</div>}
+                  {isMember && profile?.nickname && <div className="text-[11px] text-muted break-words leading-snug">{user?.name}</div>}
                   <div className="flex items-center gap-2 mt-0.5">
                     <TierBadge rating={profile?.rating ?? 1000} />
                     <span className="font-mono text-sm text-main font-bold">{profile?.rating ?? 1000}</span>
@@ -538,7 +538,7 @@ export default function GamePage() {
                     </span>
                   </div>
                   <div className="font-display text-lg font-extrabold text-main mt-1">{l.name}</div>
-                  <div className="text-[13px] text-muted mt-0.5 truncate">{l.bots.join(', ')}</div>
+                  <div className="text-[13px] text-muted mt-0.5 break-words leading-snug">{l.bots.join(', ')}</div>
                   <div className="text-[12px] text-muted mt-2 leading-snug">{l.desc}</div>
                   {wins > 0 && <div className="mt-2 text-[11px] font-bold text-primary">✅ Đã thắng {wins} lần</div>}
                 </button>
@@ -656,7 +656,7 @@ export default function GamePage() {
                       <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[var(--bg-surface)] ${p.status === 'idle' ? 'bg-emerald-400' : p.status === 'match' ? 'bg-red-400' : 'bg-yellow-400'}`} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-main truncate">
+                      <div className="text-sm font-semibold text-main break-words leading-snug">
                         {p.name}
                         {p.guest && <span className="ml-1.5 rounded bg-surface-hover px-1 text-[10px] font-bold text-muted align-middle border border-border-color">Khách</span>}
                       </div>
@@ -690,7 +690,7 @@ export default function GamePage() {
                         <div key={m.id} className="flex items-center gap-3 rounded-xl bg-surface px-3 py-1.5">
                           <Avatar src={m.avatarUrl} name={m.name} size={28} />
                           <div className="min-w-0 flex-1">
-                            <div className="text-sm font-semibold text-main truncate">{m.name}</div>
+                            <div className="text-sm font-semibold text-main break-words leading-snug">{m.name}</div>
                             <div className={`text-[11px] ${on ? 'text-primary' : 'text-muted'}`}>{on ? `● ${STATUS_LABEL[on.status] || 'Online'}` : 'Offline'}</div>
                           </div>
                           {on ? (
@@ -747,7 +747,7 @@ export default function GamePage() {
                   <div key={m._id} className="flex items-center gap-3 rounded-xl bg-surface px-3 py-2">
                     <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-extrabold ${won ? 'bg-primary/20 text-primary' : 'bg-danger/15 text-danger'}`}>{won ? 'T' : 'B'}</span>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-main truncate">
+                      <div className="text-sm font-semibold text-main break-words leading-snug">
                         {m.mode === 'bot' ? `🤖 ${opp.name && !/^Bot cấp \d$/.test(opp.name) ? opp.name : BOT_LEVELS[(opp.bot || 1) - 1]?.bots[0]}` : `vs ${opp.name}`}
                       </div>
                       <div className="text-[11px] text-muted font-mono">

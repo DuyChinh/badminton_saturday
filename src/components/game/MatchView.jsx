@@ -682,7 +682,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       {/* Scoreboard */}
       <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 pointer-events-none">
         <div className="rounded-xl overflow-hidden border border-white/10 shadow-2xl" style={{ background: 'rgba(6,14,11,0.88)', backdropFilter: 'blur(8px)' }}>
-          <div className="px-3 py-1 text-[10px] font-bold tracking-[0.18em] text-emerald-300/80 bg-emerald-500/10 flex items-center gap-2 max-w-[260px] sm:max-w-none truncate">
+          <div className="px-3 py-1 text-[10px] font-bold tracking-[0.18em] text-emerald-300/80 bg-emerald-500/10 flex items-center gap-2 max-w-[300px] sm:max-w-none flex-wrap leading-snug">
             <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
             {mode === 'online' ? (online?.start?.ranked ? 'XẾP HẠNG' : 'GIAO HỮU') : `ĐẤU MÁY · ${botInfo?.name.toUpperCase()}`} · {fmt.label.toUpperCase()}
           </div>
@@ -691,7 +691,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
               <span className={`w-2 h-2 rounded-full ${score.server === i ? 'bg-yellow-300 shadow-[0_0_8px_#fde047]' : 'bg-transparent'}`} />
               <Avatar src={i === 0 ? me.avatarUrl : opponent.avatarUrl} name={names[i]} color={colors[i]} size={22} />
               <span className="flex flex-col min-w-0">
-                <span className="text-[13px] font-semibold text-white max-w-[110px] sm:max-w-[160px] truncate leading-tight">{names[i]}</span>
+                <span className="text-[13px] font-semibold text-white max-w-[150px] sm:max-w-[220px] break-words leading-tight">{names[i]}</span>
                 <StaminaBars e={bars[i].e} b={bars[i].b} />
               </span>
               {score.status[i] && (
@@ -1091,9 +1091,9 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             {youStats && oppStats && (
               <div className="px-6 py-4">
                 <div className="grid grid-cols-[1fr_auto_1fr] gap-y-1.5 text-sm">
-                  <div className="font-bold text-emerald-300 truncate">{names[0]}</div>
+                  <div className="font-bold text-emerald-300 break-words leading-snug">{names[0]}</div>
                   <div />
-                  <div className="font-bold text-right truncate" style={{ color: colors[1] }}>{names[1]}</div>
+                  <div className="font-bold text-right break-words leading-snug" style={{ color: colors[1] }}>{names[1]}</div>
                   {[
                     ['Cú đập', youStats.smashes, oppStats.smashes],
                     ['Đập nhanh nhất', youStats.maxSmash ? `${youStats.maxSmash} km/h` : '–', oppStats.maxSmash ? `${oppStats.maxSmash} km/h` : '–'],
