@@ -286,6 +286,8 @@ const Layout = ({ children }) => {
           className={`app-container ${
             location.pathname.startsWith('/payment')
               ? '!max-w-[1480px] 2xl:!max-w-[1600px] pt-2.5 pb-6 sm:pt-3 sm:pb-8'
+              : location.pathname.startsWith('/game')
+              ? '!max-w-[1440px] py-6 sm:py-8'
               : location.pathname.startsWith('/tournament')
               ? '!max-w-[1440px] 2xl:!max-w-[1560px] py-6 sm:py-8'
               : 'py-6 sm:py-8'

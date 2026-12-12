@@ -7,6 +7,7 @@ import MatchView from '../components/game/MatchView';
 import Leaderboard, { Avatar, TierBadge } from '../components/game/Leaderboard';
 import IdentityGate from '../components/game/IdentityGate';
 import ShopPanel from '../components/game/ShopPanel';
+import GameNav from '../components/game/GameNav';
 import { getGuest, registerGuest, guestHeaders } from '../game/guest';
 import { BOT_LEVELS, BOT_DAILY_CAP } from '../game/ai';
 import { FORMATS } from '../game/physics';
@@ -225,6 +226,16 @@ export default function GamePage() {
 
   const myId = isMember ? String(user?.id || user?._id || '') : guestPlayer?.id || '';
   const others = useMemo(() => lobby.players.filter((p) => p.userId !== myId), [lobby, myId]);
+  const coinsNow = shop?.coins;
+  const onlineCount = lobby.players.length;
+  const navItems = useMemo(() => [
+    { id: 'overview', icon: '🏟️', label: 'Tổng quan' },
+    { id: 'bots', icon: '🤖', label: 'Đấu với máy' },
+    { id: 'online', icon: '⚔️', label: 'Đấu online', badge: onlineCount ? `${onlineCount}` : null, badgeClass: 'bg-primary/20 text-primary' },
+    { id: 'shop', icon: '🛍️', label: 'Cửa hàng', badge: coinsNow != null ? `${coinsNow} xu` : 'MỚI', badgeClass: 'bg-yellow-400/20 text-yellow-500' },
+    { id: 'leaderboard', icon: '🏆', label: 'Bảng xếp hạng' },
+    { id: 'recent', icon: '📜', label: 'Trận gần đây' },
+  ], [coinsNow, onlineCount]);
 
   // Let the lobby know while this member is busy with a bot match.
   const botBusy = active?.mode === 'bot';
@@ -396,9 +407,11 @@ export default function GamePage() {
   }
 
   return (
-    <div className="w-full">
+    <div className="w-full lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:gap-6">
+      <GameNav items={navItems} />
+      <div className="min-w-0">
       {/* Hero */}
-      <section className="relative overflow-hidden rounded-3xl border border-border-color mb-6" style={{ background: 'radial-gradient(120% 140% at 0% 0%, rgba(16,185,129,0.28), transparent 55%), radial-gradient(90% 120% at 100% 100%, rgba(255,122,69,0.22), transparent 60%), var(--bg-card)' }}>
+      <section id="overview" className="scroll-mt-[130px] lg:scroll-mt-[92px] relative overflow-hidden rounded-3xl border border-border-color mb-6" style={{ background: 'radial-gradient(120% 140% at 0% 0%, rgba(16,185,129,0.28), transparent 55%), radial-gradient(90% 120% at 100% 100%, rgba(255,122,69,0.22), transparent 60%), var(--bg-card)' }}>
         <div className="px-5 sm:px-8 py-7 sm:py-9 flex flex-col lg:flex-row lg:items-center gap-6">
           <div className="flex-1 min-w-0">
             <div className="text-[11px] font-bold tracking-[0.24em] text-primary mb-2">SATURDAY ARENA · LIVE</div>
@@ -512,7 +525,7 @@ export default function GamePage() {
 
       <div className="grid lg:grid-cols-[1.25fr_1fr] gap-5 mb-6">
         {/* Bot ladder */}
-        <section className="glass-card p-5">
+        <section id="bots" className="scroll-mt-[130px] lg:scroll-mt-[92px] glass-card p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="font-display text-xl font-extrabold text-main">Đấu với máy</h2>
@@ -551,7 +564,7 @@ export default function GamePage() {
         </section>
 
         {/* Online */}
-        <section className="glass-card p-5 flex flex-col">
+        <section id="online" className="scroll-mt-[130px] lg:scroll-mt-[92px] glass-card p-5 flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <div>
               <h2 className="font-display text-xl font-extrabold text-main">Đấu online</h2>
@@ -720,17 +733,19 @@ export default function GamePage() {
 
       {/* Shop: coins from wins buy gear */}
       {shop?.items && (
-        <div className="mb-6" id="shop">
+        <div className="scroll-mt-[130px] lg:scroll-mt-[92px] mb-6" id="shop">
           <ShopPanel shop={shop} hasPlayer={hasPlayer} onBuy={buyItem} onEquip={equipItem} onNeedPlayer={() => setGate({})} />
         </div>
       )}
 
       <div className="grid xl:grid-cols-[1.6fr_1fr] gap-5 items-start">
         {/* Leaderboard */}
+        <div id="leaderboard" className="scroll-mt-[130px] lg:scroll-mt-[92px]">
         <Leaderboard board={board} records={records} myId={myId} myRank={myRank} profile={profile} isMember={hasPlayer} />
+        </div>
 
         {/* Recent */}
-        <section className="glass-card p-5">
+        <section id="recent" className="scroll-mt-[130px] lg:scroll-mt-[92px] glass-card p-5">
           <h2 className="font-display text-xl font-extrabold text-main mb-3">Trận gần đây</h2>
           {!hasPlayer ? (
             <div className="text-sm text-muted py-8 text-center">Đăng nhập hoặc đặt tên để lưu và xem lịch sử thi đấu của bạn.</div>
@@ -855,6 +870,7 @@ export default function GamePage() {
           onClose={() => setGate(null)}
         />
       )}
+      </div>
     </div>
   );
 }
