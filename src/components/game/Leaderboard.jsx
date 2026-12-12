@@ -106,6 +106,7 @@ function Podium({ rows, tab, myId }) {
               {r.name}
               {r.guest && <GuestChip />}
             </div>
+            {r.realName && <div className="w-full truncate text-[10px] text-muted -mt-0.5">{r.realName}</div>}
             <div className="font-display text-lg sm:text-xl font-black text-main tabular-nums leading-tight">
               {tab.value(r)}
               <span className="ml-1 text-[11px] font-semibold text-muted">{tab.unit}</span>
@@ -141,6 +142,7 @@ function Row({ r, rank, tab, mine }) {
             {r.guest && <GuestChip />}
             {mine && <span className="ml-1.5 rounded bg-primary/20 px-1 text-[10px] font-bold text-primary align-middle">BẠN</span>}
           </div>
+          {r.realName && <div className="truncate text-[10px] text-muted leading-tight">{r.realName}</div>}
           <div className="flex items-center gap-1.5 mt-0.5">
             <TierBadge rating={r.rating} small />
             <span className="sm:hidden text-[11px] text-muted tabular-nums">

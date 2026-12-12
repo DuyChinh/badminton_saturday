@@ -24,7 +24,7 @@ export function commentate(pt, names, youIdx = 0) {
   if (pt.margin != null && pt.margin > -0.05) return { title: 'TRONG SÂN! SÁT VẠCH!', sub: `Cách vạch ${Math.max(1, Math.round(-pt.margin * 1000))} mm`, tone };
   switch (pt.shot) {
     case 'jumpSmash':
-      return { title: pick(['BẬT NHẢY ĐẬP CHẾT!', 'CÚ ĐẬP SẤM SÉT!', 'KHÔNG THỂ CẢN PHÁ!']), sub: `${w} ghi điểm`, tone };
+      return { title: pick(['JUMP SMASH CHẾT NGƯỜI!', 'CÚ ĐẬP SẤM SÉT!', 'KHÔNG THỂ CẢN PHÁ!']), sub: `${w} ghi điểm`, tone };
     case 'smash':
       return { title: pick(['ĐẬP CẦU UY LỰC!', 'QUÁ NHANH, QUÁ NGUY HIỂM!']), sub: `${w} ghi điểm`, tone };
     case 'kill':

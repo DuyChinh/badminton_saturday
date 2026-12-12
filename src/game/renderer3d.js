@@ -43,6 +43,8 @@ import { HALF, NET_H, SHORT_SERVICE, DOUBLES_LONG_SERVICE, SINGLES_Z, DOUBLES_Z 
 import { SHOT_INFO } from './shots.js';
 import { P } from './engine.js';
 
+const deg = Math.PI / 180;
+
 const FONT = '"Bricolage Grotesque", system-ui, sans-serif';
 const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
@@ -524,7 +526,8 @@ export class Renderer3D {
     this.camera.aspect = this.w / this.h;
     // 0 on a landscape screen, 1 on a tall phone in portrait: back the camera off and widen it.
     this.portraitK = clamp((1.35 - this.camera.aspect) / 0.85, 0, 1);
-    this.camera.fov = lerp(46, 64, this.portraitK);
+    this.minFov = lerp(44, 62, this.portraitK);
+    this.camera.fov = this.camFov || this.minFov;
     this.camera.updateProjectionMatrix();
   }
 
@@ -1320,17 +1323,58 @@ export class Renderer3D {
         lz = 0;
         rate = 4;
       }
+      this.camFov = this.minFov || 46;
+      if (Math.abs(this.camera.fov - this.camFov) > 0.05) {
+        this.camera.fov = this.camFov;
+        this.camera.updateProjectionMatrix();
+      }
     } else {
       const wantZ = clamp((me.z ?? 0) * 0.4 + (sh.active ? (sh.z ?? 0) * 0.15 : 0), -1.3, 1.3);
       this.camZ = lerp(this.camZ, wantZ, 1 - Math.exp(-dt * 3));
-      const back = lerp(3.5, 7.8, k);
-      px = -HALF - back + clamp(me.x + 3.3, -1.5, 2.5) * 0.22;
-      py = lerp(4.3, 9.2, k);
+      // Frame the shot from geometry every frame: the near baseline (under our feet), the far
+      // back wall and the shuttle must all fit. Pitch sits mid-way, fov spans them; if the span
+      // is wider than maxFov the camera backs off and rises until it fits.
+      let back = lerp(5.4, 8.2, k);
+      let hgt = lerp(5.6, 9.4, k);
+      const maxFov = lerp(74, 86, k);
+      const minFov = this.minFov || 44;
+      const aspect = this.camera.aspect || 1.6;
+      const shuttleUp = sh.active || sh.y > 0.3;
+      let pitch = 0;
+      let fov = minFov;
+      for (let i = 0; i < 8; i++) {
+        px = -HALF - back + clamp(me.x + 3.3, -1.5, 2.5) * 0.22;
+        py = hgt;
+        const ang = (x, y) => Math.atan2(y - py, Math.max(0.5, x - px));
+        let lo = Math.min(ang(-HALF - 0.35, 0), ang(me.x - 0.4, 0));
+        let hi = ang(HALF + 1.2, 2.3);
+        if (shuttleUp) {
+          lo = Math.min(lo, ang(sh.x, Math.max(0, sh.y - 0.4)));
+          hi = Math.max(hi, ang(sh.x, sh.y + 0.7));
+        }
+        // the court must also fit side to side at the near baseline
+        const nearD = Math.hypot(-HALF - px, py);
+        const needH = 2 * Math.atan((3.3 + Math.abs(this.camZ)) / nearD);
+        const fovFromW = (2 * Math.atan(Math.tan(needH / 2) / aspect)) / deg;
+        const span = (hi - lo) / deg + 5;
+        pitch = (hi + lo) / 2 + 1.2 * deg; // a touch high: the HUD covers the bottom edge
+        fov = Math.max(minFov, span, Math.min(fovFromW, maxFov));
+        if (fov <= maxFov) break;
+        // rise more than retreat: from higher up a lob is less steep and the court stays big
+        back += 0.45;
+        hgt += 0.9;
+      }
+      fov = Math.min(fov, maxFov + 6);
+      this.camFov = lerp(this.camFov || fov, fov, 1 - Math.exp(-dt * 4));
+      if (Math.abs(this.camera.fov - this.camFov) > 0.05) {
+        this.camera.fov = this.camFov;
+        this.camera.updateProjectionMatrix();
+      }
       pz = this.camZ;
-      lx = lerp(1.0, 0.6, k);
-      ly = 0.2;
+      lx = px + Math.cos(pitch) * 10;
+      ly = py + Math.sin(pitch) * 10;
       lz = this.camZ * 0.55;
-      rate = 6;
+      rate = 4.5;
     }
     const f = 1 - Math.exp(-dt * rate);
     if (this.snapCam) {
@@ -1412,7 +1456,19 @@ export class Renderer3D {
   drawOffscreen(g, s) {
     if (!s.active || s.landed) return;
     const [x, y] = this.project(s.x, s.y, s.z ?? 0);
-    if (y > 8) return;
+    if (y > 8) {
+      // On screen but high and far away it is only a few pixels: ring it so the eye finds it.
+      if (s.y > 3.5) {
+        const a = clamp((s.y - 3.5) / 2, 0, 1) * 0.85;
+        const r = 11 + Math.sin(performance.now() / 140) * 2;
+        g.strokeStyle = `rgba(253,230,138,${a})`;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI * 2);
+        g.stroke();
+      }
+      return;
+    }
     const X = clamp(x, 20, this.w - 20);
     g.fillStyle = 'rgba(253,230,138,0.95)';
     g.beginPath();

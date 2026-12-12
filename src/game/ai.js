@@ -2,28 +2,48 @@ import { DT, stepShuttle, judgeLanding, MAX_FLIGHT_TICKS, SINGLES_Z } from './ph
 import { P, inReachZone } from './engine.js';
 import { AIM_SIDE } from './shots.js';
 
+// points: rating gained for a win (the server holds the same table and a daily cap).
+// bots: short joke names; the match picks one at random (or a club member's name + " bot").
 export const BOT_LEVELS = [
   {
     id: 1,
-    misread: 0.22,
+    name: 'Mới cầm vợt',
+    points: 2,
+    bots: ['Chủ tịch xã bot', 'Bác bảo vệ bot', 'Gà mờ bot'],
+    desc: 'Chậm, đánh lỗi liên tục. Dành cho người mới chơi.',
+    misread: 0.38,
+    react: 0.5,
+    speed: 0.62,
+    timing: 0.11,
+    judge: 99,
+    smash: 0.04,
+    jump: 0,
+    aim: 0.05,
+    color: '#A3E635', // never emerald: emerald is always the local player
+  },
+  {
+    id: 2,
     name: 'Tập sự',
-    bot: 'Tay Mơ Cầm Vợt Ngược bot',
-    desc: 'Chậm, hay đánh lỗi. Hợp để làm quen tay.',
-    react: 0.34,
-    speed: 0.76,
-    timing: 0.07,
+    points: 4,
+    bots: ['Trưởng thôn bot', 'Anh shipper bot', 'Cô giáo thể dục bot'],
+    desc: 'Đánh được vài quả, hay lỗi khi bị dồn.',
+    misread: 0.26,
+    react: 0.38,
+    speed: 0.72,
+    timing: 0.08,
     judge: 99,
     smash: 0.15,
     jump: 0,
     aim: 0.15,
-    color: '#60A5FA', // not green: green is always the local player
+    color: '#60A5FA',
   },
   {
-    id: 2,
-    misread: 0.12,
+    id: 3,
     name: 'Phong trào',
-    bot: 'Chú Ba Sân Phường bot',
+    points: 7,
+    bots: ['Tập Cận Bình bot', 'Chú Ba sân phường bot', 'Thánh lốp bot'],
     desc: 'Đánh chắc tay, biết đập khi cầu cao.',
+    misread: 0.12,
     react: 0.24,
     speed: 0.88,
     timing: 0.045,
@@ -34,11 +54,12 @@ export const BOT_LEVELS = [
     color: '#5EEAD4',
   },
   {
-    id: 3,
-    misread: 0.07,
+    id: 4,
     name: 'Chuyên nghiệp',
-    bot: 'Đập Gãy Sàn bot',
-    desc: 'Nhanh, đặt cầu xa người, bật nhảy đập.',
+    points: 11,
+    bots: ['Momota bot', 'Axelsen bot', 'Taufik bot'],
+    desc: 'Nhanh, đặt cầu xa người, jump smash.',
+    misread: 0.07,
     react: 0.15,
     speed: 0.97,
     timing: 0.028,
@@ -49,11 +70,12 @@ export const BOT_LEVELS = [
     color: '#FFB45E',
   },
   {
-    id: 4,
-    misread: 0.035,
+    id: 5,
     name: 'Huyền thoại',
-    bot: 'Quái Vật Sáng Thứ Bảy bot',
+    points: 16,
+    bots: ['Lee Chong Wei bot', 'Lindan bot'],
     desc: 'Gần như không mắc lỗi. Ai thắng được là thần.',
+    misread: 0.035,
     react: 0.09,
     speed: 1.04,
     timing: 0.015,
@@ -64,6 +86,8 @@ export const BOT_LEVELS = [
     color: '#FF6B8B',
   },
 ];
+export const MAX_BOT_LEVEL = BOT_LEVELS.length;
+export const BOT_DAILY_CAP = 60; // rating points from bot wins per day (server enforces it)
 
 function gauss(rng) {
   let u = 0;

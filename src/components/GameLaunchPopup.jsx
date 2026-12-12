@@ -8,7 +8,7 @@ import { useAuth } from '../contexts/AuthContext';
 const SEEN_KEY = 'game_launch_popup_seen';
 
 const FEATURES = [
-  ['🤖', 'Đấu với máy', '4 cấp độ, bot mang tên thành viên CLB'],
+  ['🤖', 'Đấu với máy', '5 cấp từ dễ tới khó, thắng được cộng điểm hạng'],
   ['⚔️', 'Solo online', 'Thách đấu người đang online, có tính hạng'],
   ['🏆', 'Leo hạng', 'Từ Đồng lên Thách đấu, bảng xếp hạng CLB'],
   ['⚡', 'Kỷ lục đập cầu', 'Ai đập nhanh nhất Thứ Bảy?'],

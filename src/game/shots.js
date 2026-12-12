@@ -3,7 +3,7 @@ import { stepShuttle, HALF, NET_H, MAX_FLIGHT_TICKS } from './physics.js';
 // d = target landing distance past the net on the opponent's side.
 export const SHOT_INFO = {
   smash: { label: 'ĐẬP CẦU', color: '#FF6B3D' },
-  jumpSmash: { label: 'BẬT NHẢY ĐẬP', color: '#FF3D5A' },
+  jumpSmash: { label: 'JUMP SMASH', color: '#FF3D5A' },
   clear: { label: 'PHÔNG CẦU', color: '#5EEAD4' },
   attackClear: { label: 'PHÔNG TẤN CÔNG', color: '#5EEAD4' },
   kill: { label: 'CHẶN LƯỚI', color: '#FF6B3D' },

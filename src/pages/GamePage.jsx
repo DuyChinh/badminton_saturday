@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../api/axios';
@@ -7,12 +7,13 @@ import MatchView from '../components/game/MatchView';
 import Leaderboard, { Avatar, TierBadge } from '../components/game/Leaderboard';
 import IdentityGate from '../components/game/IdentityGate';
 import { getGuest, registerGuest, guestHeaders } from '../game/guest';
-import { BOT_LEVELS } from '../game/ai';
+import { BOT_LEVELS, BOT_DAILY_CAP } from '../game/ai';
 import { FORMATS } from '../game/physics';
 import { connectGame, closeGame } from '../game/net';
 import { tierOf } from '../game/ranks';
 
-const STATUS_LABEL = { idle: 'Sẵn sàng', queue: 'Đang tìm trận', match: 'Đang thi đấu', bot: 'Đang đấu máy' };
+const STATUS_LABEL = { idle: 'Sẵn sàng', queue: 'Đang tìm trận', match: 'Đang thi đấu', bot: 'Đang đấu máy', room: 'Đang chờ trong phòng' };
+const roomLink = (code) => `${window.location.origin}/game?room=${code}`;
 
 export default function GamePage() {
   const { user, isAuthenticated } = useAuth();
@@ -41,15 +42,22 @@ export default function GamePage() {
   const [challengeRanked, setChallengeRanked] = useState(true);
   const socketRef = useRef(null);
   const [clubNames, setClubNames] = useState([]);
+  // Private rooms: the one I host, the code box, and a code that came in through a /game?room= link.
+  const [room, setRoom] = useState(null);
+  const [roomCode, setRoomCode] = useState('');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [pendingRoom, setPendingRoom] = useState(() => (searchParams.get('room') || '').toUpperCase() || null);
+  const [nickOpen, setNickOpen] = useState(false);
+  const [inviteFilter, setInviteFilter] = useState('');
   useEffect(() => {
     api
       .get('/members')
-      .then((r) => setClubNames((r.data.data || []).filter((m) => typeof m.name === 'string' && m.name.trim()).map((m) => ({ name: m.name, avatarUrl: m.avatarUrl }))))
+      .then((r) => setClubNames((r.data.data || []).filter((m) => typeof m.name === 'string' && m.name.trim()).map((m) => ({ id: String(m._id || m.id || ''), name: m.name, avatarUrl: m.avatarUrl }))))
       .catch(() => {});
   }, []);
 
-  const localBotLevel = Number(localStorage.getItem('game_bot_level') || 1);
-  const botLevel = hasPlayer ? profile?.botLevel || 1 : localBotLevel;
+  // Default pick for "play the bot while you wait": the highest level already beaten, at least 2.
+  const comfyLevel = Math.max(2, ...(profile?.botWins || []).map((w, i) => (w > 0 ? i + 1 : 0)));
 
   const loadBoard = useCallback(() => {
     api
@@ -97,6 +105,7 @@ export default function GamePage() {
       },
       disconnect: () => {
         setConn('connecting');
+        setRoom(null); // the server closes the room with the connection
         setSearching(null); // the server drops the queue entry with the connection
         setOutgoing(null);
       },
@@ -110,7 +119,12 @@ export default function GamePage() {
         setConn('error');
         setConnError('Phiên chơi đã chuyển sang tab khác.');
       },
+      'room:closed': (d) => {
+        setRoom(null);
+        if (d?.reason === 'expired') toast('Phòng đã hết hạn sau 15 phút', { icon: '⌛' });
+      },
       'match:start': (start) => {
+        setRoom(null);
         setSearching(null);
         setOutgoing(null);
         setIncoming(null);
@@ -160,6 +174,21 @@ export default function GamePage() {
     return () => clearInterval(t);
   }, [incoming, outgoing]);
 
+  // Opened through a room link: join once connected (after picking a name if needed).
+  useEffect(() => {
+    if (!pendingRoom) return;
+    if (!hasPlayer) {
+      setGate((g) => g || {});
+      return;
+    }
+    if (conn !== 'on') return;
+    joinRoom(pendingRoom);
+    setPendingRoom(null);
+    searchParams.delete('room');
+    setSearchParams(searchParams, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingRoom, hasPlayer, conn]);
+
   const myId = isMember ? String(user?.id || user?._id || '') : guestPlayer?.id || '';
   const others = useMemo(() => lobby.players.filter((p) => p.userId !== myId), [lobby, myId]);
 
@@ -178,7 +207,8 @@ export default function GamePage() {
       const m = pool[Math.floor(Math.random() * pool.length)];
       return { name: `${m.name} bot`, avatarUrl: m.avatarUrl };
     }
-    return { name: BOT_LEVELS[lvl - 1].bot };
+    const names = BOT_LEVELS[lvl - 1].bots;
+    return { name: names[Math.floor(Math.random() * names.length)] };
   };
   const startBot = (lvl) => setActive({ mode: 'bot', level: lvl, format, key: `bot-${lvl}-${Date.now()}`, opponent: pickBot(lvl) });
 
@@ -228,6 +258,61 @@ export default function GamePage() {
     });
   };
 
+  const createRoom = () => {
+    const s = socketRef.current;
+    if (!s?.connected) return toast.error('Chưa kết nối được máy chủ game');
+    s.emit('room:create', { format, ranked: false }, (r) => {
+      if (!r?.ok) return toast.error(r?.message || 'Không tạo được phòng');
+      setRoom({ code: r.code, format: r.format });
+    });
+  };
+  const closeRoom = () => {
+    socketRef.current?.emit('room:close');
+    setRoom(null);
+  };
+  const joinRoom = (code) => {
+    const c = String(code || '').trim().toUpperCase();
+    if (c.length < 4) return toast.error('Nhập mã phòng gồm 5 ký tự');
+    const s = socketRef.current;
+    if (!s?.connected) return toast.error('Chưa kết nối được máy chủ game');
+    s.emit('room:join', { code: c }, (r) => {
+      if (!r?.ok) toast.error(r?.message || 'Không vào được phòng');
+    });
+  };
+  // Copy (or share on phones) a room link; creates the room first if needed.
+  const shareRoom = async (to) => {
+    const send = async (code) => {
+      const text = `${to ? `${to}, ` : ''}vào đánh cầu với mình nhé! Mã phòng: ${code}`;
+      const url = roomLink(code);
+      try {
+        if (navigator.share && window.matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Đấu cầu 3D', text, url });
+        else {
+          await navigator.clipboard.writeText(`${text}\n${url}`);
+          toast.success('Đã chép link phòng, gửi qua Zalo/Messenger nhé');
+        }
+      } catch {
+        /* share sheet closed */
+      }
+    };
+    if (room) return send(room.code);
+    const s = socketRef.current;
+    if (!s?.connected) return toast.error('Chưa kết nối được máy chủ game');
+    s.emit('room:create', { format, ranked: false }, (r) => {
+      if (!r?.ok) return toast.error(r?.message || 'Không tạo được phòng');
+      setRoom({ code: r.code, format: r.format });
+      send(r.code);
+    });
+  };
+
+  const saveNickname = async (nickname) => {
+    await api.post('/game/nickname', { nickname });
+    setNickOpen(false);
+    socketRef.current?.emit('me:refresh');
+    loadMe();
+    loadBoard();
+    toast.success(nickname ? `Biệt danh mới: ${nickname}` : 'Đã bỏ biệt danh');
+  };
+
   const respond = (accept) => {
     if (!incoming) return;
     socketRef.current?.emit('invite:respond', { id: incoming.id, accept });
@@ -240,7 +325,13 @@ export default function GamePage() {
     loadBoard();
   };
 
-  const me = guestPlayer ? { name: guestPlayer.name, avatarUrl: '' } : { name: user?.name || user?.username || 'Bạn', avatarUrl: user?.avatarUrl };
+  const me = guestPlayer ? { name: guestPlayer.name, avatarUrl: '' } : { name: profile?.nickname || user?.name || user?.username || 'Bạn', avatarUrl: user?.avatarUrl };
+  // Club members to invite: online ones can be challenged right away, the rest get a room link.
+  const onlineById = new Map(others.map((p) => [p.userId, p]));
+  const invitees = clubNames
+    .filter((m) => m.id && m.id !== myId)
+    .filter((m) => !inviteFilter.trim() || m.name.toLowerCase().includes(inviteFilter.trim().toLowerCase()))
+    .sort((a, b) => Number(onlineById.has(b.id)) - Number(onlineById.has(a.id)) || a.name.localeCompare(b.name, 'vi'));
   const tier = tierOf(profile?.rating ?? 1000);
 
   if (active) {
@@ -275,7 +366,7 @@ export default function GamePage() {
               Đấu trường cầu lông
             </h1>
             <p className="mt-3 text-muted max-w-xl text-[15px]">
-              Đập cầu 350 km/h, bỏ nhỏ sát lưới, Hawk-Eye soi từng mm. Leo thang 4 cấp máy, hoặc thách đấu thành viên CLB đang online để giành hạng.
+              Đập cầu 350 km/h, bỏ nhỏ sát lưới, Hawk-Eye soi từng mm. Chọn 1 trong 5 cấp máy, tạo phòng mời bạn bè, hoặc thách đấu thành viên CLB đang online để giành hạng.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 font-semibold text-primary">
@@ -295,7 +386,15 @@ export default function GamePage() {
               <div className="flex items-center gap-3">
                 <Avatar src={user?.avatarUrl} name={me.name} size={48} />
                 <div className="min-w-0">
-                  <div className="font-bold text-main truncate">{me.name}</div>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="font-bold text-main truncate">{me.name}</div>
+                    {isMember && (
+                      <button onClick={() => setNickOpen(true)} className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold text-primary hover:bg-primary/10 cursor-pointer" title="Đặt biệt danh trong game">
+                        ✏️ {profile?.nickname ? 'Sửa' : 'Biệt danh'}
+                      </button>
+                    )}
+                  </div>
+                  {isMember && profile?.nickname && <div className="text-[11px] text-muted truncate">{user?.name}</div>}
                   <div className="flex items-center gap-2 mt-0.5">
                     <TierBadge rating={profile?.rating ?? 1000} />
                     <span className="font-mono text-sm text-main font-bold">{profile?.rating ?? 1000}</span>
@@ -371,35 +470,37 @@ export default function GamePage() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="font-display text-xl font-extrabold text-main">Đấu với máy</h2>
-              <p className="text-sm text-muted">Thắng để mở khoá đối thủ mạnh hơn.</p>
+              <p className="text-sm text-muted">Chọn đối thủ vừa sức. Cấp càng cao, thắng càng được nhiều điểm hạng.</p>
             </div>
-            <span className="text-xs font-bold text-muted">{Math.min(botLevel, 4)}/4 mở khoá</span>
           </div>
           <div className="grid sm:grid-cols-2 gap-3">
             {BOT_LEVELS.map((l) => {
-              const locked = l.id > botLevel;
-              const beaten = hasPlayer ? (profile?.botWins?.[l.id - 1] || 0) > 0 : l.id < botLevel;
+              const wins = profile?.botWins?.[l.id - 1] || 0;
               return (
                 <button
                   key={l.id}
-                  disabled={locked}
                   onClick={() => playBot(l.id)}
-                  className={`group relative text-left rounded-2xl border p-4 transition-all ${locked ? 'opacity-55 cursor-not-allowed border-border-color' : 'cursor-pointer border-border-color hover:-translate-y-0.5 hover:shadow-lg'}`}
-                  style={{ background: locked ? 'var(--bg-surface)' : `linear-gradient(135deg, color-mix(in srgb, ${l.color} 16%, transparent), transparent 70%)` }}
+                  className={`group relative text-left rounded-2xl border p-4 transition-all cursor-pointer border-border-color hover:-translate-y-0.5 hover:shadow-lg ${l.id === BOT_LEVELS.length ? 'sm:col-span-2' : ''}`}
+                  style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${l.color} 16%, transparent), transparent 70%)` }}
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-extrabold tracking-[0.16em]" style={{ color: l.color }}>
                       CẤP {l.id}
                     </span>
-                    <span className="text-lg">{locked ? '🔒' : beaten ? '✅' : '⚔️'}</span>
+                    <span className="rounded-full px-2 py-0.5 text-[11px] font-extrabold" style={{ background: `color-mix(in srgb, ${l.color} 22%, transparent)`, color: l.color }}>
+                      +{l.points} điểm
+                    </span>
                   </div>
                   <div className="font-display text-lg font-extrabold text-main mt-1">{l.name}</div>
-                  <div className="text-[13px] text-muted mt-0.5">{l.bot}{clubNames.length > 0 && ' & các bot thành viên'}</div>
-                  <div className="text-[12px] text-muted mt-2 leading-snug">{locked ? `Thắng cấp ${l.id - 1} để mở` : l.desc}</div>
-                  {hasPlayer && profile?.botWins?.[l.id - 1] > 0 && <div className="mt-2 text-[11px] font-bold text-primary">Đã thắng {profile.botWins[l.id - 1]} lần</div>}
+                  <div className="text-[13px] text-muted mt-0.5 truncate">{l.bots.join(', ')}</div>
+                  <div className="text-[12px] text-muted mt-2 leading-snug">{l.desc}</div>
+                  {wins > 0 && <div className="mt-2 text-[11px] font-bold text-primary">✅ Đã thắng {wins} lần</div>}
                 </button>
               );
             })}
+          </div>
+          <div className="mt-3 text-[11px] text-muted">
+            Điểm cộng khi thắng máy tối đa {BOT_DAILY_CAP}/ngày. Thua máy không bị trừ điểm.{clubNames.length > 0 && ' Đôi khi bạn sẽ gặp bot mang tên thành viên CLB.'}
           </div>
         </section>
 
@@ -408,7 +509,7 @@ export default function GamePage() {
           <div className="flex items-center justify-between mb-3">
             <div>
               <h2 className="font-display text-xl font-extrabold text-main">Đấu online</h2>
-              <p className="text-sm text-muted">Solo với thành viên đang online.</p>
+              <p className="text-sm text-muted">Tìm trận, tạo phòng riêng hoặc mời thành viên CLB.</p>
             </div>
             <span className={`text-[11px] font-bold rounded-full px-2.5 py-1 ${conn === 'on' ? 'bg-primary/15 text-primary' : conn === 'off' ? 'bg-surface text-muted' : 'bg-warn/15 text-warn'}`}>
               {conn === 'on' ? '● Đã kết nối' : conn === 'off' ? 'Cần có tên' : conn === 'error' ? 'Lỗi kết nối' : 'Đang kết nối…'}
@@ -442,7 +543,7 @@ export default function GamePage() {
                       <button
                         onClick={() => {
                           cancelFind();
-                          playBot(Math.min(botLevel, 4));
+                          playBot(comfyLevel);
                         }}
                         className="btn-primary px-4 py-2 text-sm"
                       >
@@ -457,6 +558,47 @@ export default function GamePage() {
                 </button>
               )}
               <div className="text-[11px] text-muted mt-1.5 text-center">Xếp hạng luôn là 1 ván 11 điểm. Thắng cộng điểm, thua trừ điểm (ELO).</div>
+
+              {/* Private room */}
+              {room ? (
+                <div className="mt-4 rounded-2xl border border-sky-400/40 bg-sky-400/10 p-4">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-bold tracking-[0.14em] text-muted">PHÒNG CỦA BẠN · {FORMATS[room.format]?.label}</div>
+                    <span className="text-[11px] text-muted">Đang chờ người vào…</span>
+                  </div>
+                  <div className="mt-2 flex items-center gap-3">
+                    <div className="font-mono text-3xl font-extrabold tracking-[0.3em] text-main select-all">{room.code}</div>
+                    <span className="relative flex w-3 h-3"><span className="absolute inset-0 rounded-full bg-sky-400 animate-ping" /><span className="relative w-3 h-3 rounded-full bg-sky-400" /></span>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <button onClick={() => shareRoom()} className="btn-primary flex-1 py-2 text-sm">🔗 Gửi link mời</button>
+                    <button onClick={closeRoom} className="btn-secondary px-4 py-2 text-sm cursor-pointer">Đóng phòng</button>
+                  </div>
+                  <div className="mt-2 text-[11px] text-muted">Giao hữu, không tính hạng. Ai mở link hoặc nhập mã trước sẽ vào đấu với bạn.</div>
+                </div>
+              ) : (
+                <div className="mt-4 grid grid-cols-[auto_1fr] gap-2">
+                  <button onClick={createRoom} disabled={conn !== 'on' || !!searching} className="btn-secondary px-3 py-2 text-sm cursor-pointer disabled:opacity-50">
+                    🏠 Tạo phòng
+                  </button>
+                  <form
+                    className="flex gap-1.5"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      joinRoom(roomCode);
+                    }}
+                  >
+                    <input
+                      value={roomCode}
+                      onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))}
+                      placeholder="Mã phòng"
+                      className="input-field min-w-0 flex-1 py-2 font-mono tracking-[0.2em] uppercase"
+                      aria-label="Mã phòng"
+                    />
+                    <button type="submit" disabled={conn !== 'on' || roomCode.length < 5} className="btn-primary px-3 py-2 text-sm disabled:opacity-50">Vào</button>
+                  </form>
+                </div>
+              )}
 
               <div className="mt-4 text-xs font-bold tracking-[0.14em] text-muted">ĐANG ONLINE ({others.length})</div>
               <div className="mt-2 flex-1 min-h-[120px] max-h-[300px] overflow-y-auto -mx-1 px-1 space-y-1.5">
@@ -487,6 +629,44 @@ export default function GamePage() {
                   </div>
                 ))}
               </div>
+
+              {invitees.length > 0 && (
+                <details className="mt-4 group">
+                  <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold tracking-[0.14em] text-muted">
+                    <span>MỜI THÀNH VIÊN CLB ({invitees.length})</span>
+                    <span className="transition-transform group-open:rotate-180">▾</span>
+                  </summary>
+                  <input value={inviteFilter} onChange={(e) => setInviteFilter(e.target.value)} placeholder="Tìm thành viên…" className="input-field mt-2 py-2 text-sm" />
+                  <div className="mt-2 max-h-[260px] overflow-y-auto -mx-1 px-1 space-y-1.5">
+                    {invitees.map((m) => {
+                      const on = onlineById.get(m.id);
+                      return (
+                        <div key={m.id} className="flex items-center gap-3 rounded-xl bg-surface px-3 py-1.5">
+                          <Avatar src={m.avatarUrl} name={m.name} size={28} />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-sm font-semibold text-main truncate">{m.name}</div>
+                            <div className={`text-[11px] ${on ? 'text-primary' : 'text-muted'}`}>{on ? `● ${STATUS_LABEL[on.status] || 'Online'}` : 'Offline'}</div>
+                          </div>
+                          {on ? (
+                            <button
+                              disabled={on.status !== 'idle' || !!outgoing || !!searching}
+                              onClick={() => setChallengeTarget(on)}
+                              className="rounded-lg bg-primary/15 text-primary px-3 py-1.5 text-xs font-bold hover:bg-primary/25 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                            >
+                              Thách đấu
+                            </button>
+                          ) : (
+                            <button onClick={() => shareRoom(m.name)} disabled={conn !== 'on'} className="rounded-lg border border-border-color px-3 py-1.5 text-xs font-bold text-main hover:bg-surface-hover cursor-pointer disabled:opacity-40">
+                              🔗 Gửi link
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-1.5 text-[11px] text-muted">Người offline: gửi link phòng qua Zalo/Messenger, họ mở link là vào đấu với bạn.</div>
+                </details>
+              )}
             </>
           )}
         </section>
@@ -515,7 +695,7 @@ export default function GamePage() {
                     <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-extrabold ${won ? 'bg-primary/20 text-primary' : 'bg-danger/15 text-danger'}`}>{won ? 'T' : 'B'}</span>
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-semibold text-main truncate">
-                        {m.mode === 'bot' ? `🤖 ${opp.name && !/^Bot cấp \d$/.test(opp.name) ? opp.name : BOT_LEVELS[(opp.bot || 1) - 1]?.bot}` : `vs ${opp.name}`}
+                        {m.mode === 'bot' ? `🤖 ${opp.name && !/^Bot cấp \d$/.test(opp.name) ? opp.name : BOT_LEVELS[(opp.bot || 1) - 1]?.bots[0]}` : `vs ${opp.name}`}
                       </div>
                       <div className="text-[11px] text-muted font-mono">
                         {g.map((x) => x.join('-')).join(' · ')} {m.endedBy === 'forfeit' ? '· bỏ cuộc' : ''}
@@ -612,6 +792,8 @@ export default function GamePage() {
         </div>
       )}
 
+      {nickOpen && <NicknameModal current={profile?.nickname || ''} realName={user?.name} onSave={saveNickname} onClose={() => setNickOpen(false)} />}
+
       {gate && (
         <IdentityGate
           rename={!!gate.rename}
@@ -620,6 +802,48 @@ export default function GamePage() {
           onClose={() => setGate(null)}
         />
       )}
+    </div>
+  );
+}
+
+function NicknameModal({ current, realName, onSave, onClose }) {
+  const [value, setValue] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (nick) => {
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(nick.trim());
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Không lưu được biệt danh');
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <form
+        className="modal-content max-w-sm"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit(value);
+        }}
+      >
+        <div className="font-display text-xl font-extrabold text-main">Biệt danh trong game</div>
+        <p className="text-sm text-muted mt-1">Hiện trên sân, sảnh online và bảng xếp hạng. Tên thật ({realName}) vẫn hiện nhỏ bên dưới trên BXH.</p>
+        <input autoFocus maxLength={20} value={value} onChange={(e) => setValue(e.target.value)} placeholder="VD: Sát thủ lưới" className="input-field mt-3" />
+        {error && <div className="mt-2 text-sm text-danger">{error}</div>}
+        <div className="mt-4 flex gap-2">
+          {current && (
+            <button type="button" disabled={busy} onClick={() => submit('')} className="btn-secondary px-3 cursor-pointer">
+              Bỏ biệt danh
+            </button>
+          )}
+          <button type="button" onClick={onClose} className="btn-secondary flex-1 cursor-pointer">Huỷ</button>
+          <button type="submit" disabled={busy || value.trim().length < 2} className="btn-primary flex-1 disabled:opacity-50">Lưu</button>
+        </div>
+      </form>
     </div>
   );
 }

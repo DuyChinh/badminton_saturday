@@ -38,7 +38,7 @@ export function inReachZone(px, py, pz, dir, sx, sy, sz, shrink = 0) {
 
 // Inputs are in world axes: mx toward +x, mz toward +z, both -1..1 (keyboard or joystick).
 export function newInput() {
-  return { mx: 0, mz: 0, jump: false, power: false, soft: false, aimD: null, aimZ: null };
+  return { mx: 0, mz: 0, jump: false, power: false, soft: false, smash: false, jumpSmash: false, aimD: null, aimZ: null };
 }
 
 function makePlayer(idx) {
@@ -56,6 +56,7 @@ function makePlayer(idx) {
     onGround: true,
     swing: null,
     cd: 0,
+    jsArmed: false,
     stamina: 100,
     run: 0,
     celebrate: 0,
@@ -291,10 +292,25 @@ export class Engine {
       p.vz += (dvz / dv) * a;
     }
 
-    if (inp.jump && p.onGround && movable && !serveLock && p.stamina > 6) {
+    // Jump smash: leap, then swing on the way up so the racket meets the shuttle at the top.
+    let wantsJS = inp.jumpSmash;
+    inp.jumpSmash = false;
+    const serving = this.phase === 'serve' && this.score.server === p.idx;
+    if (wantsJS && serving) {
+      inp.smash = true; // on your own serve it is just a power serve
+      wantsJS = false;
+    }
+    if (wantsJS && !p.onGround) {
+      p.jsArmed = true;
+      wantsJS = false;
+    }
+    if ((inp.jump || wantsJS) && p.onGround && movable && !serveLock && p.stamina > 6) {
       p.vy = P.jumpV * (p.stamina < 22 ? 0.82 : 1);
       p.onGround = false;
       p.stamina -= 9;
+      if (wantsJS) p.jsArmed = true;
+    } else if (wantsJS) {
+      inp.smash = true; // too tired / locked to jump: still smash from the ground
     }
     inp.jump = false;
 
@@ -305,6 +321,7 @@ export class Engine {
         p.y = 0;
         p.vy = 0;
         p.onGround = true;
+        p.jsArmed = false;
       }
     }
     p.x += p.vx * DT;
@@ -317,10 +334,16 @@ export class Engine {
     if (sp > 0.3 && p.onGround) p.run += sp * DT * 2.4;
 
     // swings
-    const wantsPower = inp.power;
+    let attack = inp.smash;
+    if (p.jsArmed && !p.onGround && p.vy <= P.sweet * P.gravity + 0.1) {
+      attack = true;
+      p.jsArmed = false;
+    }
+    const wantsPower = inp.power || attack;
     const wantsSoft = inp.soft;
     inp.power = false;
     inp.soft = false;
+    inp.smash = false;
     if (p.cd > 0) p.cd -= DT;
     if (p.swing) {
       p.swing.t += DT;
@@ -336,7 +359,7 @@ export class Engine {
       } else if (this.phase !== 'serve' && this.phase !== 'countdown') {
         const s = this.shuttle;
         const style = s.active && s.y > p.y + 1.75 ? 'over' : 'under';
-        p.swing = { t: 0, kind, hit: false, style };
+        p.swing = { t: 0, kind, hit: false, style, attack: !!attack && kind === 'power' };
         this.onEvent('swing', { player: p.idx });
       }
     }
@@ -402,7 +425,7 @@ export class Engine {
     const horiz = Math.hypot(s.x - p.x, s.z - p.z);
     if (horiz > 1.0 && s.y < p.y + 1.3) quality *= 0.8;
     const inp = this.inputs[p.idx];
-    const mod = Math.abs(inp.mx) > 0.3 ? Math.sign(inp.mx) * p.dir : 0;
+    const mod = sw.attack ? 1 : Math.abs(inp.mx) > 0.3 ? Math.sign(inp.mx) * p.dir : 0;
     const prevTick = s.tick;
     const shot = chooseShot({ kind: sw.kind, mod, contactY: s.y, contactX: s.x, airborne: !p.onGround, serve: false });
     if (shot === 'smash' || shot === 'jumpSmash') p.stamina = Math.max(0, p.stamina - 7);

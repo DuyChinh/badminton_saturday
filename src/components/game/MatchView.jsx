@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Engine } from '../../game/engine';
 import { Renderer3D } from '../../game/renderer3d';
 import { ArenaAudio } from '../../game/audio';
-import { Bot, BOT_LEVELS } from '../../game/ai';
+import { Bot, BOT_LEVELS, MAX_BOT_LEVEL } from '../../game/ai';
 import { FORMATS } from '../../game/physics';
 import { commentate, streakLine } from '../../game/commentary';
 import { getRtt } from '../../game/net';
@@ -24,8 +24,9 @@ const KEYMAP = {
   KeyZ: 'power',
   KeyK: 'soft',
   KeyX: 'soft',
+  KeyL: 'smash',
+  KeyI: 'jumpSmash',
   Space: 'jump',
-  KeyL: 'jump',
 };
 const MOVE_KEYS = ['up', 'down', 'left', 'right'];
 // On-screen D-pad for PC (cross layout): [dir, arrow, key hint, grid cell]
@@ -35,12 +36,15 @@ const DPAD = [
   ['down', '▼', 'S', '2 / 2'],
   ['right', '▶', 'D', '2 / 3'],
 ];
-// Stroke buttons: [action, label, key hint, size classes, idle bg, lit bg, grid area]
+// Stroke buttons (same layout on phone and PC): [action, label, key hint, size classes, idle bg, lit bg]
 const STROKES = [
-  ['jump', 'NHẢY', 'Space', 'w-14 h-14 text-[11px] font-bold justify-self-end', 'rgba(255,255,255,0.14)', 'rgba(255,255,255,0.45)'],
-  ['soft', 'NHẸ', 'K', 'w-16 h-16 text-[12px] font-bold', 'rgba(167,139,250,0.4)', 'rgba(167,139,250,0.85)'],
-  ['power', 'MẠNH', 'J', 'w-[136px] h-[72px] text-[15px] font-extrabold justify-self-end', 'rgba(255,122,69,0.5)', 'rgba(255,122,69,0.95)'],
+  ['soft', 'NHẸ', 'K', 'w-14 h-14 text-[11px] font-bold', 'rgba(167,139,250,0.42)', 'rgba(167,139,250,0.9)'],
+  ['jump', 'NHẢY', 'Space', 'w-14 h-14 text-[11px] font-bold', 'rgba(255,255,255,0.14)', 'rgba(255,255,255,0.45)'],
+  ['jumpSmash', 'JUMP SMASH', 'I', 'w-[76px] h-14 text-[10px] font-extrabold leading-tight', 'rgba(239,68,68,0.55)', 'rgba(239,68,68,0.95)'],
+  ['power', 'PHÔNG', 'J', 'w-[124px] h-16 text-[15px] font-extrabold justify-self-end', 'rgba(56,189,248,0.42)', 'rgba(56,189,248,0.9)'],
+  ['smash', 'ĐẬP', 'L', 'w-[76px] h-16 text-[15px] font-extrabold', 'rgba(255,122,69,0.6)', 'rgba(255,122,69,0.98)'],
 ];
+const STROKE_GRID = { gridTemplateAreas: '"soft jump jumpSmash" "power power smash"' };
 
 const EMOTES = ['🔥', '👏', '😂', '😱', '💪', '🙏', '😤', '🏸'];
 const isTouch = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
@@ -239,9 +243,6 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       const won = d.winner === 0;
       const res = { won, games: d.score.history.map((g) => [...g]), stats: d.stats, longestRally: d.longestRally };
       setResult(res);
-      const prev = Number(localStorage.getItem('game_bot_level') || 1);
-      const newlyUnlocked = won && level >= prev && level < 4;
-      if (newlyUnlocked) localStorage.setItem('game_bot_level', String(level + 1));
       if (loggedIn) {
         try {
           const r = await api.post('/game/bot-result', {
@@ -254,12 +255,10 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             stats: { smashes: st.smashes, maxSmash: st.maxSmash, winners: st.winners, errors: st.errors },
             longestRally: d.longestRally,
           }, guestToken ? { headers: { 'X-Game-Guest': guestToken } } : undefined);
-          setResult((cur) => ({ ...cur, unlocked: r.data.unlocked, saved: true }));
+          setResult((cur) => ({ ...cur, gained: r.data.gained, rating: r.data.rating, capped: r.data.capped, saved: true }));
         } catch {
           setResult((cur) => ({ ...cur, saveFailed: true }));
         }
-      } else if (newlyUnlocked) {
-        setResult((cur) => ({ ...cur, unlocked: level + 1 }));
       }
     };
 
@@ -713,16 +712,18 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
               </div>
             )}
           </div>
-          <div className="absolute bottom-4 right-4 z-10 grid grid-cols-2 gap-2.5 items-end" style={{ gridTemplateAreas: '"jump soft" "power power"' }}>
-            <button onPointerDown={press('jump')} className="touch-pad w-14 h-14 text-[11px] font-bold justify-self-end" style={{ gridArea: 'jump' }}>
-              NHẢY
-            </button>
-            <button onPointerDown={press('soft')} className="touch-pad w-16 h-16 text-[12px] font-bold" style={{ gridArea: 'soft', background: 'rgba(167,139,250,0.4)' }}>
-              NHẸ
-            </button>
-            <button onPointerDown={press('power')} className="touch-pad w-[136px] h-[72px] text-[15px] font-extrabold justify-self-end" style={{ gridArea: 'power', background: 'rgba(255,122,69,0.5)' }}>
-              MẠNH
-            </button>
+          <div className="absolute bottom-4 right-3 z-10 grid grid-cols-3 gap-2 items-end justify-items-center" style={STROKE_GRID}>
+            {STROKES.map(([a, label, , size, bg, lit]) => (
+              <button
+                key={a}
+                onPointerDown={pressPad(a)}
+                onContextMenu={(e) => e.preventDefault()}
+                className={`touch-pad ${size} text-center`}
+                style={{ gridArea: a, background: held[a] ? lit : bg }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </>
       )}
@@ -749,14 +750,14 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
               </button>
             ))}
           </div>
-          <div className="absolute bottom-4 right-4 z-10 grid grid-cols-2 gap-2.5 items-end" style={{ gridTemplateAreas: '"jump soft" "power power"' }}>
+          <div className="absolute bottom-4 right-4 z-10 grid grid-cols-3 gap-2 items-end justify-items-center" style={STROKE_GRID}>
             {STROKES.map(([a, label, hint, size, bg, lit]) => (
               <button
                 key={a}
                 tabIndex={-1}
                 onPointerDown={pressPad(a)}
                 onContextMenu={(e) => e.preventDefault()}
-                className={`touch-pad pc-pad ${size} flex-col leading-none ${held[a] ? 'pad-on' : ''}`}
+                className={`touch-pad pc-pad ${size} flex-col text-center ${held[a] ? 'pad-on' : ''}`}
                 style={{ gridArea: a, background: held[a] ? lit : bg }}
               >
                 <span>{label}</span>
@@ -772,17 +773,12 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         <div className="absolute inset-x-0 bottom-24 sm:bottom-8 z-30 flex justify-center px-3">
           <div className="max-w-xl rounded-2xl border border-white/15 bg-black/80 backdrop-blur px-4 py-3 text-[13px] text-white/90 shadow-2xl">
             <div className="font-bold text-emerald-300 mb-1">Cách chơi</div>
-            {isTouch ? (
-              <p>Kéo <b>bên trái màn hình</b> để di chuyển · <b>MẠNH</b>: phông / đập · <b>NHẸ</b>: bỏ nhỏ / cầu lưới · <b>NHẢY</b> để bật đập.</p>
-            ) : (
-              <p>
-                <b>W A S D</b> / <b>mũi tên</b> di chuyển · <b>J</b> đánh mạnh · <b>K</b> đánh nhẹ · <b>Space</b> nhảy.
-              </p>
-            )}
-            <p className="mt-1 text-white/70">
-              Bấm đánh đúng lúc cầu tới vợt để ra <b className="text-yellow-200">PERFECT</b>. Lúc đánh: giữ <b>lên</b> (về phía lưới) = tấn công (đập, tạt, chặt), giữ <b>xuống</b> = phông cao an toàn,
-              giữ <b>trái/phải</b> = đưa cầu dọc biên bên đó. Nhảy khi cầu cao rồi bấm mạnh = <b className="text-orange-300">bật nhảy đập</b>. Giao cầu chéo sân vào ô sáng vàng. Cầu sắp ra ngoài? Cứ để rơi.
-            </p>
+            <ul className="space-y-0.5">
+              <li><b>Di chuyển</b>: {isTouch ? 'kéo bên trái màn hình' : 'W A S D / mũi tên'}</li>
+              <li><b className="text-sky-300">Phông cầu</b>{isTouch ? '' : ' (J)'} · <b className="text-violet-300">Đánh nhẹ, bỏ nhỏ</b>{isTouch ? '' : ' (K)'}</li>
+              <li><b className="text-orange-300">Đập</b>{isTouch ? '' : ' (L)'} · <b className="text-red-400">Jump smash</b>{isTouch ? '' : ' (I)'} khi cầu cao</li>
+            </ul>
+            <p className="mt-1 text-white/70">Bấm đúng lúc cầu tới vợt để ra <b className="text-yellow-200">PERFECT</b>. Xem thêm ở nút <b>?</b></p>
             <button onClick={dismissHelp} className="mt-2 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-bold text-black">
               Đã hiểu
             </button>
@@ -809,37 +805,36 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             <div className="px-5 pb-5 text-[13px] text-white/85 space-y-3">
               <div>
                 <div className="font-bold text-white mb-1">Điều khiển</div>
-                {isTouch ? (
-                  <ul className="space-y-1 list-disc pl-5">
-                    <li>Kéo <b>bên trái màn hình</b> (cần điều khiển) để di chuyển.</li>
-                    <li><b className="text-orange-300">MẠNH</b>: phông cao / đập cầu.</li>
-                    <li><b className="text-violet-300">NHẸ</b>: bỏ nhỏ / cầu lưới.</li>
-                    <li><b>NHẢY</b>: bật nhảy khi cầu cao.</li>
-                  </ul>
-                ) : (
-                  <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-                    <span className="font-mono font-bold text-emerald-200">W A S D / ↑ ← ↓ →</span>
-                    <span>Di chuyển (lên = về phía lưới)</span>
-                    <span className="font-mono font-bold text-orange-300">J / Z</span>
-                    <span>Đánh mạnh: phông / đập</span>
-                    <span className="font-mono font-bold text-violet-300">K / X</span>
-                    <span>Đánh nhẹ: bỏ nhỏ / cầu lưới</span>
-                    <span className="font-mono font-bold text-white">Space / L</span>
-                    <span>Nhảy</span>
-                    <span className="font-mono font-bold text-white/70">Esc</span>
-                    <span>{mode === 'bot' ? 'Tạm dừng / đóng hướng dẫn' : 'Đóng hướng dẫn'}</span>
-                    <span className="col-span-2 mt-1 text-white/65">
-                      Có thể bấm chuột vào các nút mũi tên (góc trái dưới) và nút đánh (góc phải dưới); nút sẽ sáng lên khi đang được bấm.
+                <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
+                  {[
+                    ['Di chuyển', isTouch ? 'kéo bên trái màn hình' : 'W A S D / ↑ ← ↓ →', 'text-emerald-200'],
+                    ['Phông cầu', isTouch ? 'nút PHÔNG' : 'J / Z', 'text-sky-300'],
+                    ['Đánh nhẹ, bỏ nhỏ', isTouch ? 'nút NHẸ' : 'K / X', 'text-violet-300'],
+                    ['Đập cầu', isTouch ? 'nút ĐẬP' : 'L', 'text-orange-300'],
+                    ['Jump smash', isTouch ? 'nút JUMP SMASH' : 'I', 'text-red-400'],
+                    ['Nhảy', isTouch ? 'nút NHẢY' : 'Space', 'text-white'],
+                    ...(isTouch ? [] : [['Tạm dừng / đóng', 'Esc', 'text-white/70']]),
+                  ].map(([what, key, color]) => (
+                    <div key={what} className="contents">
+                      <b className={color}>{what}</b>
+                      <span className="font-mono text-white/80">({key})</span>
+                    </div>
+                  ))}
+                  {!isTouch && (
+                    <span className="col-span-2 mt-1 text-white/60">
+                      Có thể bấm chuột vào các nút mũi tên (góc trái dưới) và nút đánh (góc phải dưới); nút sáng lên khi đang được bấm.
                     </span>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
               <div>
                 <div className="font-bold text-white mb-1">Mẹo chơi</div>
                 <ul className="space-y-1 list-disc pl-5 text-white/75">
                   <li>Bấm đánh đúng lúc cầu tới vợt để ra <b className="text-yellow-200">PERFECT</b>.</li>
-                  <li>Lúc đánh: giữ <b>lên</b> (về phía lưới) = tấn công (đập, tạt, chặt); giữ <b>xuống</b> = phông cao an toàn; giữ <b>trái/phải</b> = đưa cầu dọc biên bên đó.</li>
-                  <li>Nhảy khi cầu cao rồi bấm mạnh = <b className="text-orange-300">bật nhảy đập</b>.</li>
+                  <li><b className="text-orange-300">Đập, tạt, chặt</b>: giữ lên ({isTouch ? 'kéo lên' : 'W / ↑'}) khi đánh.</li>
+                  <li><b className="text-sky-300">Phông cao an toàn</b>: giữ xuống ({isTouch ? 'kéo xuống' : 'S / ↓'}) khi đánh.</li>
+                  <li><b>Đưa cầu dọc biên</b>: giữ trái / phải ({isTouch ? 'kéo sang bên' : 'A / D'}) khi đánh.</li>
+                  <li><b className="text-red-400">Jump smash</b>: bấm khi cầu cao đang tới ({isTouch ? 'nút JUMP SMASH' : 'I'}), tự bật nhảy và đập ở điểm cao nhất.</li>
                   <li>Giao cầu chéo sân vào ô sáng vàng.</li>
                   <li>Cầu sắp ra ngoài? Cứ để rơi.</li>
                 </ul>
@@ -912,9 +907,11 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
               {result.online && result.ranked && (
                 <RatingChange delta={result.delta} rating={result.rating} />
               )}
-              {result.unlocked && (
+              {mode === 'bot' && result.won && result.saved && (
                 <div className="mt-3 rounded-xl bg-yellow-300/15 border border-yellow-300/40 px-3 py-2 text-sm font-bold text-yellow-200">
-                  🔓 Đã mở khoá cấp {BOT_LEVELS[result.unlocked - 1]?.name}!{!loggedIn && ' (đăng nhập để lưu lên BXH)'}
+                  {result.gained > 0
+                    ? `+${result.gained} điểm hạng (cấp ${botInfo?.name}) · ${result.rating}`
+                    : 'Hôm nay đã nhận đủ điểm từ đấu máy. Đấu online để lên hạng tiếp!'}
                 </div>
               )}
             </div>
@@ -945,12 +942,12 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             <div className="px-6 pb-6 flex flex-col gap-2">
               {mode === 'bot' ? (
                 <>
-                  {result.won && level < 4 && (
+                  {result.won && level < MAX_BOT_LEVEL && (
                     <button onClick={() => onPlayAgain?.(level + 1)} className="btn-primary w-full">
                       Đấu cấp tiếp theo: {BOT_LEVELS[level]?.name} →
                     </button>
                   )}
-                  <button onClick={requestRematch} className={result.won && level < 4 ? 'w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5' : 'btn-primary w-full'}>
+                  <button onClick={requestRematch} className={result.won && level < MAX_BOT_LEVEL ? 'w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5' : 'btn-primary w-full'}>
                     {result.won ? 'Đánh lại' : 'Phục thù!'}
                   </button>
                 </>
