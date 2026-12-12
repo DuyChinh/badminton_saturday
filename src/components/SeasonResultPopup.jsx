@@ -1,7 +1,9 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import api from '../api/axios';
+import { useAuth } from '../contexts/AuthContext';
 
 const CONFETTI_COLORS = ['#E8C14A', '#34D399', '#5EEAD4', '#A78BFA', '#F9A8D4', '#FFB45E', '#FFFFFF'];
 
@@ -174,20 +176,28 @@ const Avatar = ({ name, url }) => (
  * updated yet), where it falls back to always-on.
  */
 const SeasonResultPopup = () => {
+  const { isAdmin } = useAuth();
   const [open, setOpen] = useState(false);
+  const [isPreview, setIsPreview] = useState(false);
+  const [disabling, setDisabling] = useState(false);
   const [postId, setPostId] = useState('');
   const [avatars, setAvatars] = useState({});
   const [zoom, setZoom] = useState(null);
-  const close = () => setOpen(false);
+  const close = () => {
+    setOpen(false);
+    setIsPreview(false);
+  };
 
   useEffect(() => {
     let alive = true;
     api
       .get('/popup-config')
       .then((res) => {
-        if (!alive || !res.data?.data?.visible) return;
-        setPostId(res.data.data.postId || '');
-        setOpen(true);
+        if (!alive) return;
+        setPostId(res.data?.data?.postId || '');
+        if (res.data?.data?.visible) {
+          setOpen(true);
+        }
       })
       .catch((err) => {
         // Backend without /popup-config yet (404): keep the original always-on behaviour.
@@ -198,6 +208,48 @@ const SeasonResultPopup = () => {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    const onConfigUpdated = (e) => {
+      const cfg = e.detail;
+      if (!cfg) return;
+      if (cfg.postId !== undefined) setPostId(cfg.postId || '');
+      if (!cfg.visible && !isPreview) {
+        setOpen(false);
+      }
+    };
+    const onPreview = (e) => {
+      if (e.detail?.postId !== undefined) setPostId(e.detail.postId || '');
+      setIsPreview(true);
+      setOpen(true);
+    };
+    window.addEventListener('badminton:popup-config-updated', onConfigUpdated);
+    window.addEventListener('badminton:preview-season-popup', onPreview);
+    return () => {
+      window.removeEventListener('badminton:popup-config-updated', onConfigUpdated);
+      window.removeEventListener('badminton:preview-season-popup', onPreview);
+    };
+  }, [isPreview]);
+
+  const handleAdminDisablePopup = async () => {
+    if (disabling) return;
+    setDisabling(true);
+    try {
+      const res = await api.put('/popup-config', { isActive: false });
+      window.dispatchEvent(new CustomEvent('badminton:popup-config-updated', { detail: res.data.data }));
+      setOpen(false);
+      setIsPreview(false);
+      toast.success('Đã tắt popup mở đầu — sẽ không hiển thị nữa');
+    } catch (err) {
+      toast.error(
+        err.response?.status === 404
+          ? 'Backend chưa có API popup-config. Hãy khởi động/deploy lại backend.'
+          : err.response?.data?.message || 'Không thể tắt popup lúc này'
+      );
+    } finally {
+      setDisabling(false);
+    }
+  };
 
   // Avatars come from the public members list; initials stand in until (or unless) it loads
   useEffect(() => {
@@ -368,6 +420,20 @@ const SeasonResultPopup = () => {
               Tuyệt vời, vào trang thôi!
             </button>
           </div>
+
+          {isAdmin && (
+            <div className="mt-4 pt-3.5 border-t border-border-light flex flex-wrap items-center justify-center gap-2.5">
+              <span className="text-xs text-muted font-medium">Quyền Admin:</span>
+              <button
+                type="button"
+                onClick={handleAdminDisablePopup}
+                disabled={disabling}
+                className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-danger/15 text-danger border border-danger/30 hover:bg-danger/25 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {disabling ? 'Đang tắt…' : '🔕 Tắt popup mở đầu (không hiển thị nữa)'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>,

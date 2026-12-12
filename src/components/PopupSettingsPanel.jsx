@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import api from '../api/axios';
 
@@ -19,34 +19,46 @@ const toInput = (iso) => {
 };
 const toIso = (value) => (value ? new Date(value).toISOString() : null);
 
-const PopupSettingsPanel = () => {
+const PopupSettingsPanel = ({ onConfigChange }) => {
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [toggling, setToggling] = useState(false);
   const [status, setStatus] = useState('live');
   const [isActive, setIsActive] = useState(true);
   const [startAt, setStartAt] = useState('');
   const [endAt, setEndAt] = useState('');
   const [postId, setPostId] = useState('');
 
-  const apply = (data) => {
-    setStatus(data.status || 'live');
-    setIsActive(Boolean(data.isActive));
-    setStartAt(toInput(data.startAt));
-    setEndAt(toInput(data.endAt));
-    setPostId(data.postId || '');
-  };
+  const apply = useCallback(
+    (data, notify = false) => {
+      setStatus(data.status || 'live');
+      setIsActive(Boolean(data.isActive));
+      setStartAt(toInput(data.startAt));
+      setEndAt(toInput(data.endAt));
+      setPostId(data.postId || '');
+      if (notify) {
+        onConfigChange?.(data);
+        window.dispatchEvent(new CustomEvent('badminton:popup-config-updated', { detail: data }));
+      }
+    },
+    [onConfigChange]
+  );
 
   useEffect(() => {
     let alive = true;
     api
       .get('/popup-config')
-      .then((res) => alive && apply(res.data.data))
+      .then((res) => {
+        if (!alive) return;
+        apply(res.data.data);
+        onConfigChange?.(res.data.data);
+      })
       .catch((err) => {
         if (!alive) return;
         setLoadError(
           err.response?.status === 404
-            ? 'Backend chưa có API popup-config. Hãy deploy lại backend (Render) rồi tải lại trang.'
+            ? 'Backend chưa có API popup-config. Hãy khởi động/deploy lại backend rồi tải lại trang.'
             : 'Không tải được cấu hình popup. Kiểm tra kết nối rồi tải lại trang.'
         );
       })
@@ -54,7 +66,34 @@ const PopupSettingsPanel = () => {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [apply, onConfigChange]);
+
+  useEffect(() => {
+    const onExternalUpdate = (e) => {
+      if (e.detail) apply(e.detail, false);
+    };
+    window.addEventListener('badminton:popup-config-updated', onExternalUpdate);
+    return () => window.removeEventListener('badminton:popup-config-updated', onExternalUpdate);
+  }, [apply]);
+
+  const handleToggleActive = async (nextValue) => {
+    if (!loaded || loadError || toggling) return;
+    const targetActive = typeof nextValue === 'boolean' ? nextValue : !isActive;
+    setToggling(true);
+    try {
+      const res = await api.put('/popup-config', { isActive: targetActive });
+      apply(res.data.data, true);
+      toast.success(
+        targetActive
+          ? 'Đã bật popup mở đầu'
+          : 'Đã tắt popup mở đầu — sẽ không hiển thị nữa'
+      );
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Lỗi khi cập nhật trạng thái popup');
+    } finally {
+      setToggling(false);
+    }
+  };
 
   const handleSave = async () => {
     if (startAt && endAt && new Date(endAt) <= new Date(startAt)) {
@@ -69,13 +108,21 @@ const PopupSettingsPanel = () => {
         endAt: toIso(endAt),
         postId,
       });
-      apply(res.data.data);
+      apply(res.data.data, true);
       toast.success('Đã lưu cấu hình popup');
     } catch (error) {
       toast.error(error.response?.data?.message || 'Lỗi khi lưu cấu hình popup');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handlePreview = () => {
+    window.dispatchEvent(
+      new CustomEvent('badminton:preview-season-popup', {
+        detail: { postId },
+      })
+    );
   };
 
   const st = STATUS[status] || STATUS.live;
@@ -87,17 +134,26 @@ const PopupSettingsPanel = () => {
       <div className="glass-card p-6 border-l-4 border-l-primary flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <h3 className="text-lg font-bold text-main m-0 flex items-center gap-2">
-            <span>🎉</span> Popup chúc mừng kết quả giải
+            <span>🎉</span> Popup mở đầu (Chúc mừng kết quả giải)
           </h3>
           <p className="text-sm text-muted mt-1 m-0">
             Hiện mỗi lần mở trang (kể cả khách chưa đăng nhập) khi đang bật và nằm trong khoảng thời gian bên dưới.
           </p>
         </div>
-        {loaded && !loadError && (
-          <span className={`px-3 py-1.5 rounded-full text-xs font-bold border whitespace-nowrap ${st.cls}`}>
-            {st.dot} {st.label}
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {loaded && !loadError && (
+            <span className={`px-3 py-1.5 rounded-full text-xs font-bold border whitespace-nowrap ${st.cls}`}>
+              {st.dot} {st.label}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handlePreview}
+            className="btn-secondary py-1.5 px-3.5 text-xs whitespace-nowrap"
+          >
+            👁️ Xem thử popup
+          </button>
+        </div>
       </div>
 
       {loadError && (
@@ -105,29 +161,54 @@ const PopupSettingsPanel = () => {
       )}
 
       <div className={`glass-card p-6 space-y-6 ${loadError ? 'opacity-50 pointer-events-none' : ''}`}>
-        {/* On / off */}
-        <label className="flex items-center justify-between gap-4 cursor-pointer">
-          <span>
-            <span className="block font-bold text-main">Bật popup</span>
-            <span className="block text-xs text-muted mt-0.5">Tắt là ẩn ngay với tất cả mọi người, bất kể thời gian.</span>
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isActive}
-            onClick={() => setIsActive((v) => !v)}
-            disabled={!loaded || Boolean(loadError)}
-            className={`relative w-14 h-8 rounded-full transition-colors cursor-pointer shrink-0 ${
-              isActive ? 'bg-primary' : 'bg-surface-hover border border-border-color'
-            }`}
-          >
-            <span
-              className={`absolute top-1 left-1 w-6 h-6 rounded-full bg-white shadow transition-transform ${
-                isActive ? 'translate-x-6' : ''
+        {/* Instant On / off */}
+        <div className="p-4 sm:p-5 rounded-2xl bg-surface/80 border border-border-color flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span className="block font-bold text-main text-base">
+              Trạng thái hiển thị popup mở đầu
+            </span>
+            <span className="block text-xs text-muted mt-1 leading-relaxed">
+              Bấm công tắc hoặc nút bên cạnh để <strong>bật / tắt ngay lập tức</strong> cho tất cả mọi người (tự động lưu, không cần bấm Lưu bên dưới).
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleToggleActive(!isActive)}
+              disabled={!loaded || Boolean(loadError) || toggling}
+              className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+                isActive
+                  ? 'bg-danger/15 text-danger border-danger/30 hover:bg-danger/25'
+                  : 'bg-primary/15 text-primary border-primary/30 hover:bg-primary/25'
               }`}
-            />
-          </button>
-        </label>
+            >
+              {toggling
+                ? 'Đang cập nhật…'
+                : isActive
+                ? '🔕 Tắt popup không hiển thị nữa'
+                : '🔔 Bật lại popup mở đầu'}
+            </button>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isActive}
+              aria-label="Bật hoặc tắt popup mở đầu"
+              onClick={() => handleToggleActive(!isActive)}
+              disabled={!loaded || Boolean(loadError) || toggling}
+              className={`relative w-14 h-8 rounded-full transition-colors cursor-pointer shrink-0 disabled:opacity-50 ${
+                isActive ? 'bg-primary' : 'bg-surface-hover border border-border-color'
+              }`}
+            >
+              <span
+                className={`absolute top-1 left-1 w-6 h-6 rounded-full bg-white shadow transition-transform ${
+                  isActive ? 'translate-x-6' : ''
+                }`}
+              />
+            </button>
+          </div>
+        </div>
 
         {/* Window */}
         <div className="grid sm:grid-cols-2 gap-4">
@@ -173,7 +254,7 @@ const PopupSettingsPanel = () => {
         </div>
 
         <button type="button" onClick={handleSave} disabled={saving || !loaded || Boolean(loadError)} className="btn-primary py-2.5 px-6 text-sm">
-          {saving ? 'Đang lưu…' : 'Lưu cấu hình popup'}
+          {saving ? 'Đang lưu…' : 'Lưu lịch hẹn & bài viết'}
         </button>
       </div>
     </div>

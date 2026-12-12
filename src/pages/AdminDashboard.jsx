@@ -38,6 +38,10 @@ const AdminDashboard = () => {
   const [previewSpinId, setPreviewSpinId] = useState(0);
   const [savingGameSetting, setSavingGameSetting] = useState(false);
 
+  // Opening Popup Setting states
+  const [popupConfig, setPopupConfig] = useState(null);
+  const [togglingPopup, setTogglingPopup] = useState(false);
+
   // Search
   const [memberSearch, setMemberSearch] = useState('');
 
@@ -79,7 +83,16 @@ const AdminDashboard = () => {
     if (!isAdmin || isScorer || user?.username?.toLowerCase() === 'admin') return;
     fetchMembers();
     fetchGameSetting();
+    fetchPopupConfig();
   }, [isAdmin, isScorer, user]);
+
+  useEffect(() => {
+    const onPopupUpdated = (e) => {
+      if (e.detail) setPopupConfig(e.detail);
+    };
+    window.addEventListener('badminton:popup-config-updated', onPopupUpdated);
+    return () => window.removeEventListener('badminton:popup-config-updated', onPopupUpdated);
+  }, []);
 
   useEffect(() => {
     if (!isAdmin || isScorer || user?.username?.toLowerCase() === 'admin') return;
@@ -89,6 +102,43 @@ const AdminDashboard = () => {
   if (!isAdmin || isScorer || user?.username?.toLowerCase() === 'admin') {
     return <Navigate to="/tournament" replace />;
   }
+
+  const fetchPopupConfig = async () => {
+    try {
+      const res = await api.get('/popup-config');
+      if (res.data?.success) {
+        setPopupConfig(res.data.data);
+      }
+    } catch (error) {
+      console.error('Fetch popup config error:', error);
+    }
+  };
+
+  const handleQuickTogglePopup = async () => {
+    if (togglingPopup) return;
+    const nextActive = !(popupConfig?.isActive ?? true);
+    setTogglingPopup(true);
+    try {
+      const res = await api.put('/popup-config', { isActive: nextActive });
+      if (res.data?.success) {
+        setPopupConfig(res.data.data);
+        window.dispatchEvent(new CustomEvent('badminton:popup-config-updated', { detail: res.data.data }));
+        toast.success(
+          nextActive
+            ? 'Đã bật popup mở đầu'
+            : 'Đã tắt popup mở đầu — sẽ không hiển thị nữa'
+        );
+      }
+    } catch (error) {
+      toast.error(
+        error.response?.status === 404
+          ? 'Backend chưa có API popup-config. Hãy khởi động/deploy lại backend.'
+          : error.response?.data?.message || 'Lỗi khi cập nhật trạng thái popup'
+      );
+    } finally {
+      setTogglingPopup(false);
+    }
+  };
 
   const fetchGameSetting = async () => {
     try {
@@ -424,52 +474,85 @@ const AdminDashboard = () => {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        <button
-          onClick={() => setActiveTab('members')}
-          className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
-            activeTab === 'members'
-              ? 'bg-primary/20 text-primary-light border border-primary/30'
-              : 'text-muted hover:text-main hover:bg-surface-hover'
-          }`}
-        >
-          👥 Thành viên ({members.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('transactions')}
-          className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
-            activeTab === 'transactions'
-              ? 'bg-primary/20 text-primary-light border border-primary/30'
-              : 'text-muted hover:text-main hover:bg-surface-hover'
-          }`}
-        >
-          📜 Lịch sử GD ({transactions.length})
-        </button>
-        <button
-          onClick={() => setActiveTab('games')}
-          className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
-            activeTab === 'games'
-              ? 'bg-primary/20 text-primary-light border border-primary/30'
-              : 'text-muted hover:text-main hover:bg-surface-hover'
-          }`}
-        >
-          🎮 Trò chơi tuần ({gameSetting?.activeGame === 'cards' ? 'Lật thẻ' : gameSetting?.activeGame === 'boxes' ? 'Hộp quà' : 'Vòng quay'})
-        </button>
-        <button
-          onClick={() => setActiveTab('popup')}
-          className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
-            activeTab === 'popup'
-              ? 'bg-primary/20 text-primary-light border border-primary/30'
-              : 'text-muted hover:text-main hover:bg-surface-hover'
-          }`}
-        >
-          🎉 Popup chúc mừng
-        </button>
+      {/* Tabs & Quick Opening Popup Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setActiveTab('members')}
+            className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
+              activeTab === 'members'
+                ? 'bg-primary/20 text-primary-light border border-primary/30'
+                : 'text-muted hover:text-main hover:bg-surface-hover'
+            }`}
+          >
+            👥 Thành viên ({members.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('transactions')}
+            className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
+              activeTab === 'transactions'
+                ? 'bg-primary/20 text-primary-light border border-primary/30'
+                : 'text-muted hover:text-main hover:bg-surface-hover'
+            }`}
+          >
+            📜 Lịch sử GD ({transactions.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('games')}
+            className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
+              activeTab === 'games'
+                ? 'bg-primary/20 text-primary-light border border-primary/30'
+                : 'text-muted hover:text-main hover:bg-surface-hover'
+            }`}
+          >
+            🎮 Trò chơi tuần ({gameSetting?.activeGame === 'cards' ? 'Lật thẻ' : gameSetting?.activeGame === 'boxes' ? 'Hộp quà' : 'Vòng quay'})
+          </button>
+          <button
+            onClick={() => setActiveTab('popup')}
+            className={`px-5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer flex items-center gap-2 ${
+              activeTab === 'popup'
+                ? 'bg-primary/20 text-primary-light border border-primary/30'
+                : 'text-muted hover:text-main hover:bg-surface-hover'
+            }`}
+          >
+            <span>🎉 Popup mở đầu</span>
+            {popupConfig && (
+              <span
+                className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                  popupConfig.visible
+                    ? 'bg-primary/20 text-primary'
+                    : 'bg-surface text-muted border border-border-color'
+                }`}
+              >
+                {popupConfig.visible ? 'Đang bật' : 'Đã tắt'}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {popupConfig && (
+          <button
+            type="button"
+            onClick={handleQuickTogglePopup}
+            disabled={togglingPopup}
+            className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5 ${
+              popupConfig.isActive
+                ? 'bg-danger/15 text-danger border-danger/30 hover:bg-danger/25'
+                : 'bg-surface text-muted border-border-color hover:text-main hover:bg-surface-hover'
+            }`}
+            title={popupConfig.isActive ? 'Tắt ngay popup mở đầu để không hiển thị khi vào trang nữa' : 'Bật lại popup mở đầu'}
+          >
+            {togglingPopup
+              ? '⏳ Đang lưu…'
+              : popupConfig.isActive
+              ? '🔕 Tắt popup mở đầu'
+              : '🔔 Bật lại popup mở đầu'}
+          </button>
+        )}
       </div>
 
       {/* Popup Tab */}
-      {activeTab === 'popup' && <PopupSettingsPanel />}
+      {activeTab === 'popup' && <PopupSettingsPanel onConfigChange={setPopupConfig} />}
 
       {/* Members Tab */}
       {activeTab === 'members' && (
