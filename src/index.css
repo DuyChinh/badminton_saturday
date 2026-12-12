@@ -1102,3 +1102,38 @@ body {
   .season-cta { width: 100%; }
   .season-detail-btn { width: 100%; }
 }
+
+/* ==========================================================================
+   Badminton game: in-match buttons
+   ========================================================================== */
+.game-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: #fff;
+  background: rgba(6, 14, 11, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.game-btn:hover { background: rgba(16, 185, 129, 0.3); }
+
+.touch-pad {
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(4px);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.touch-pad:active { transform: scale(0.94); background: rgba(255, 255, 255, 0.3); }

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './contexts/AuthContext';
@@ -14,6 +15,8 @@ import SpinHistoryPage from './pages/SpinHistoryPage';
 import NewsBoard from './pages/NewsBoard';
 import TournamentPage from './pages/TournamentPage';
 import SeasonResultPopup from './components/SeasonResultPopup';
+
+const GamePage = lazy(() => import('./pages/GamePage'));
 
 function App() {
   return (
@@ -47,6 +50,14 @@ function App() {
               <Route path="/spin-history" element={<SpinHistoryPage />} />
               <Route path="/news" element={<NewsBoard />} />
               <Route path="/tournament" element={<TournamentPage />} />
+              <Route
+                path="/game"
+                element={
+                  <Suspense fallback={<div className="py-20 text-center text-muted">Đang mở đấu trường…</div>}>
+                    <GamePage />
+                  </Suspense>
+                }
+              />
               <Route path="/login" element={<LoginPage />} />
               <Route 
                 path="/profile" 

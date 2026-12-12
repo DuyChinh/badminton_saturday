@@ -27,6 +27,13 @@ const NAV_ITEMS = [
     ),
   },
   {
+    to: '/game',
+    label: 'Đấu cầu',
+    icon: (
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M14.5 4.5a4 4 0 015.6 5.6l-5 5-5.6-5.6 5-5zM9.5 10.5L4 16l4 4 5.5-5.5M6 18l-2 2M18 18.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z" />
+    ),
+  },
+  {
     to: '/history',
     label: 'Lịch sử GD',
     icon: (
@@ -84,7 +91,7 @@ const Layout = ({ children }) => {
           </Link>
 
           {/* Desktop navigation centered with generous spacing */}
-          <nav className="hidden md:flex items-stretch h-[72px] gap-1 lg:gap-2" aria-label="Điều hướng chính">
+          <nav className="hidden xl:flex items-stretch h-[72px] gap-1 lg:gap-2" aria-label="Điều hướng chính">
             {NAV_ITEMS.map((item) => (
               <Link
                 key={item.to}
@@ -117,7 +124,7 @@ const Layout = ({ children }) => {
             </button>
 
             {isAuthenticated ? (
-              <div className="hidden md:flex items-center gap-2 ml-1 shrink-0">
+              <div className="hidden xl:flex items-center gap-2 ml-1 shrink-0">
                 {isAdmin && (
                   <Link
                     to="/admin"
@@ -164,7 +171,7 @@ const Layout = ({ children }) => {
                 </button>
               </div>
             ) : (
-              <Link to="/login" className="btn-primary hidden md:inline-flex h-10 px-[18px] py-0 text-sm whitespace-nowrap shrink-0">
+              <Link to="/login" className="btn-primary hidden xl:inline-flex h-10 px-[18px] py-0 text-sm whitespace-nowrap shrink-0">
                 Đăng nhập
               </Link>
             )}
@@ -172,7 +179,7 @@ const Layout = ({ children }) => {
             {/* Mobile menu button */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="md:hidden w-10 h-10 rounded-xl border border-border-color text-main flex items-center justify-center cursor-pointer"
+              className="xl:hidden w-10 h-10 rounded-xl border border-border-color text-main flex items-center justify-center cursor-pointer"
               aria-label="Menu"
               aria-expanded={isMobileMenuOpen}
             >
@@ -191,10 +198,10 @@ const Layout = ({ children }) => {
         {isMobileMenuOpen && (
           <>
             <div
-              className="md:hidden fixed inset-0 top-[72px] bg-black/60 backdrop-blur-xs z-40 animate-fade-in"
+              className="xl:hidden fixed inset-0 top-[72px] bg-black/60 backdrop-blur-xs z-40 animate-fade-in"
               onClick={() => setIsMobileMenuOpen(false)}
             />
-            <div className="md:hidden absolute top-[72px] left-0 w-full bg-card border-b border-border-color shadow-2xl z-50 animate-fade-in">
+            <div className="xl:hidden absolute top-[72px] left-0 w-full bg-card border-b border-border-color shadow-2xl z-50 animate-fade-in">
               <nav className="flex flex-col p-4 gap-1.5">
                 {NAV_ITEMS.map((item) => (
                   <Link
