@@ -23,6 +23,7 @@ export const P = {
 };
 
 const REPLAY_TICKS = 160;
+const REPLAY_EXTRA = 1.6; // seconds a replay adds to the pause after a point
 
 // Racket reach: a sphere around the shoulders for overhead and side strokes, plus a low
 // lunge zone around the body for pick-ups at the net and wide defence.
@@ -93,6 +94,9 @@ export class Engine {
     this.acc = 0;
     this.frames = [];
     this.replay = null;
+    this.highlights = []; // best replays of the match, for the end-of-match reel
+    this.reel = null;
+    this.lastHit = null;
     this.judgeTimer = -1;
     this.nextTimer = -1;
     this.paused = false;
@@ -105,7 +109,10 @@ export class Engine {
     const dt = Math.min(realDt, 0.1);
     if (this.replay) {
       this.replay.pos += dt * 120 * this.replay.speed;
-      if (this.replay.pos >= this.replay.frames.length - 1) this.replay = null;
+      if (this.replay.pos >= this.replay.frames.length - 1) {
+        this.replay = null;
+        if (this.reel) this.nextReelClip();
+      }
     }
     this.acc += dt;
     while (this.acc >= DT) {
@@ -465,6 +472,7 @@ export class Engine {
       st.maxSmash = Math.max(st.maxSmash, kmh);
     }
     if (perfect) st.perfects++;
+    this.lastHit = { player: p.idx, shot, kmh };
     const s = this.shuttle;
     this.onEvent('hit', { player: p.idx, shot, kmh, perfect, rally: this.rallyHits, x: s.x, y: s.y, z: s.z });
   }
@@ -522,6 +530,7 @@ export class Engine {
     const wantsReplay = closeCall || bigShot || this.rallyHits >= 12;
     if (wantsReplay && this.frames.length > 40) {
       this.replay = { frames: this.frames.slice(), pos: 0, speed: 0.34, reason: closeCall ? 'hawkeye' : 'highlight', land: { x: pt.landX ?? s.x, z: pt.landZ ?? s.z }, line: pt.line, margin: pt.margin, verdict: pt.reason };
+      this.keepHighlight(this.replay, { closeCall, bigShot, shot: s.shot, winner: pt.winner });
     }
 
     const status = this.score.over ? null : [pointStatus(this.score, 0), pointStatus(this.score, 1)];
@@ -537,12 +546,83 @@ export class Engine {
     });
 
     if (this.mode === 'local') {
-      let pause = this.replay ? 3.6 : 2.0;
+      let pause = 2.0 + (this.replay ? REPLAY_EXTRA : 0);
       if (pt.gameWon && !pt.matchWon) pause += 2.2;
       if (pt.interval) pause += 2.4;
-      if (pt.matchWon) pause = this.replay ? 3.2 : 1.6;
+      if (pt.matchWon) pause = 1.6 + (this.replay ? REPLAY_EXTRA : 0);
       this.nextTimer = pause;
     }
+  }
+
+  // Rank this replay for the end-of-match reel; keep the best five.
+  keepHighlight(replay, { closeCall, bigShot, shot, winner }) {
+    const kmh = this.lastHit?.kmh || 0;
+    let caption;
+    let prio;
+    if (bigShot && shot === 'jumpSmash') {
+      caption = `JUMP SMASH ${kmh} km/h`;
+      prio = 50 + kmh / 10;
+    } else if (bigShot && shot === 'smash') {
+      caption = `CÚ ĐẬP ${kmh} km/h`;
+      prio = 30 + kmh / 10;
+    } else if (closeCall) {
+      caption = `HAWK-EYE · ${replay.verdict === 'in' ? 'TRONG' : 'NGOÀI'} ${Math.round(Math.abs(replay.margin || 0) * 100)} cm`;
+      prio = 45;
+    } else if (bigShot) {
+      caption = 'TẠT CẦU ĂN ĐIỂM';
+      prio = 25;
+    } else {
+      caption = `RALLY ${this.rallyHits} LẦN CHẠM`;
+      prio = 20 + Math.min(this.rallyHits, 30) * 1.2; // long rallies matter, but not over a big smash
+    }
+    replay.caption = caption;
+    this.highlights.push({ ...replay, caption, prio, winner, seq: this.highlights.length });
+    if (this.highlights.length > 5) {
+      let low = 0;
+      this.highlights.forEach((h, i) => {
+        if (h.prio < this.highlights[low].prio) low = i;
+      });
+      this.highlights.splice(low, 1);
+    }
+  }
+
+  // End-of-match reel: play the kept highlights in match order. Emits 'reelEnd' when done or skipped.
+  playReel() {
+    if (!this.highlights.length) return false;
+    this.reel = { clips: [...this.highlights].sort((a, b) => a.seq - b.seq), i: -1 };
+    this.nextReelClip();
+    return true;
+  }
+
+  nextReelClip() {
+    const r = this.reel;
+    r.i++;
+    if (r.i >= r.clips.length) {
+      this.reel = null;
+      this.replay = null;
+      this.onEvent('reelEnd', {});
+      return;
+    }
+    // a bit faster than in-match replays: the reel stays short (about 2.5 s a clip)
+    this.replay = { ...r.clips[r.i], pos: 0, speed: 0.5, reelIndex: r.i, reelCount: r.clips.length };
+  }
+
+  // Skip the replay on screen (S key / button). In the reel this skips the whole reel.
+  skipReplay() {
+    if (this.reel) {
+      this.reel = null;
+      this.replay = null;
+      this.onEvent('reelEnd', {});
+      return true;
+    }
+    const r = this.replay;
+    if (!r) return false;
+    const leftShare = 1 - r.pos / r.frames.length;
+    this.replay = null;
+    // A replay adds REPLAY_EXTRA s to the pause before the next serve: give back what is left of
+    // it, keeping the normal pause for the score call (local play; online the server sets it).
+    if (this.mode === 'local' && this.phase === 'point' && this.nextTimer > 0) this.nextTimer = Math.max(0.5, this.nextTimer - REPLAY_EXTRA * leftShare);
+    return true;
   }
 
   afterPointPause() {

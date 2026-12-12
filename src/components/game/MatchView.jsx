@@ -80,6 +80,9 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const [sub, setSub] = useState(null);
   const [rally, setRally] = useState(0);
   const [result, setResult] = useState(null);
+  // Replays: replayOn while one is on screen (shows the skip hint); reel = end-of-match highlights.
+  const [replayOn, setReplayOn] = useState(false);
+  const [reel, setReel] = useState(false);
   const [muted, setMuted] = useState(() => localStorage.getItem('game_muted') === '1');
   const [voice, setVoice] = useState(() => localStorage.getItem('game_voice') !== '0');
   const [assist, setAssist] = useState(mode === 'bot' && level === 1);
@@ -148,6 +151,11 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     const mir = you === 0 ? 1 : -1;
     let lastServer = null;
     let finished = false;
+    let replayShown = false;
+    // At the end, show the best moments first (skippable), then the result card.
+    const startReel = () => {
+      if (engineRef.current?.playReel()) setReel(true);
+    };
 
     const onEvent = (type, d) => {
       renderer.event(type, d);
@@ -209,8 +217,12 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         case 'over':
           if (mode === 'bot' && !finished) {
             finished = true;
+            startReel();
             finishBot(d);
           }
+          break;
+        case 'reelEnd':
+          setReel(false);
           break;
         default:
           break;
@@ -298,6 +310,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       };
       handlers['match:over'] = (r) => {
         finished = true;
+        startReel();
         const won = r.winner === you;
         renderer.event('over', { winner: won ? 0 : 1 });
         if (won) audio.cheer(1);
@@ -378,6 +391,10 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         audio.setTension(Math.min(1, eng.rallyHits / 16) * (eng.phase === 'rally' ? 1 : 0.4));
       }
       renderer.draw(eng, dt, { assist: assistRef.current });
+      if (!!eng.replay !== replayShown) {
+        replayShown = !!eng.replay;
+        setReplayOn(replayShown);
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -392,6 +409,12 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       }
       if (e.code === 'Escape' && mode === 'bot') {
         setPaused((p) => !p);
+        return;
+      }
+      // S during a replay skips it (in the end-of-match reel: skips the whole reel)
+      if (e.code === 'KeyS' && !e.repeat && engineRef.current?.replay) {
+        e.preventDefault();
+        engineRef.current.skipReplay();
         return;
       }
       if (!a) return;
@@ -883,7 +906,23 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         </div>
       )}
 
-      {result && (
+      {/* Replay skip hint: only while a replay is on screen */}
+      {replayOn && (
+        <div className="absolute inset-x-0 bottom-[11%] z-40 flex justify-center pointer-events-none">
+          <button
+            onClick={() => engineRef.current?.skipReplay()}
+            className="pointer-events-auto rounded-full border border-white/20 bg-black/70 px-4 py-1.5 text-[13px] font-semibold text-white/90 backdrop-blur hover:bg-black/85 cursor-pointer"
+          >
+            {isTouch ? '⏭ Bỏ qua' : (
+              <>
+                Bấm <kbd className="mx-0.5 rounded bg-white/15 px-1.5 py-0.5 font-mono text-[12px] font-bold">S</kbd> để bỏ qua{reel ? ' phần xem lại' : ''}
+              </>
+            )}
+          </button>
+        </div>
+      )}
+
+      {result && !reel && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/70 p-3 overflow-y-auto">
           <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0B1813] text-white shadow-2xl overflow-hidden animate-scale-up my-auto">
             <div className="relative px-6 pt-6 pb-5 text-center" style={{ background: result.won ? 'linear-gradient(135deg, rgba(16,185,129,0.35), rgba(253,230,138,0.15))' : 'linear-gradient(135deg, rgba(255,107,107,0.25), rgba(124,58,237,0.15))' }}>
@@ -954,6 +993,16 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
                     {rematchAsked ? (oppRematch ? 'Đang vào trận…' : 'Đang chờ đối thủ đồng ý…') : oppRematch ? 'Đối thủ muốn tái đấu! Chấp nhận' : 'Tái đấu'}
                   </button>
                 )
+              )}
+              {engineRef.current?.highlights?.length > 0 && (
+                <button
+                  onClick={() => {
+                    if (engineRef.current?.playReel()) setReel(true);
+                  }}
+                  className="w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5"
+                >
+                  🎬 Xem lại pha hay ({engineRef.current.highlights.length})
+                </button>
               )}
               <button onClick={() => onExit?.(result)} className="w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5">
                 Về sảnh

@@ -1487,16 +1487,27 @@ export class Renderer3D {
     g.fillStyle = 'rgba(0,0,0,0.85)';
     g.fillRect(0, 0, this.w, barH);
     g.fillRect(0, this.h - barH, this.w, barH);
+    // label centred: the scoreboard covers the top-left corner
+    const head = replay.reelCount ? `PHA HAY NHẤT ${replay.reelIndex + 1}/${replay.reelCount}` : replay.reason === 'hawkeye' ? 'HAWK-EYE · XEM LẠI' : 'REPLAY · QUAY CHẬM';
+    g.font = `800 ${Math.round(barH * 0.42)}px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const tw = g.measureText(head).width;
     const blink = Math.sin(this.time * 6) > 0;
     g.fillStyle = blink ? '#FF3D5A' : 'rgba(255,61,90,0.4)';
     g.beginPath();
-    g.arc(22, barH / 2, 6, 0, Math.PI * 2);
+    g.arc(this.w / 2 - tw / 2 - 14, barH / 2, 6, 0, Math.PI * 2);
     g.fill();
-    g.font = `800 ${Math.round(barH * 0.42)}px ${FONT}`;
-    g.textAlign = 'left';
-    g.textBaseline = 'middle';
     g.fillStyle = '#FFFFFF';
-    g.fillText(replay.reason === 'hawkeye' ? 'HAWK-EYE · XEM LẠI' : 'REPLAY · QUAY CHẬM', 36, barH / 2 + 1);
+    g.fillText(head, this.w / 2 + 2, barH / 2 + 1);
+    if (replay.caption && replay.reelCount) {
+      // what made it a highlight, on the bottom bar
+      g.font = `800 ${Math.round(barH * 0.46)}px ${FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#FDE68A';
+      g.fillText(replay.caption, this.w / 2, this.h - barH / 2 + 1);
+    }
     g.textBaseline = 'alphabetic';
     if (replay.reason === 'hawkeye' && replay.pos > replay.frames.length * 0.55) this.drawHawkEye(g, replay, barH);
   }
