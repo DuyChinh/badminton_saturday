@@ -620,7 +620,7 @@ export default function GamePage() {
                       </div>
                     </div>
                     <button
-                      disabled={p.status !== 'idle' || !!outgoing || !!searching}
+                      disabled={(p.status !== 'idle' && p.status !== 'room') || !!outgoing || !!searching}
                       onClick={() => setChallengeTarget(p)}
                       className="rounded-lg bg-primary/15 text-primary px-3 py-1.5 text-xs font-bold hover:bg-primary/25 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                     >
@@ -649,7 +649,7 @@ export default function GamePage() {
                           </div>
                           {on ? (
                             <button
-                              disabled={on.status !== 'idle' || !!outgoing || !!searching}
+                              disabled={(on.status !== 'idle' && on.status !== 'room') || !!outgoing || !!searching}
                               onClick={() => setChallengeTarget(on)}
                               className="rounded-lg bg-primary/15 text-primary px-3 py-1.5 text-xs font-bold hover:bg-primary/25 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                             >
