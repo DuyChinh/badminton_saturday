@@ -44,7 +44,7 @@ export default function AthleteStage({
     }
     stage.current = st;
     st.setPose(pose);
-    if (view) st.setView(view.zoom, view.focusY);
+    if (view) st.setView(view.zoom, view.focusY, view.focusZ, Boolean(view.resetYaw));
     st.setLooks(...latest.current);
     return () => {
       st.dispose();
@@ -62,8 +62,8 @@ export default function AthleteStage({
   }, [pose]);
 
   useEffect(() => {
-    if (view) stage.current?.setView(view.zoom, view.focusY);
-  }, [view?.zoom, view?.focusY, view?.seq]);
+    if (view) stage.current?.setView(view.zoom, view.focusY, view.focusZ, Boolean(view.resetYaw));
+  }, [view?.zoom, view?.focusY, view?.focusZ, view?.resetYaw, view?.seq]);
 
   return <div ref={box} className={`w-full h-full ${className}`} />;
 }

@@ -26,7 +26,7 @@ import {
   ACESFilmicToneMapping,
   SRGBColorSpace,
 } from 'three';
-import { PlayerRig, gearLook, stagePose, setMaxAnisotropy } from './athleteRig.js';
+import { PlayerRig, gearLook, stagePose, setMaxAnisotropy, buildProRacket } from './athleteRig.js';
 
 const SKINS = [
   { skin: '#E2AE88', hair: '#18110C' },
@@ -196,11 +196,14 @@ export class PreviewStage {
     this.clock = 0;
     this.yaw = 0;
     this.dragYaw = 0;
+    this.targetDragYaw = 0;
     this.baseDist = 5.5;
     this.zoom = 1.0;
     this.targetZoom = 1.0;
     this.focusY = 1.0;
     this.targetFocusY = 1.0;
+    this.focusZ = 0.0;
+    this.targetFocusZ = 0.0;
     this.visible = true;
     this.raf = 0;
     this.last = 0;
@@ -219,7 +222,7 @@ export class PreviewStage {
       });
       canvas.addEventListener('pointermove', (e) => {
         if (lx == null) return;
-        this.dragYaw += (e.clientX - lx) * 0.012;
+        this.targetDragYaw += (e.clientX - lx) * 0.012;
         if (this.zoomable && this.targetZoom > 1.04 && ly != null) {
           this.targetFocusY = MathUtils.clamp(this.targetFocusY + (e.clientY - ly) * (0.0032 / this.targetZoom), 0.18, 1.56);
         }
@@ -470,26 +473,34 @@ export class PreviewStage {
       const t = Math.tan(MathUtils.degToRad(FOV / 2));
       this.baseDist = Math.max(halfH / t, halfW / (t * aspect));
       const dist = this.baseDist / this.zoom;
-      this.camera.position.set(dist, this.focusY, 0);
-      this.camera.lookAt(0, this.focusY, 0);
+      this.camera.position.set(dist, this.focusY, this.focusZ);
+      this.camera.lookAt(0, this.focusY, this.focusZ);
     }
     this.camera.updateProjectionMatrix();
   }
 
-  setView(zoom, focusY) {
-    const nextZ = MathUtils.clamp(Number(zoom) || 1, 1.0, 2.6);
+  setView(zoom, focusY, focusZ, resetYaw = false) {
+    const nextZ = MathUtils.clamp(Number(zoom) || 1, 1.0, 2.8);
     this.targetZoom = nextZ;
     if (focusY != null && Number.isFinite(focusY)) {
-      this.targetFocusY = MathUtils.clamp(focusY, 0.18, 1.56);
+      this.targetFocusY = MathUtils.clamp(focusY, 0.18, 1.62);
     } else if (nextZ <= 1.02) {
       this.targetFocusY = 1.0;
+    }
+    if (focusZ != null && Number.isFinite(focusZ)) {
+      this.targetFocusZ = MathUtils.clamp(focusZ, -0.55, 0.55);
+    } else if (nextZ <= 1.02) {
+      this.targetFocusZ = 0.0;
+    }
+    if (resetYaw) {
+      this.targetDragYaw = 0;
     }
     this.onZoomChange?.(Number(this.targetZoom.toFixed(2)));
   }
 
   stepZoom(delta) {
-    const next = MathUtils.clamp(this.targetZoom + delta, 1.0, 2.6);
-    this.setView(next, next <= 1.02 ? 1.0 : this.targetFocusY);
+    const next = MathUtils.clamp(this.targetZoom + delta, 1.0, 2.8);
+    this.setView(next, next <= 1.02 ? 1.0 : this.targetFocusY, next <= 1.02 ? 0.0 : this.targetFocusZ);
   }
 
   setPose(pose) {
@@ -507,13 +518,15 @@ export class PreviewStage {
     this.last = now;
     this.clock += dt;
 
+    const k = 1 - Math.exp(-dt * 10);
+    this.dragYaw = MathUtils.lerp(this.dragYaw, this.targetDragYaw, 1 - Math.exp(-dt * 14));
     if (this.zoomable) {
-      const k = 1 - Math.exp(-dt * 10);
       this.zoom = MathUtils.lerp(this.zoom, this.targetZoom, k);
       this.focusY = MathUtils.lerp(this.focusY, this.targetFocusY, k);
+      this.focusZ = MathUtils.lerp(this.focusZ, this.targetFocusZ, k);
       const dist = this.baseDist / Math.max(1, this.zoom);
-      this.camera.position.set(dist, this.focusY, 0);
-      this.camera.lookAt(0, this.focusY, 0);
+      this.camera.position.set(dist, this.focusY, this.focusZ);
+      this.camera.lookAt(0, this.focusY, this.focusZ);
     }
 
     const sway = this.count === 1 ? Math.sin(this.clock * 0.6) * (this.arena ? 0.2 : this.zoom > 1.25 ? 0.06 : 0.35) : Math.sin(this.clock * 0.8) * 0.06;
@@ -533,6 +546,162 @@ export class PreviewStage {
     this.slots.forEach((a) => a.dispose());
     this.arenaDisposables.forEach((d) => d.dispose?.());
     this.arenaDisposables = [];
+    this.renderer.dispose();
+    this.renderer.forceContextLoss?.();
+  }
+}
+
+// Standalone 360° 3D Racket Studio Showcase (used inside the Shop Item Inspector modal)
+export class RacketShowcaseStage {
+  constructor(canvas, { racketId, color, accent, brand, onZoomChange = null } = {}) {
+    this.canvas = canvas;
+    this.onZoomChange = onZoomChange;
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.28;
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
+
+    this.scene = new Scene();
+    this.camera = new PerspectiveCamera(30, 1, 0.05, 30);
+
+    // Balanced 4-point studio lighting so both front & back of the carbon frame & decals pop sharply
+    this.scene.add(new HemisphereLight(0xffffff, 0x334155, 1.8));
+    const key = new DirectionalLight(0xffffff, 2.5);
+    key.position.set(2.0, 2.4, 2.8);
+    this.scene.add(key);
+    const backKey = new DirectionalLight(0xffffff, 2.2);
+    backKey.position.set(-2.0, 2.0, -2.6);
+    this.scene.add(backKey);
+    const rim = new DirectionalLight(0xe0f2fe, 1.4);
+    rim.position.set(-2.4, 1.2, 1.8);
+    this.scene.add(rim);
+
+    this.pivot = new Group();
+    this.racket = buildProRacket(color, accent, brand, racketId);
+    // Center the full 71.5cm racket vertically (butt -0.105 to tip +0.610 -> mid = +0.2525)
+    this.racket.group.position.set(0, -0.2525, 0);
+    this.racket.group.rotation.z = -0.34;
+    this.pivot.add(this.racket.group);
+    this.scene.add(this.pivot);
+
+    this.baseDist = 1.55;
+    this.zoom = 1.0;
+    this.targetZoom = 1.0;
+    this.rotY = 0.35;
+    this.rotX = 0.08;
+    this.targetRotY = 0.35;
+    this.targetRotX = 0.08;
+    this.autoSpin = true;
+    this.dragging = false;
+    this.dead = false;
+    this.last = 0;
+
+    let lx = null;
+    let ly = null;
+    canvas.style.touchAction = 'none';
+    canvas.style.cursor = 'grab';
+    canvas.addEventListener('pointerdown', (e) => {
+      lx = e.clientX;
+      ly = e.clientY;
+      this.dragging = true;
+      canvas.style.cursor = 'grabbing';
+      canvas.setPointerCapture?.(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (lx == null) return;
+      this.targetRotY += (e.clientX - lx) * 0.014;
+      this.targetRotX = MathUtils.clamp(this.targetRotX + (e.clientY - ly) * 0.011, -1.25, 1.25);
+      lx = e.clientX;
+      ly = e.clientY;
+    });
+    const up = () => {
+      lx = null;
+      ly = null;
+      this.dragging = false;
+      canvas.style.cursor = 'grab';
+    };
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+
+    this._onWheel = (e) => {
+      e.preventDefault();
+      this.stepZoom(e.deltaY < 0 ? 0.22 : -0.22);
+    };
+    canvas.addEventListener('wheel', this._onWheel, { passive: false });
+
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(canvas);
+    this.resize();
+    this.loop = this.loop.bind(this);
+    this.raf = requestAnimationFrame(this.loop);
+  }
+
+  setAutoSpin(on) {
+    this.autoSpin = !!on;
+  }
+
+  setZoom(z) {
+    this.targetZoom = MathUtils.clamp(Number(z) || 1, 0.85, 2.8);
+    this.onZoomChange?.(Number(this.targetZoom.toFixed(2)));
+  }
+
+  stepZoom(delta) {
+    this.setZoom(this.targetZoom + delta);
+  }
+
+  reset() {
+    this.targetRotY = 0.35;
+    this.targetRotX = 0.08;
+    this.setZoom(1.0);
+  }
+
+  resize() {
+    const w = this.canvas.clientWidth || 320;
+    const h = this.canvas.clientHeight || 320;
+    this.renderer.setSize(w, h, false);
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    const t = Math.tan(MathUtils.degToRad(30 / 2));
+    this.baseDist = Math.max(0.46 / t, 0.36 / (t * aspect));
+    this.camera.position.set(0, 0, this.baseDist / this.zoom);
+    this.camera.lookAt(0, 0, 0);
+    this.camera.updateProjectionMatrix();
+  }
+
+  loop(now) {
+    if (this.dead) return;
+    this.raf = requestAnimationFrame(this.loop);
+    const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016);
+    this.last = now;
+    if (this.autoSpin && !this.dragging) {
+      this.targetRotY += dt * 0.65;
+    }
+    const k = 1 - Math.exp(-dt * 12);
+    this.zoom = MathUtils.lerp(this.zoom, this.targetZoom, k);
+    this.rotY = MathUtils.lerp(this.rotY, this.targetRotY, k);
+    this.rotX = MathUtils.lerp(this.rotX, this.targetRotX, k);
+    this.pivot.rotation.set(this.rotX, this.rotY, 0);
+    this.camera.position.set(0, 0, this.baseDist / Math.max(0.5, this.zoom));
+    this.camera.lookAt(0, 0, 0);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose() {
+    this.dead = true;
+    cancelAnimationFrame(this.raf);
+    if (this._onWheel) this.canvas.removeEventListener('wheel', this._onWheel);
+    this.ro.disconnect();
+    this.racket?.cancel?.();
+    this.racket?.group?.traverse((o) => {
+      if (o.isMesh) {
+        o.geometry?.dispose();
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) m?.dispose();
+      }
+    });
     this.renderer.dispose();
     this.renderer.forceContextLoss?.();
   }

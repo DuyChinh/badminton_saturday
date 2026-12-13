@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import AthleteStage from './AthleteStage';
+import GearInspectModal from './GearInspectModal';
 import { lookOf, SLOTS } from '../../game/gearUtil';
 
 // In-game gear shop. Data comes from GET /api/game/shop; buying and equipping go through the
@@ -654,81 +655,133 @@ function ShortsArt({ color, accent, brand, id }) {
   );
 }
 
-// Real 2048x2048 jersey artwork PNGs in /public (keyed by item.id first, then kit/pattern fallback)
+// Real 2048x2048 jersey artwork PNGs organized by brand in /public/gear/{club,yonex,lining,victor} — 37/37 complete!
 const VIP_JERSEY_IMAGES = {
   // Club Starter Collection (6/6 — basic-shirt uses hoa-long)
-  'starter-shirt-navy': '/player_starter-navy_club.png',
-  'starter-shirt-crimson': '/player_starter-crimson_club.png',
-  'starter-shirt-emerald': '/player_starter-emerald_club.png',
-  'starter-shirt-obsidian': '/player_starter-obsidian_club.png',
-  'starter-shirt-sky': '/player_starter-sky_club.png',
-  // Yonex Signature Dragon & Phoenix + Full Yonex Tour Collection (9/9)
-  'hoa-long': '/player_hoa-long.png',
-  'kim-phuong': '/player_kim-phuong.png',
-  'thanh-long': '/player_thanh-long.png',
-  'long-phuong': '/player_long-phuong.png',
-  'yonex-all-england': '/player_yonex-all-england_yonex.png',
-  'yonex-japan-red': '/player_yonex-japan-red.png',
-  'yonex-obsidian-gold': '/player_yonex-obsidian-gold.png',
-  'yonex-tour-shirt': '/player_yonex-tour-shirt.png',
-  'yonex-lime-shirt': '/player_yonex-lime-shirt.png',
-  // Li-Ning Signature Mythical Beast & Modern Pro (7/13)
-  'xich-long': '/player_xich-long_li_ning.png',
-  'bach-ho': '/player_bach-ho_li_ning.png',
-  'hoa-phuong': '/player_hoa-phuong_li_ning.png',
-  'hac-long': '/player_hac-long_li_ning.png',
-  'ink-wash': '/player_thuy-mac_li-ning.png',
-  'jade-horizon': '/player_jade-horizon_li_ning.png',
-  'aero-frost': '/player_aero-frost_li-ning.png',
-  // Victor Pro Series (4/9)
-  'thunderbolt': '/player_thunderbolt_victor.png',
-  'prism': '/player_aura-prism_victor.png',
-  'kinetic': '/player_carbon-kinetic_victor.png',
-  'solar-wave': '/player_solar-wave_victor.png',
+  'starter-shirt-navy': '/gear/club/player_starter-navy_club.png',
+  'starter-shirt-crimson': '/gear/club/player_starter-crimson_club.png',
+  'starter-shirt-emerald': '/gear/club/player_starter-emerald_club.png',
+  'starter-shirt-obsidian': '/gear/club/player_starter-obsidian_club.png',
+  'starter-shirt-sky': '/gear/club/player_starter-sky_club.png',
+  // Yonex Collection (9/9)
+  'hoa-long': '/gear/yonex/player_hoa-long.png',
+  'kim-phuong': '/gear/yonex/player_kim-phuong.png',
+  'thanh-long': '/gear/yonex/player_thanh-long.png',
+  'long-phuong': '/gear/yonex/player_long-phuong.png',
+  'yonex-all-england': '/gear/yonex/player_yonex-all-england_yonex.png',
+  'yonex-japan-red': '/gear/yonex/player_yonex-japan-red.png',
+  'yonex-obsidian-gold': '/gear/yonex/player_yonex-obsidian-gold.png',
+  'yonex-tour-shirt': '/gear/yonex/player_yonex-tour-shirt.png',
+  'yonex-lime-shirt': '/gear/yonex/player_yonex-lime-shirt.png',
+  // Li-Ning Collection (13/13)
+  'xich-long': '/gear/lining/player_xich-long_li_ning.png',
+  'bach-ho': '/gear/lining/player_bach-ho_li_ning.png',
+  'hoa-phuong': '/gear/lining/player_hoa-phuong_li_ning.png',
+  'hac-long': '/gear/lining/player_hac-long_li_ning.png',
+  'ink-wash': '/gear/lining/player_thuy-mac_li-ning.png',
+  'cyber-pulse': '/gear/lining/player_cyber-pulse_li_ning.png',
+  'jade-horizon': '/gear/lining/player_jade-horizon_li_ning.png',
+  'aero-frost': '/gear/lining/player_aero-frost_li-ning.png',
+  'lining-dragon-black': '/gear/lining/player_lining-dragon-black.png',
+  'lining-royal-gold': '/gear/lining/player_lining-royal-gold.png',
+  'lining-white-crimson': '/gear/lining/player_lining-white-crimson.png',
+  'lining-jade-pro': '/gear/lining/player_lining-jade-pro.png',
+  'lining-team-shirt': '/gear/lining/player_lining-team-shirt.png',
+  // Victor Collection (9/9)
+  'thunderbolt': '/gear/victor/player_thunderbolt_victor.png',
+  'prism': '/gear/victor/player_aura-prism_victor.png',
+  'kinetic': '/gear/victor/player_carbon-kinetic_victor.png',
+  'solar-wave': '/gear/victor/player_solar-wave_victor.png',
+  'victor-tty-white': '/gear/victor/player_victor-tty-white.png',
+  'victor-stealth-purple': '/gear/victor/player_victor-stealth-purple.png',
+  'victor-denmark-red': '/gear/victor/player_victor-denmark-red.png',
+  'victor-aurora-teal': '/gear/victor/player_victor-aurora-teal.png',
+  'victor-pro-shirt': '/gear/victor/player_victor-pro-shirt.png',
 };
 
-// Real 2048x2048 shorts artwork PNGs in /public — 12/12 complete! (flood-filled transparent for dark Shop cards)
+// Real 2048x2048 shorts artwork PNGs — 12/12 complete!
 const SHORTS_IMAGES = {
-  'basic-shorts': '/shorts_basic_club.png',
-  'yonex-shorts-hoa-long': '/shorts_yonex-hoa-long.png',
-  'yonex-shorts-long-phuong': '/shorts_yonex-long-phuong.png',
-  'yonex-shorts': '/shorts_yonex-tour-black.png',
-  'yonex-shorts-white': '/shorts_yonex-tour-white.png',
-  'yonex-shorts-navy': '/shorts_yonex-pro-navy.png',
-  'lining-shorts-xich-long': '/shorts_lining-xich-long.png',
-  'lining-shorts-hac-long': '/shorts_lining-hac-long.png',
-  'lining-shorts': '/shorts_lining-white.png',
-  'lining-shorts-black': '/shorts_lining-pro-black.png',
-  'victor-shorts': '/shorts_victor-navy.png',
-  'victor-shorts-white': '/shorts_victor-crown-white.png',
+  'basic-shorts': '/gear/club/shorts_basic_club.png',
+  'yonex-shorts-hoa-long': '/gear/yonex/shorts_yonex-hoa-long.png',
+  'yonex-shorts-long-phuong': '/gear/yonex/shorts_yonex-long-phuong.png',
+  'yonex-shorts': '/gear/yonex/shorts_yonex-tour-black.png',
+  'yonex-shorts-white': '/gear/yonex/shorts_yonex-tour-white.png',
+  'yonex-shorts-navy': '/gear/yonex/shorts_yonex-pro-navy.png',
+  'lining-shorts-xich-long': '/gear/lining/shorts_lining-xich-long.png',
+  'lining-shorts-hac-long': '/gear/lining/shorts_lining-hac-long.png',
+  'lining-shorts': '/gear/lining/shorts_lining-white.png',
+  'lining-shorts-black': '/gear/lining/shorts_lining-pro-black.png',
+  'victor-shorts': '/gear/victor/shorts_victor-navy.png',
+  'victor-shorts-white': '/gear/victor/shorts_victor-crown-white.png',
 };
 
-// Real 2048x2048 shoe artwork PNGs in /public (flood-filled transparent for dark Shop cards)
+// Real 2048x2048 shoe artwork PNGs — 19/19 complete!
 const SHOE_IMAGES = {
   // Club Basic (1/1)
-  'basic-shoes': '/shoe_basic.png',
+  'basic-shoes': '/gear/club/shoe_basic.png',
   // Yonex (6/6)
-  'yonex-aerus-z2': '/shoe_yonex-aerus-z2.png',
-  'yonex-comfort-z3': '/shoe_yonex-comfort-z3.png',
-  'yonex-pc-65z3': '/shoe_yonex-pc-65z3.png',
-  'yonex-eclipsion-z3': '/shoe_yonex-eclipsion-z3.png',
-  'yonex-cascade-drive': '/shoe_yonex-cascade-drive.png',
-  'yonex-strider-flow': '/shoe_yonex-strider-flow.png',
+  'yonex-aerus-z2': '/gear/yonex/shoe_yonex-aerus-z2.png',
+  'yonex-comfort-z3': '/gear/yonex/shoe_yonex-comfort-z3.png',
+  'yonex-pc-65z3': '/gear/yonex/shoe_yonex-pc-65z3.png',
+  'yonex-eclipsion-z3': '/gear/yonex/shoe_yonex-eclipsion-z3.png',
+  'yonex-cascade-drive': '/gear/yonex/shoe_yonex-cascade-drive.png',
+  'yonex-strider-flow': '/gear/yonex/shoe_yonex-strider-flow.png',
   // Li-Ning (6/6)
-  'lining-blade-pro': '/shoe_lining-blade-pro.png',
-  'lining-shadow-3': '/shoe_lining-shadow-3.png',
-  'lining-yunting-2': '/shoe_lining-yunting-2.png',
-  'lining-saga-2-pro': '/shoe_lining-saga-2-pro.png',
-  'lining-ultra-fly': '/shoe_lining-ultra-fly.png',
-  'lining-ranger': '/shoe_lining-ranger.png',
+  'lining-blade-pro': '/gear/lining/shoe_lining-blade-pro.png',
+  'lining-shadow-3': '/gear/lining/shoe_lining-shadow-3.png',
+  'lining-yunting-2': '/gear/lining/shoe_lining-yunting-2.png',
+  'lining-saga-2-pro': '/gear/lining/shoe_lining-saga-2-pro.png',
+  'lining-ultra-fly': '/gear/lining/shoe_lining-ultra-fly.png',
+  'lining-ranger': '/gear/lining/shoe_lining-ranger.png',
+  // Victor (6/6)
+  'victor-p9200tty': '/gear/victor/shoe_victor-p9200tty.png',
+  'victor-s82-3': '/gear/victor/shoe_victor-s82-3.png',
+  'victor-p8500-2': '/gear/victor/shoe_victor-p8500-2.png',
+  'victor-a970ace': '/gear/victor/shoe_victor-a970ace.png',
+  'victor-a170-2': '/gear/victor/shoe_victor-a170-2.png',
+  'victor-a362': '/gear/victor/shoe_victor-a362.png',
+};
+
+// Real 2048x2048 racket artwork PNGs — 25/25 complete! (diagonal 45°, transparent exterior + transparent stringbed cells)
+const RACKET_IMAGES = {
+  // Club Basic (1/1)
+  'basic-racket': '/gear/club/racket_basic.png',
+  // Yonex (8/8)
+  'yonex-astrox-100zz': '/gear/yonex/racket_yonex-astrox-100zz.png',
+  'yonex-nanoflare-1000z': '/gear/yonex/racket_yonex-nanoflare-1000z.png',
+  'yonex-astrox-99-pro': '/gear/yonex/racket_yonex-astrox-99-pro.png',
+  'yonex-astrox-88d-pro': '/gear/yonex/racket_yonex-astrox-88d-pro.png',
+  'yonex-nanoflare-800-pro': '/gear/yonex/racket_yonex-nanoflare-800-pro.png',
+  'yonex-arcsaber-11-pro': '/gear/yonex/racket_yonex-arcsaber-11-pro.png',
+  'yonex-astrox-77-pro': '/gear/yonex/racket_yonex-astrox-77-pro.png',
+  'yonex-nanoflare-001': '/gear/yonex/racket_yonex-nanoflare-001.png',
+  // Li-Ning (8/8)
+  'lining-axforce-90-dragon': '/gear/lining/racket_lining-axforce-90-dragon.png',
+  'lining-axforce-100': '/gear/lining/racket_lining-axforce-100.png',
+  'lining-bladex-900-sun': '/gear/lining/racket_lining-bladex-900-sun.png',
+  'lining-halbertec-9000': '/gear/lining/racket_lining-halbertec-9000.png',
+  'lining-halbertec-8000': '/gear/lining/racket_lining-halbertec-8000.png',
+  'lining-aeronaut-9000': '/gear/lining/racket_lining-aeronaut-9000.png',
+  'lining-tectonic-7': '/gear/lining/racket_lining-tectonic-7.png',
+  'lining-windstorm-72': '/gear/lining/racket_lining-windstorm-72.png',
+  // Victor (8/8)
+  'victor-thruster-ryuga-metallic': '/gear/victor/racket_victor-thruster-ryuga-metallic.png',
+  'victor-thruster-ryuga-2': '/gear/victor/racket_victor-thruster-ryuga-2.png',
+  'victor-auraspeed-90k-metallic': '/gear/victor/racket_victor-auraspeed-90k-metallic.png',
+  'victor-thruster-f-ultra': '/gear/victor/racket_victor-thruster-f-ultra.png',
+  'victor-auraspeed-100x': '/gear/victor/racket_victor-auraspeed-100x.png',
+  'victor-drive-x-10-metallic': '/gear/victor/racket_victor-drive-x-10-metallic.png',
+  'victor-jetspeed-s12': '/gear/victor/racket_victor-jetspeed-s12.png',
+  'victor-brave-sword-12': '/gear/victor/racket_victor-brave-sword-12.png',
 };
 
 const transparentJerseyCache = new Map();
 const transparentJerseyPending = new Map();
 
-function loadTransparentJerseyDataUrl(url) {
-  if (transparentJerseyCache.has(url)) return Promise.resolve(transparentJerseyCache.get(url));
-  if (transparentJerseyPending.has(url)) return transparentJerseyPending.get(url);
+function loadTransparentJerseyDataUrl(url, isRacket = false) {
+  const cacheKey = isRacket ? `${url}|racket` : url;
+  if (transparentJerseyCache.has(cacheKey)) return Promise.resolve(transparentJerseyCache.get(cacheKey));
+  if (transparentJerseyPending.has(cacheKey)) return transparentJerseyPending.get(cacheKey);
 
   const p = new Promise((resolve) => {
     const img = new Image();
@@ -774,7 +827,7 @@ function loadTransparentJerseyDataUrl(url) {
           pushIfBg(S - 1, y);
         }
 
-        // BFS flood-fill exterior white background, stopping strictly at the dark jersey outline
+        // BFS flood-fill exterior white background, stopping strictly at the dark outline
         while (head < tail) {
           const idx = queue[head++];
           d[idx * 4 + 3] = 0;
@@ -784,6 +837,31 @@ function loadTransparentJerseyDataUrl(url) {
           if (x < S - 1) pushIfBg(x + 1, y);
           if (y > 0) pushIfBg(x, y - 1);
           if (y < S - 1) pushIfBg(x, y + 1);
+        }
+
+        // For diagonal rackets (head top-right, white grip bottom-left): make pure white stringbed cells
+        // see-through inside the upper-right head zone while preserving the solid white overgrip at bottom-left!
+        if (isRacket) {
+          const minHeadX = Math.floor(S * 0.44);
+          const maxHeadY = Math.floor(S * 0.56);
+          for (let y = 0; y < maxHeadY; y++) {
+            for (let x = minHeadX; x < S; x++) {
+              const idx = y * S + x;
+              if (visited[idx]) continue;
+              const o = idx * 4;
+              const r = d[o];
+              const gr = d[o + 1];
+              const b = d[o + 2];
+              const minC = Math.min(r, gr, b);
+              const maxC = Math.max(r, gr, b);
+              if (minC > 226 && maxC - minC < 18) {
+                d[o + 3] = 0;
+                visited[idx] = 1;
+              } else if (minC > 195 && maxC - minC < 18) {
+                d[o + 3] = Math.round(((235 - minC) / 40) * 255);
+              }
+            }
+          }
         }
 
         // Soften 1px anti-aliased fringe along exterior boundary
@@ -801,7 +879,7 @@ function loadTransparentJerseyDataUrl(url) {
 
         g.putImageData(im, 0, 0);
         const outUrl = c.toDataURL('image/png');
-        transparentJerseyCache.set(url, outUrl);
+        transparentJerseyCache.set(cacheKey, outUrl);
         resolve(outUrl);
       } catch {
         resolve(url);
@@ -811,26 +889,27 @@ function loadTransparentJerseyDataUrl(url) {
     img.src = url;
   });
 
-  transparentJerseyPending.set(url, p);
+  transparentJerseyPending.set(cacheKey, p);
   return p;
 }
 
-function VipJerseyImage({ src, alt, size, fallback }) {
-  const [cleanSrc, setCleanSrc] = useState(() => transparentJerseyCache.get(src) || null);
+function VipJerseyImage({ src, alt, size, fallback, isRacket = false }) {
+  const cacheKey = isRacket ? `${src}|racket` : src;
+  const [cleanSrc, setCleanSrc] = useState(() => transparentJerseyCache.get(cacheKey) || null);
   useEffect(() => {
     let alive = true;
-    const cached = transparentJerseyCache.get(src);
+    const cached = transparentJerseyCache.get(cacheKey);
     if (cached) {
       setCleanSrc(cached);
       return undefined;
     }
-    loadTransparentJerseyDataUrl(src).then((out) => {
+    loadTransparentJerseyDataUrl(src, isRacket).then((out) => {
       if (alive && out) setCleanSrc(out);
     });
     return () => {
       alive = false;
     };
-  }, [src]);
+  }, [src, isRacket, cacheKey]);
 
   if (!cleanSrc) return fallback;
   return (
@@ -879,6 +958,12 @@ export function GearArt({ item, size = 120 }) {
       return <VipJerseyImage src={shoeUrl} alt={item.name} size={size} fallback={svgFallback} />;
     }
   }
+  if (item.type === 'racket') {
+    const racketUrl = RACKET_IMAGES[item.id];
+    if (racketUrl) {
+      return <VipJerseyImage src={racketUrl} alt={item.name} size={size} fallback={svgFallback} isRacket />;
+    }
+  }
   return svgFallback;
 }
 
@@ -895,12 +980,31 @@ function StatChips({ stats }) {
   ));
 }
 
-function SpecPanel({ item, caps }) {
+function SpecPanel({ item, caps, onInspect }) {
   const rows = SPEC_ROWS[item.type] || [];
   const bars = SPEC_BARS[item.type] || [];
   return (
     <div className="shop-spec">
-      <div className="shop-spec-title">Thông số</div>
+      <div className="shop-spec-head">
+        <div className="shop-spec-title">Thông số</div>
+        <button
+          type="button"
+          className="shop-inspect-btn is-spec"
+          onClick={(e) => {
+            e.stopPropagation();
+            onInspect?.(item);
+          }}
+          title="Phóng to & xoay 360°"
+          aria-label={`Phóng to & xoay 360° ${item.name}`}
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m21 21-4.3-4.3" />
+            <path d="M11 8v6M8 11h6" />
+          </svg>
+          <span>360°</span>
+        </button>
+      </div>
       <dl className="shop-spec-list">
         {rows.map(([k, label]) => (
           <div key={k} className="shop-spec-row">
@@ -931,7 +1035,7 @@ function SpecPanel({ item, caps }) {
   );
 }
 
-function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip, onNeedPlayer, onTry, onTryEnd, trying }) {
+function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip, onNeedPlayer, onTry, onTryEnd, onInspect, trying }) {
   const [open, setOpen] = useState(false);
   const color = item.look?.color || '#9CA3AF';
   const accent = item.look?.accent || '#E5E7EB';
@@ -1021,6 +1125,23 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
             {state === 'owned' && <span className="shop-tag">Đã có</span>}
           </div>
           <GearArt item={item} size={120} />
+          <button
+            type="button"
+            className="shop-inspect-btn is-stage"
+            onClick={(e) => {
+              e.stopPropagation();
+              onInspect?.(item);
+            }}
+            title="Phóng to & xoay 360°"
+            aria-label={`Phóng to & xoay 360° ${item.name}`}
+          >
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m21 21-4.3-4.3" />
+              <path d="M11 8v6M8 11h6" />
+            </svg>
+            <span>360°</span>
+          </button>
           <span className="shop-info-hint" aria-hidden="true">
             i
           </span>
@@ -1042,7 +1163,7 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
             <StatChips stats={item.stats} />
           </div>
         </div>
-        <SpecPanel item={item} caps={caps} />
+        <SpecPanel item={item} caps={caps} onInspect={onInspect} />
       </div>
       <div className="shop-foot" onClick={(e) => e.stopPropagation()}>
         {button}
@@ -1063,30 +1184,43 @@ const POSE_OPTIONS = [
 ];
 
 const ZOOM_PRESETS = [
-  { id: 'full', label: 'Toàn thân', zoom: 1.0, focusY: 1.0 },
-  { id: 'shirt', label: 'Áo', zoom: 1.9, focusY: 1.24 },
-  { id: 'shorts', label: 'Quần', zoom: 2.15, focusY: 0.78 },
-  { id: 'shoes', label: 'Giày', zoom: 2.35, focusY: 0.24 },
+  { id: 'full', label: 'Toàn thân', zoom: 1.0, focusY: 1.0, focusZ: 0, resetYaw: false },
+  { id: 'racket', label: 'Vợt', zoom: 1.95, focusY: 1.38, focusZ: 0.34, resetYaw: true },
+  { id: 'shirt', label: 'Áo', zoom: 1.9, focusY: 1.24, focusZ: 0, resetYaw: false },
+  { id: 'shorts', label: 'Quần', zoom: 2.15, focusY: 0.78, focusZ: 0, resetYaw: false },
+  { id: 'shoes', label: 'Giày', zoom: 2.35, focusY: 0.24, focusZ: 0, resetYaw: false },
 ];
 
 export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy, onEquip, onNeedPlayer }) {
   const [tab, setTab] = useState('racket');
   const [brand, setBrand] = useState('all');
   const [pose, setPose] = useState('ready');
-  const [stageView, setStageView] = useState({ zoom: 1.0, focusY: 1.0, preset: 'full', seq: 0 });
+  const [stageView, setStageView] = useState({ zoom: 1.0, focusY: 1.0, focusZ: 0, resetYaw: false, preset: 'full', seq: 0 });
   const [liveZoom, setLiveZoom] = useState(1.0);
   const [busyId, setBusyId] = useState(null);
+  const [inspectItem, setInspectItem] = useState(null);
 
   const selectZoomPreset = (p) => {
-    setStageView((prev) => ({ zoom: p.zoom, focusY: p.focusY, preset: p.id, seq: prev.seq + 1 }));
+    if (p.id === 'racket' && pose !== 'ready') setPose('ready');
+    setStageView((prev) => ({
+      zoom: p.zoom,
+      focusY: p.focusY,
+      focusZ: p.focusZ ?? 0,
+      resetYaw: Boolean(p.resetYaw),
+      preset: p.id,
+      seq: prev.seq + 1,
+    }));
     setLiveZoom(p.zoom);
   };
   const nudgeZoom = (delta) => {
     const next = Math.max(1.0, Math.min(2.6, Number((liveZoom + delta).toFixed(2))));
     const nextFocusY = next <= 1.02 ? 1.0 : stageView.focusY;
+    const nextFocusZ = next <= 1.02 ? 0 : stageView.focusZ;
     setStageView((prev) => ({
       zoom: next,
       focusY: nextFocusY,
+      focusZ: nextFocusZ,
+      resetYaw: false,
       preset: next <= 1.02 ? 'full' : prev.preset,
       seq: prev.seq + 1,
     }));
@@ -1274,7 +1408,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
             </button>
           </div>
         </div>
-        <div className="mt-2 grid grid-cols-4 gap-1" role="group" aria-label="Góc nhìn chi tiết">
+        <div className="mt-2 grid grid-cols-5 gap-1" role="group" aria-label="Góc nhìn chi tiết">
           {ZOOM_PRESETS.map((z) => {
             const active = stageView.preset === z.id && (z.id !== 'full' ? liveZoom > 1.15 : liveZoom <= 1.15);
             return (
@@ -1282,7 +1416,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
                 key={z.id}
                 type="button"
                 onClick={() => selectZoomPreset(z)}
-                className={`rounded-lg py-1 text-[11px] font-bold transition-colors cursor-pointer border ${
+                className={`rounded-lg py-1 text-[10.5px] font-bold transition-colors cursor-pointer border whitespace-nowrap ${
                   active
                     ? 'bg-sky-500/20 text-sky-300 border-sky-400/50'
                     : 'bg-surface/60 text-muted border-border-color hover:text-main'
@@ -1359,6 +1493,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
               onNeedPlayer={onNeedPlayer}
               onTry={tryItem}
               onTryEnd={() => setHover(null)}
+              onInspect={(item) => setInspectItem(item)}
               trying={pinned[it.type] === it.id}
             />
           ))}
@@ -1366,6 +1501,29 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
       )}
       </div>
       </div>
+
+      {inspectItem && (
+        <GearInspectModal
+          item={inspectItem}
+          state={stateOf(inspectItem)}
+          coins={coins}
+          hasPlayer={hasPlayer}
+          caps={caps}
+          busy={busyId === inspectItem.id}
+          playerName={playerName}
+          equipped={equipped}
+          catalogMap={catalogMap}
+          BrandMark={BrandMark}
+          GearArt={GearArt}
+          specRows={SPEC_ROWS}
+          specBars={SPEC_BARS}
+          statLabel={STAT_LABEL}
+          defaultCaps={DEFAULT_CAPS}
+          onClose={() => setInspectItem(null)}
+          onBuy={buy}
+          onEquip={equip}
+        />
+      )}
 
       <p className="mt-4 text-[11px] leading-relaxed text-muted">
         Di chuột hoặc chạm vào món đồ để xem thông số. Thông số tham khảo. Chỉ số đồ có tác dụng khi đấu máy và đấu giao hữu, không

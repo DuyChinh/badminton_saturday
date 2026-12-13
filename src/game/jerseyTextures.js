@@ -1127,7 +1127,7 @@ export function createShortsTexture({ brand = 'basic', color = '#141B26', accent
 
 // ------------------------------------------------------------------ racket stringbed texture (512x512)
 
-export function createRacketStringTexture(brand = 'basic', accent = '#DC2626') {
+export function createRacketStringTexture(brand = 'basic', accent = '#DC2626', frameColor = '#14181F') {
   const S = 512;
   const c = document.createElement('canvas');
   c.width = S;
@@ -1136,7 +1136,7 @@ export function createRacketStringTexture(brand = 'basic', accent = '#DC2626') {
   g.clearRect(0, 0, S, S);
 
   // Subtle translucent bed sheen so fine strings read crisply against any background
-  g.fillStyle = 'rgba(255,255,255,0.06)';
+  g.fillStyle = 'rgba(255,255,255,0.05)';
   g.fillRect(0, 0, S, S);
 
   // Ultra-fine evenly tensioned tournament badminton string grid (22 mains x 22 crosses)
@@ -1147,32 +1147,26 @@ export function createRacketStringTexture(brand = 'basic', accent = '#DC2626') {
     g.beginPath(); g.moveTo(0, i); g.lineTo(S, i); g.stroke();
   }
 
-  // Subtle painted sports stencil in the center of the stringbed
+  // Pick high-contrast stencil color matching the racket's own palette (e.g. yellow on Nanoflare 1000Z!)
+  const hexLuma = (hex) => {
+    const h = String(hex || '#000').replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map((x) => x + x).join('') : h, 16);
+    if (Number.isNaN(n)) return 0;
+    return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  };
+  const stencilInk = hexLuma(accent) > 0.28 ? accent : hexLuma(frameColor) > 0.28 ? frameColor : '#DC2626';
+
+  // Painted sports stencil in the center of the stringbed
   g.save();
-  g.globalAlpha = 0.72;
+  g.globalAlpha = 0.85;
   if (brand && brand !== 'basic') {
-    const ink = brand === 'lining' ? '#DC2626' : brand === 'yonex' ? '#DC2626' : accent || '#FFFFFF';
-    drawBrandMarkOnCanvas(g, brand, S / 2, S / 2 + 8, 3.8, { lightBg: false, overrideColor: ink });
+    drawBrandMarkOnCanvas(g, brand, S / 2, S / 2 + 8, 4.0, { lightBg: false, overrideColor: stencilInk });
   } else {
-    // Crisp subtle tournament cross/star emblem in center of default Astrox-style stringbed
-    const cx = S / 2;
-    const cy = S / 2;
-    g.strokeStyle = accent || '#DC2626';
-    g.fillStyle = accent || '#DC2626';
-    g.lineWidth = 10;
-    g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(cx, cy - 58); g.lineTo(cx, cy + 58);
-    g.moveTo(cx - 52, cy); g.lineTo(cx + 52, cy);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(cx, cy - 32);
-    g.lineTo(cx + 28, cy);
-    g.lineTo(cx, cy + 32);
-    g.lineTo(cx - 28, cy);
-    g.closePath();
-    g.globalAlpha = 0.42;
-    g.fill();
+    g.font = '900 94px "Bricolage Grotesque", system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = stencilInk;
+    g.fillText('SDC', S / 2, S / 2 + 4);
   }
   g.restore();
 
@@ -1213,4 +1207,250 @@ export function createGripWrapTexture(baseColor = '#F8FAFC') {
   const tex = new CanvasTexture(c);
   tex.colorSpace = SRGBColorSpace;
   return tex;
+}
+
+// ------------------------------------------------------------------ Real 2048px Racket Artwork -> 3D Planar Projection Textures
+// All 25 rackets share the same 45° diagonal studio PNG layout (grip bottom-left -> head top-right).
+// We rotate -45° upright, auto-crop tight bounds, clear exterior & stringbed white holes, and build:
+//   - bodyTex   (512x1024, 14-pass edge-bleed around solid frame/shaft/cone/grip -> zero white seams on 3D mesh)
+//   - stringTex (512x1024, transparent exterior + open string squares -> exact strings & brand stencil)
+
+export const RACKET_ART_URLS = {
+  'basic-racket': '/gear/club/racket_basic.png',
+  'yonex-astrox-100zz': '/gear/yonex/racket_yonex-astrox-100zz.png',
+  'yonex-nanoflare-1000z': '/gear/yonex/racket_yonex-nanoflare-1000z.png',
+  'yonex-astrox-99-pro': '/gear/yonex/racket_yonex-astrox-99-pro.png',
+  'yonex-astrox-88d-pro': '/gear/yonex/racket_yonex-astrox-88d-pro.png',
+  'yonex-nanoflare-800-pro': '/gear/yonex/racket_yonex-nanoflare-800-pro.png',
+  'yonex-arcsaber-11-pro': '/gear/yonex/racket_yonex-arcsaber-11-pro.png',
+  'yonex-astrox-77-pro': '/gear/yonex/racket_yonex-astrox-77-pro.png',
+  'yonex-nanoflare-001': '/gear/yonex/racket_yonex-nanoflare-001.png',
+  'lining-axforce-90-dragon': '/gear/lining/racket_lining-axforce-90-dragon.png',
+  'lining-axforce-100': '/gear/lining/racket_lining-axforce-100.png',
+  'lining-bladex-900-sun': '/gear/lining/racket_lining-bladex-900-sun.png',
+  'lining-halbertec-9000': '/gear/lining/racket_lining-halbertec-9000.png',
+  'lining-halbertec-8000': '/gear/lining/racket_lining-halbertec-8000.png',
+  'lining-aeronaut-9000': '/gear/lining/racket_lining-aeronaut-9000.png',
+  'lining-tectonic-7': '/gear/lining/racket_lining-tectonic-7.png',
+  'lining-windstorm-72': '/gear/lining/racket_lining-windstorm-72.png',
+  'victor-thruster-ryuga-metallic': '/gear/victor/racket_victor-thruster-ryuga-metallic.png',
+  'victor-thruster-ryuga-2': '/gear/victor/racket_victor-thruster-ryuga-2.png',
+  'victor-auraspeed-90k-metallic': '/gear/victor/racket_victor-auraspeed-90k-metallic.png',
+  'victor-thruster-f-ultra': '/gear/victor/racket_victor-thruster-f-ultra.png',
+  'victor-auraspeed-100x': '/gear/victor/racket_victor-auraspeed-100x.png',
+  'victor-drive-x-10-metallic': '/gear/victor/racket_victor-drive-x-10-metallic.png',
+  'victor-jetspeed-s12': '/gear/victor/racket_victor-jetspeed-s12.png',
+  'victor-brave-sword-12': '/gear/victor/racket_victor-brave-sword-12.png',
+};
+
+const racketArtCache = new Map();
+
+export function loadRacketArtworkTextures(racketId, anisotropy = 8) {
+  const url = RACKET_ART_URLS[racketId];
+  if (!url) return Promise.resolve(null);
+  if (racketArtCache.has(racketId)) return racketArtCache.get(racketId);
+
+  const p = new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        // 1. Rotate diagonal 45° PNG strictly upright onto a spacious 1280x1280 white canvas
+        const SC = 1280;
+        const sc = document.createElement('canvas');
+        sc.width = SC;
+        sc.height = SC;
+        const sg = sc.getContext('2d', { willReadFrequently: true });
+        sg.fillStyle = '#FFFFFF';
+        sg.fillRect(0, 0, SC, SC);
+        sg.save();
+        sg.translate(SC / 2, SC / 2);
+        sg.rotate(-Math.PI / 4);
+        sg.drawImage(img, -450, -450, 900, 900);
+        sg.restore();
+
+        // 2. Scan upright canvas to find exact tight non-white bounds (head tip -> butt bottom, left -> right)
+        const sIm = sg.getImageData(0, 0, SC, SC);
+        const sd = sIm.data;
+        let minX = SC, maxX = 0, minY = SC, maxY = 0;
+        for (let y = 0; y < SC; y += 2) {
+          for (let x = 0; x < SC; x += 2) {
+            const o = (y * SC + x) * 4;
+            const r = sd[o], g = sd[o + 1], b = sd[o + 2];
+            if (Math.min(r, g, b) < 232 || Math.max(r, g, b) - Math.min(r, g, b) > 18) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX <= minX || maxY <= minY) {
+          resolve(null);
+          return;
+        }
+        // Keep exact symmetry around the detected head/racket horizontal center
+        const bw = maxX - minX + 2;
+        const bh = maxY - minY + 2;
+
+        // 3. Draw normalized upright racket onto 512x1024 canvas (padX = 24 -> U_HALF = 0.453125, v = 0 butt .. 1 tip)
+        const W = 512;
+        const H = 1024;
+        const PAD_X = 24;
+        const up = document.createElement('canvas');
+        up.width = W;
+        up.height = H;
+        const ug = up.getContext('2d', { willReadFrequently: true });
+        ug.fillStyle = '#FFFFFF';
+        ug.fillRect(0, 0, W, H);
+        ug.drawImage(sc, minX - 1, minY - 1, bw, bh, PAD_X, 0, W - PAD_X * 2, H);
+
+        // 4. BFS flood-fill exterior white background from borders
+        const baseIm = ug.getImageData(0, 0, W, H);
+        const bd = baseIm.data;
+        const total = W * H;
+        const exterior = new Uint8Array(total);
+        const queue = new Int32Array(total);
+        let head = 0;
+        let tail = 0;
+
+        const isWhiteBg = (idx) => {
+          const o = idx * 4;
+          const r = bd[o], g = bd[o + 1], b = bd[o + 2];
+          const mx = Math.max(r, g, b);
+          const mn = Math.min(r, g, b);
+          return mn > 224 && mx - mn < 24;
+        };
+        const pushBg = (x, y) => {
+          const idx = y * W + x;
+          if (exterior[idx] || !isWhiteBg(idx)) return;
+          exterior[idx] = 1;
+          queue[tail++] = idx;
+        };
+        for (let x = 0; x < W; x++) {
+          pushBg(x, 0);
+          pushBg(x, H - 1);
+        }
+        for (let y = 0; y < H; y++) {
+          pushBg(0, y);
+          pushBg(W - 1, y);
+        }
+        while (head < tail) {
+          const idx = queue[head++];
+          bd[idx * 4 + 3] = 0;
+          const x = idx % W;
+          const y = (idx - x) / W;
+          if (x > 0) pushBg(x - 1, y);
+          if (x < W - 1) pushBg(x + 1, y);
+          if (y > 0) pushBg(x, y - 1);
+          if (y < H - 1) pushBg(x, y + 1);
+        }
+
+        // 5. Build stringTex: keep crisp strings & real colored stencil, clear open white cells inside head
+        const strCanvas = document.createElement('canvas');
+        strCanvas.width = W;
+        strCanvas.height = H;
+        const strCtx = strCanvas.getContext('2d');
+        const strIm = new ImageData(new Uint8ClampedArray(bd), W, H);
+        const stD = strIm.data;
+        const maxHeadY = Math.floor(H * 0.44);
+        for (let y = 0; y < maxHeadY; y++) {
+          for (let x = 0; x < W; x++) {
+            const idx = y * W + x;
+            if (exterior[idx]) continue;
+            const o = idx * 4;
+            const r = stD[o], g = stD[o + 1], b = stD[o + 2];
+            const mx = Math.max(r, g, b);
+            const mn = Math.min(r, g, b);
+            const sat = mx - mn;
+            if (mn > 222 && sat < 24) {
+              stD[o + 3] = 0;
+            } else if (mn > 186 && sat < 24) {
+              // Softly feather anti-aliased white fringe along dark string lines
+              const t = (222 - mn) / 36;
+              stD[o + 3] = Math.round(255 * Math.max(0, Math.min(1, t)));
+            }
+          }
+        }
+        strCtx.putImageData(strIm, 0, 0);
+        const stringTex = new CanvasTexture(strCanvas);
+        stringTex.colorSpace = SRGBColorSpace;
+        stringTex.anisotropy = Math.max(4, anisotropy);
+        stringTex.needsUpdate = true;
+
+        // 6. Build bodyTex: clear interior stringbed holes so frame never gets white fringe, then 14-pass edge bleed
+        const bodyCanvas = document.createElement('canvas');
+        bodyCanvas.width = W;
+        bodyCanvas.height = H;
+        const bodyCtx = bodyCanvas.getContext('2d');
+        const bodyIm = new ImageData(new Uint8ClampedArray(bd), W, H);
+        const boD = bodyIm.data;
+
+        const cx = W * 0.5;
+        const cy = H * 0.21;
+        const rx = (W - PAD_X * 2) * 0.415;
+        const ry = H * 0.172;
+        for (let y = 0; y < maxHeadY; y++) {
+          const ny = (y - cy) / ry;
+          const ny2 = ny * ny;
+          if (ny2 >= 1) continue;
+          for (let x = 0; x < W; x++) {
+            const nx = (x - cx) / rx;
+            if (nx * nx + ny2 < 1.0) {
+              boD[(y * W + x) * 4 + 3] = 0;
+            }
+          }
+        }
+
+        // 14-pass 4-neighbor alpha dilation so rounded 3D frame/shaft/cone/grip edges stay 100% seam-free
+        let cur = new Uint8ClampedArray(boD);
+        let nxt = new Uint8ClampedArray(boD);
+        for (let pass = 0; pass < 14; pass++) {
+          nxt.set(cur);
+          for (let y = 1; y < H - 1; y++) {
+            const row = y * W;
+            for (let x = 1; x < W - 1; x++) {
+              const idx = row + x;
+              const o = idx * 4;
+              if (cur[o + 3] > 200) continue;
+              let sr = 0, sg2 = 0, sb = 0, cnt = 0;
+              const n1 = (idx - 1) * 4;
+              const n2 = (idx + 1) * 4;
+              const n3 = (idx - W) * 4;
+              const n4 = (idx + W) * 4;
+              if (cur[n1 + 3] > 200) { sr += cur[n1]; sg2 += cur[n1 + 1]; sb += cur[n1 + 2]; cnt++; }
+              if (cur[n2 + 3] > 200) { sr += cur[n2]; sg2 += cur[n2 + 1]; sb += cur[n2 + 2]; cnt++; }
+              if (cur[n3 + 3] > 200) { sr += cur[n3]; sg2 += cur[n3 + 1]; sb += cur[n3 + 2]; cnt++; }
+              if (cur[n4 + 3] > 200) { sr += cur[n4]; sg2 += cur[n4 + 1]; sb += cur[n4 + 2]; cnt++; }
+              if (cnt > 0) {
+                nxt[o] = (sr / cnt) | 0;
+                nxt[o + 1] = (sg2 / cnt) | 0;
+                nxt[o + 2] = (sb / cnt) | 0;
+                nxt[o + 3] = 255;
+              }
+            }
+          }
+          const tmp = cur;
+          cur = nxt;
+          nxt = tmp;
+        }
+        boD.set(cur);
+        bodyCtx.putImageData(bodyIm, 0, 0);
+
+        const bodyTex = new CanvasTexture(bodyCanvas);
+        bodyTex.colorSpace = SRGBColorSpace;
+        bodyTex.anisotropy = Math.max(4, anisotropy);
+        bodyTex.needsUpdate = true;
+
+        resolve({ bodyTex, stringTex });
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+
+  racketArtCache.set(racketId, p);
+  return p;
 }
