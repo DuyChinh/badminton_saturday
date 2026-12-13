@@ -46,7 +46,7 @@ import { P } from './engine.js';
 const deg = Math.PI / 180;
 
 // Gear colours -> Athlete options (only the ones that are set).
-function gearLook(l) {
+export function gearLook(l) {
   if (!l) return {};
   const o = {};
   if (l.shirt) o.shirt = l.shirt;
@@ -191,7 +191,7 @@ function numberFor(name) {
 
 // ------------------------------------------------------------------ athlete
 
-class Athlete {
+export class Athlete {
   // color = the player's identity colour (headband, wristband, soles); shirt/shorts/shoe/racket*
   // come from the gear they wear.
   constructor({ name = '', color = '#10B981', skin = '#DDA67F', hair = '#1A120D', shirt = null, shorts = '#141B26', racket = true, shoe = '#F4F6F8', racketColor = '#1C1F24', racketAccent = null }) {
@@ -462,6 +462,22 @@ class Athlete {
       }
     });
   }
+}
+
+// Idle "ready" pose for preview stages (shop, versus screen); t is seconds for a slight breathing sway.
+export function stagePose(a, t, dt) {
+  const T = a.tgt;
+  const b = Math.sin(t * 1.6);
+  T.hand.set(0.3, 0.42 + b * 0.015, 0.3);
+  T.dir.set(0.3, 0.92, 0.2).normalize();
+  T.handL.set(0.26, 0.2 + b * 0.01, -0.27);
+  T.lean = 0.1;
+  T.pelvisH = WAIST - 0.03 + b * 0.008;
+  T.footR.set(0.1, 0, 0.21);
+  T.footL.set(-0.12, 0, -0.21);
+  T.headYaw = Math.sin(t * 0.7) * 0.12;
+  a.blend(dt, false);
+  a.apply();
 }
 
 // ------------------------------------------------------------------ renderer

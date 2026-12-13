@@ -1,5 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import AthleteStage from './AthleteStage';
+import { lookOf, SLOTS } from '../../game/gearUtil';
 
 // In-game gear shop. Data comes from GET /api/game/shop; buying and equipping go through the
 // onBuy / onEquip callbacks the page passes in. Brand marks and gear art are drawn here in SVG,
@@ -435,7 +437,7 @@ function SpecPanel({ item, caps }) {
   );
 }
 
-function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip, onNeedPlayer }) {
+function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip, onNeedPlayer, onTry, onTryEnd, trying }) {
   const [open, setOpen] = useState(false);
   const color = item.look?.color || '#9CA3AF';
   const accent = item.look?.accent || '#E5E7EB';
@@ -477,9 +479,15 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
 
   return (
     <article
-      className={`shop-card ${open ? 'is-open' : ''} ${state === 'equipped' ? 'is-equipped' : ''}`}
+      className={`shop-card ${open ? 'is-open' : ''} ${state === 'equipped' ? 'is-equipped' : ''} ${trying ? 'is-trying' : ''}`}
       style={{ '--shop-c': color, '--shop-a': accent }}
-      onMouseLeave={() => setOpen(false)}
+      onMouseEnter={() => onTry?.(item)}
+      onMouseLeave={() => {
+        setOpen(false);
+        onTryEnd?.();
+      }}
+      onFocus={() => onTry?.(item)}
+      onClick={() => onTry?.(item, true)}
     >
       <div
         className="shop-body"
@@ -538,6 +546,9 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
   const [tab, setTab] = useState('racket');
   const [brand, setBrand] = useState('all');
   const [busyId, setBusyId] = useState(null);
+  // try-on: hovering a card previews it on the figure; tapping pins it (touch has no hover)
+  const [hover, setHover] = useState(null);
+  const [pinned, setPinned] = useState({});
 
   const items = useMemo(() => shop?.items || [], [shop]);
   const caps = { ...DEFAULT_CAPS, ...(shop?.caps || {}) };
@@ -555,6 +566,16 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
     if (equipped[it.type] === it.id) return 'equipped';
     if (owned.has(it.id) || !it.price) return 'owned';
     return 'shop';
+  };
+
+  const catalogMap = useMemo(() => new Map(items.map((it) => [it.id, it])), [items]);
+  const worn = { ...equipped, ...pinned, ...(hover ? { [hover.type]: hover.id } : {}) };
+  const looks = useMemo(() => [lookOf(worn, catalogMap)], [worn.racket, worn.shoes, worn.shirt, worn.shorts, catalogMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tryingOn = SLOTS.filter((s) => worn[s] !== equipped[s]);
+  const tryItem = (it, pin) => (pin ? setPinned((p) => (p[it.type] === it.id ? { ...p, [it.type]: undefined } : { ...p, [it.type]: it.id })) : setHover(it));
+  const resetTry = () => {
+    setPinned({});
+    setHover(null);
   };
 
   const run = async (item, fn, okText) => {
@@ -621,10 +642,35 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
         </div>
       </div>
 
+      <div className="mt-4 grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)] lg:items-start">
+      <aside className="shop-fitting lg:sticky lg:top-[92px]">
+        <div className="shop-fitting-stage">
+          <AthleteStage looks={looks} names={['Bạn']} colors={['#10B981']} draggable />
+          {tryingOn.length > 0 && <span className="shop-fitting-badge">XEM THỬ</span>}
+        </div>
+        <ul className="shop-fitting-list">
+          {SLOTS.map((s) => {
+            const it = catalogMap.get(worn[s]);
+            const mine = worn[s] === equipped[s];
+            return (
+              <li key={s} className={mine ? '' : 'is-try'}>
+                <span className="shop-fitting-slot">{TABS.find((t) => t.id === s)?.label}</span>
+                <span className="shop-fitting-name">{it?.name || '—'}</span>
+              </li>
+            );
+          })}
+        </ul>
+        {tryingOn.length > 0 ? (
+          <button type="button" className="btn-secondary shop-btn mt-2" onClick={resetTry}>Bỏ xem thử</button>
+        ) : (
+          <p className="mt-2 text-[11px] text-muted leading-snug">Rê chuột hoặc chạm vào món đồ để mặc thử. Kéo ngang để xoay nhân vật.</p>
+        )}
+      </aside>
+      <div className="min-w-0">
       {visible.length === 0 ? (
         <div className="py-10 text-center text-sm text-muted">Chưa có món nào của hãng này trong mục này.</div>
       ) : (
-        <div className="shop-grid mt-4">
+        <div className="shop-grid">
           {visible.map((it) => (
             <ProductCard
               key={it.id}
@@ -637,10 +683,15 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
               onBuy={buy}
               onEquip={equip}
               onNeedPlayer={onNeedPlayer}
+              onTry={tryItem}
+              onTryEnd={() => setHover(null)}
+              trying={pinned[it.type] === it.id}
             />
           ))}
         </div>
       )}
+      </div>
+      </div>
 
       <p className="mt-4 text-[11px] leading-relaxed text-muted">
         Di chuột hoặc chạm vào món đồ để xem thông số. Thông số tham khảo. Chỉ số đồ có tác dụng khi đấu máy và đấu giao hữu, không

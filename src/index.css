@@ -1711,3 +1711,61 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .shop-card, .shop-art, .shop-spec, .shop-bar-fill { transition: none; }
 }
+
+/* shop fitting room: the figure wearing the gear being looked at */
+.shop-fitting { border-radius: 16px; border: 1px solid var(--border-color); padding: 10px; background: color-mix(in srgb, var(--bg-surface) 55%, var(--bg-card)); }
+.shop-fitting-stage {
+  position: relative; height: 300px; border-radius: 12px; overflow: hidden;
+  background: radial-gradient(90% 70% at 50% 85%, color-mix(in srgb, var(--primary) 30%, transparent), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--primary) 10%, transparent), transparent);
+}
+.shop-fitting-stage::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: 10px; height: 14px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,0.45), transparent); pointer-events: none; }
+.shop-fitting-badge { position: absolute; top: 8px; left: 8px; z-index: 2; font-size: 10px; font-weight: 800; letter-spacing: 0.12em; padding: 3px 8px; border-radius: 999px; background: #F5C542; color: #1a1300; }
+.shop-fitting-list { margin-top: 8px; display: grid; gap: 4px; }
+.shop-fitting-list li { display: flex; gap: 8px; align-items: baseline; font-size: 12px; padding: 4px 8px; border-radius: 8px; }
+.shop-fitting-list li.is-try { background: color-mix(in srgb, #F5C542 18%, transparent); }
+.shop-fitting-slot { flex: 0 0 38px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; font-size: 10px; letter-spacing: 0.06em; }
+.shop-fitting-name { color: var(--text-main); font-weight: 600; overflow-wrap: anywhere; }
+.shop-card.is-trying { outline: 2px solid #F5C542; outline-offset: -2px; }
+@media (max-width: 1023px) { .shop-fitting-stage { height: 240px; } }
+
+/* ===== Versus intro (before a match) ===== */
+.vs-root { position: absolute; inset: 0; z-index: 70; overflow: hidden; color: #fff; cursor: pointer; animation: vs-in 0.35s ease-out both; font-family: var(--font-sans); }
+@keyframes vs-in { from { opacity: 0; } to { opacity: 1; } }
+.vs-bg {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(105deg, color-mix(in srgb, var(--c0) 70%, #04100b) 0%, color-mix(in srgb, var(--c0) 38%, #04100b) 49.6%, transparent 49.7%),
+    linear-gradient(105deg, transparent 50%, color-mix(in srgb, var(--c1) 42%, #12070a) 50.3%, color-mix(in srgb, var(--c1) 72%, #12070a) 100%),
+    #06100c;
+}
+.vs-bg::after { content: ''; position: absolute; inset: 0; background: radial-gradient(70% 60% at 50% 55%, transparent 40%, rgba(0,0,0,0.55)); }
+.vs-stage { position: absolute; left: 0; right: 0; top: 10%; bottom: 25%; }
+.vs-top { position: absolute; top: 14px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 3; pointer-events: none; }
+.vs-title { padding: 6px 28px; font-weight: 900; letter-spacing: 0.16em; font-size: clamp(13px, 2.4vw, 22px); background: rgba(5, 12, 9, 0.78); border: 1px solid rgba(255,255,255,0.18); clip-path: polygon(4% 0, 96% 0, 100% 100%, 0 100%); text-transform: uppercase; }
+.vs-prize { padding: 3px 14px; border-radius: 999px; font-size: clamp(11px, 1.8vw, 14px); font-weight: 800; background: rgba(245, 197, 66, 0.18); color: #F5C542; border: 1px solid rgba(245,197,66,0.45); }
+.vs-side { position: absolute; top: 20%; z-index: 3; display: flex; flex-direction: column; gap: 4px; max-width: 34%; pointer-events: none; }
+.vs-side-l { left: clamp(12px, 3vw, 40px); align-items: flex-start; }
+.vs-side-r { right: clamp(12px, 3vw, 40px); align-items: flex-end; text-align: right; }
+.vs-name { font-weight: 900; font-size: clamp(15px, 2.6vw, 28px); line-height: 1.15; overflow-wrap: anywhere; text-shadow: 0 2px 10px rgba(0,0,0,0.6); }
+.vs-meta { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; opacity: 0.95; }
+.vs-total { margin-top: 4px; font-weight: 900; font-size: clamp(26px, 5vw, 52px); line-height: 1; text-shadow: 0 2px 12px rgba(0,0,0,0.6); }
+.vs-total small { display: block; font-size: 10px; letter-spacing: 0.18em; opacity: 0.85; color: #fff; margin-top: 2px; }
+.vs-vs { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) rotate(-6deg); z-index: 4; font-style: italic; font-weight: 900; line-height: 1; font-size: clamp(64px, 14vw, 150px); background: linear-gradient(180deg, #FFE08A, #F5A623 60%, #E2571B); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 rgba(90, 30, 0, 0.7)) drop-shadow(0 0 24px rgba(255, 170, 40, 0.55)); animation: vs-pop 0.55s cubic-bezier(.2,1.6,.4,1) both 0.15s; pointer-events: none; }
+@keyframes vs-pop { from { transform: translate(-50%, -50%) rotate(-6deg) scale(2.4); opacity: 0; } to { transform: translate(-50%, -50%) rotate(-6deg) scale(1); opacity: 1; } }
+.vs-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 12px 12px; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; background: linear-gradient(0deg, rgba(0,0,0,0.62), transparent); padding-top: 22px; }
+.vs-bars { width: min(560px, 100%); display: grid; gap: 4px; }
+.vs-row { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; gap: 8px; }
+.vs-val { font-weight: 800; font-size: 13px; font-variant-numeric: tabular-nums; }
+.vs-track { position: relative; height: 22px; display: flex; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.14); }
+.vs-fill { height: 100%; flex: 0 0 auto; max-width: 50%; transition: width 0.7s ease-out; }
+.vs-fill-r { margin-left: auto; }
+.vs-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; text-shadow: 0 1px 4px rgba(0,0,0,0.9); text-transform: uppercase; }
+.vs-count { font-weight: 900; font-size: clamp(14px, 2.4vw, 20px); text-shadow: 0 2px 8px rgba(0,0,0,0.8); }
+.vs-count b { color: #F5C542; font-size: 1.25em; }
+.vs-skip { font-size: 11px; opacity: 0.6; letter-spacing: 0.08em; }
+@media (max-width: 640px) {
+  .vs-stage { top: 22%; bottom: 30%; }
+  .vs-side { top: 12%; max-width: 40%; }
+  .vs-vs { top: 36%; }
+}
+@media (prefers-reduced-motion: reduce) { .vs-root, .vs-vs { animation: none; } .vs-fill { transition: none; } }

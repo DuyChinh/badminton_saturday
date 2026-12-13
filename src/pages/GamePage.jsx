@@ -371,7 +371,7 @@ export default function GamePage() {
     loadShop();
   };
 
-  const me = guestPlayer ? { name: guestPlayer.name, avatarUrl: '' } : { name: profile?.nickname || user?.name || user?.username || 'Bạn', avatarUrl: user?.avatarUrl };
+  const me = guestPlayer ? { name: guestPlayer.name, avatarUrl: '', rating: profile?.rating } : { name: profile?.nickname || user?.name || user?.username || 'Bạn', avatarUrl: user?.avatarUrl, rating: profile?.rating };
   // Club members to invite: online ones can be challenged right away, the rest get a room link.
   const onlineById = new Map(others.map((p) => [p.userId, p]));
   const invitees = clubNames
@@ -394,6 +394,8 @@ export default function GamePage() {
         guestToken={guestPlayer?.token}
         gear={shop?.equipped ? { stats: gearStats, ids: shop.equipped } : null}
         catalog={catalog}
+        caps={shop?.caps}
+        rewards={shop ? { botCoins: shop.botCoins, onlineCoins: shop.onlineCoins } : null}
         coins={shop?.coins ?? 0}
         revivePrice={shop?.revivePrice ?? 120}
         onCoins={setCoins}

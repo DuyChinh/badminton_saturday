@@ -10,6 +10,8 @@ import { getRtt } from '../../game/net';
 import { tierOf } from '../../game/ranks';
 import api from '../../api/axios';
 import VictoryCelebration from './VictoryCelebration';
+import VersusIntro from './VersusIntro';
+import { lookOf, statsOf } from '../../game/gearUtil';
 
 // Movement is relative to the screen: up = toward the net, right = screen right.
 const KEYMAP = {
@@ -64,7 +66,7 @@ function Avatar({ src, name, color, size = 28 }) {
 // mode 'bot': { level, format }. mode 'online': { socket, start } where start is the server's match:start payload.
 // gear: { stats: {power, control, speed, endurance}, ids: {racket, shoes, shirt, shorts} } of the local player
 // catalog: Map itemId -> shop item (for colours of both players' gear); coins: balance for Revive.
-export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn, guestToken, gear, catalog, coins: coinsIn = 0, revivePrice = 120, onCoins }) {
+export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn, guestToken, gear, catalog, coins: coinsIn = 0, revivePrice = 120, onCoins, caps, rewards }) {
   const wrapRef = useRef(null);
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
   const joyRef = useRef({ x: 0, y: 0 });
@@ -96,6 +98,8 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const [voice, setVoice] = useState(() => localStorage.getItem('game_voice') !== '0');
   const [assist, setAssist] = useState(mode === 'bot' && level === 1);
   const [paused, setPaused] = useState(false);
+  const [intro, setIntro] = useState(true); // versus splash during the opening countdown
+  const endIntro = useCallback(() => setIntro(false), []);
   const [oppOffline, setOppOffline] = useState(null);
   const [emotes, setEmotes] = useState([]);
   const [showHelp, setShowHelp] = useState(() => localStorage.getItem('game_help_seen') !== '1');
@@ -135,6 +139,39 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const fmt = FORMATS[online?.start?.format || format] || FORMATS.quick;
   const botInfo = mode === 'bot' ? BOT_LEVELS.find((l) => l.id === level) : null;
   const colors = ['#10B981', botInfo?.color || '#FF7A45'];
+  // Data for the versus splash: gear looks, a stat comparison and what the win pays.
+  const [introData] = useState(() => {
+    const ranked = mode === 'online' && !!online?.start?.ranked;
+    const oppIds = online?.start ? online.start.players[1 - (online.start.you ?? 0)]?.gear : null;
+    const base = (v) => ({ power: v, control: v, speed: v, endurance: v });
+    const withGear = (ids) => {
+      if (ranked || !ids) return base(50);
+      const g = statsOf(ids, catalog, caps);
+      return { power: 50 + g.power * 6, control: 50 + g.control * 6, speed: 50 + g.speed * 5, endurance: 50 + Math.round(g.endurance * 1.5) };
+    };
+    let oppStats;
+    if (mode === 'bot') {
+      const b = [32, 44, 57, 70, 85][(level || 1) - 1] || 50;
+      oppStats = { power: b + 4, control: b - 3, speed: b + 2, endurance: b - 2 };
+    } else oppStats = withGear(oppIds);
+    let prize = null;
+    if (mode === 'bot') {
+      const c = rewards?.botCoins?.[(level || 1) - 1];
+      prize = `Thắng: +${botInfo?.points ?? 0} điểm hạng${c ? ` · +${c} xu` : ''}`;
+    } else if (ranked) {
+      prize = `Trận xếp hạng${rewards?.onlineCoins ? ` · thắng +${rewards.onlineCoins.ranked} xu` : ''}`;
+    } else {
+      prize = `Giao hữu${rewards?.onlineCoins ? ` · thắng +${rewards.onlineCoins.friendly} xu` : ''}`;
+    }
+    return {
+      me,
+      opp: { name: opponent?.name || 'Đối thủ', avatarUrl: opponent?.avatarUrl, rating: mode === 'online' ? opponent?.rating : null },
+      looks: [lookOf(gear?.ids, catalog), mode === 'online' ? lookOf(oppIds, catalog) : null],
+      stats: [withGear(gear?.ids), oppStats],
+      subtitle: mode === 'bot' ? `Đấu máy · ${botInfo?.name}` : ranked ? 'Xếp hạng' : 'Giao hữu',
+      prize,
+    };
+  });
 
   const flashBanner = useCallback((b, ms = 1600) => {
     const key = Math.random();
@@ -678,6 +715,10 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   return createPortal(
     <div className="fixed inset-0 z-[80] bg-black select-none touch-none" style={{ WebkitUserSelect: 'none' }}>
       <div ref={wrapRef} className="absolute inset-0" />
+
+      {intro && !result && introData && (
+        <VersusIntro me={introData.me} opp={introData.opp} colors={colors} looks={introData.looks} stats={introData.stats} subtitle={introData.subtitle} prize={introData.prize} seconds={3} onDone={endIntro} />
+      )}
 
       {/* Scoreboard */}
       <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 pointer-events-none">
