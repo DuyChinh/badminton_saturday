@@ -67,7 +67,7 @@ function Avatar({ src, name, color, size = 28 }) {
 // mode 'bot': { level, format }. mode 'online': { socket, start } where start is the server's match:start payload.
 // gear: { stats: {power, control, speed, endurance}, ids: {racket, shoes, shirt, shorts} } of the local player
 // catalog: Map itemId -> shop item (for colours of both players' gear); coins: balance for Revive.
-export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn, guestToken, gear, catalog, coins: coinsIn = 0, revivePrice = 120, onCoins, caps, rewards }) {
+export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn, guestToken, gear, catalog, coins: coinsIn = 0, revivePrice = 10, onCoins, caps, rewards }) {
   const wrapRef = useRef(null);
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
   const joyRef = useRef({ x: 0, y: 0 });
@@ -840,37 +840,61 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       </div>
 
       {/* Top-right controls */}
-      <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 flex flex-col sm:flex-row gap-1.5">
+      <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-20 flex flex-col sm:flex-row gap-1.5">
         {mode === 'bot' && (
-          <button onClick={() => setAssist((a) => !a)} className={`game-btn ${assist ? 'ring-1 ring-yellow-300/70' : ''}`} title="Hiện điểm rơi của cầu">
+          <button
+            onClick={() => setAssist((a) => !a)}
+            className={`game-btn ${assist ? 'ring-1 ring-yellow-300/70' : ''}`}
+            data-tip={assist ? 'Tắt điểm rơi cầu' : 'Hiện điểm rơi cầu'}
+            aria-label={assist ? 'Tắt điểm rơi cầu' : 'Hiện điểm rơi cầu'}
+          >
             🎯
           </button>
         )}
         {document.fullscreenEnabled && (
-          <button onClick={toggleFullscreen} className="game-btn" title="Toàn màn hình">
+          <button onClick={toggleFullscreen} className="game-btn" data-tip="Toàn màn hình" aria-label="Toàn màn hình">
             ⛶
           </button>
         )}
-        <button onClick={() => setVoice((v) => !v)} className={`game-btn ${voice ? '' : 'opacity-50'}`} title="Giọng trọng tài">
-          🎙️
+        <button
+          onClick={() => setVoice((v) => !v)}
+          className={`game-btn ${voice ? '' : 'opacity-55'}`}
+          data-tip={voice ? 'Tắt giọng trọng tài' : 'Bật giọng trọng tài'}
+          aria-label={voice ? 'Tắt giọng trọng tài' : 'Bật giọng trọng tài'}
+        >
+          <MicIcon off={!voice} />
         </button>
-        <button onClick={() => setMuted((m) => !m)} className="game-btn" title="Âm thanh">
-          {muted ? '🔇' : '🔊'}
+        <button
+          onClick={() => setMuted((m) => !m)}
+          className={`game-btn ${muted ? 'opacity-55' : ''}`}
+          data-tip={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+          aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+        >
+          <SpeakerIcon muted={muted} />
         </button>
         {mode === 'bot' && !result && (
-          <button onClick={togglePause} className="game-btn" title="Tạm dừng (Esc)">
+          <button onClick={togglePause} className="game-btn" data-tip="Tạm dừng (Esc)" aria-label="Tạm dừng">
             ⏸
           </button>
         )}
         {!result && (
-          <button onClick={() => setReviveOpen(true)} className={`game-btn ${canRevive ? 'ring-1 ring-sky-300/70' : 'opacity-60'}`} title="Revive: hồi đầy thể lực (R)">
-            🧃
+          <button
+            onClick={() => setReviveOpen(true)}
+            className={`game-btn ${canRevive ? 'ring-1 ring-sky-300/70' : 'opacity-60'}`}
+            data-tip={`Uống Revive · ${revivePrice} xu (R)`}
+            aria-label={`Uống Revive · ${revivePrice} xu`}
+          >
+            <img
+              src="/revive-bottle.png"
+              alt="Revive"
+              className="h-[26px] w-auto object-contain pointer-events-none drop-shadow-[0_1px_4px_rgba(56,189,248,0.65)]"
+            />
           </button>
         )}
-        <button onClick={() => setShowGuide(true)} className="game-btn font-bold" title="Hướng dẫn">
+        <button onClick={() => setShowGuide(true)} className="game-btn font-bold" data-tip="Hướng dẫn chơi" aria-label="Hướng dẫn chơi">
           ?
         </button>
-        <button onClick={leave} className="game-btn" title="Rời trận">
+        <button onClick={leave} className="game-btn" data-tip="Rời trận đấu" aria-label="Rời trận đấu">
           ✕
         </button>
       </div>
@@ -1301,27 +1325,39 @@ function StaminaBars({ e, b }) {
 }
 
 // A sports-drink bottle drawn in SVG (white bottle, blue cap and label).
+function MicIcon({ off = false }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M12 18v3M8.5 21h7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+      {off && <path d="M4 4l16 16" stroke="#F87171" strokeWidth="2.4" strokeLinecap="round" />}
+    </svg>
+  );
+}
+
+function SpeakerIcon({ muted = false }) {
+  return (
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4 9.5h3.8L13 5.2v13.6l-5.2-4.3H4a1.2 1.2 0 0 1-1.2-1.2v-2.6A1.2 1.2 0 0 1 4 9.5Z" fill="currentColor" />
+      {muted ? (
+        <path d="M16.5 9.2l4.5 5.6M21 9.2l-4.5 5.6" stroke="#F87171" strokeWidth="2.2" strokeLinecap="round" />
+      ) : (
+        <>
+          <path d="M16.3 8.8a4.6 4.6 0 0 1 0 6.4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M19.2 6.2a8.2 8.2 0 0 1 0 11.6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 function ReviveBottle() {
   return (
-    <svg width="64" height="96" viewBox="0 0 64 96" aria-hidden="true" className="shrink-0 drop-shadow-[0_8px_18px_rgba(56,189,248,0.45)]">
-      <defs>
-        <linearGradient id="rvBody" x1="0" x2="1">
-          <stop offset="0" stopColor="#E6F6FF" />
-          <stop offset="0.45" stopColor="#FFFFFF" />
-          <stop offset="1" stopColor="#CFE9F7" />
-        </linearGradient>
-        <linearGradient id="rvLabel" x1="0" x2="1">
-          <stop offset="0" stopColor="#0369A1" />
-          <stop offset="1" stopColor="#0EA5E9" />
-        </linearGradient>
-      </defs>
-      <rect x="22" y="2" width="20" height="12" rx="3" fill="#0284C7" />
-      <rect x="22" y="10" width="20" height="3" fill="#0369A1" />
-      <path d="M24 14 h16 v6 c0 3 10 6 10 16 v48 c0 6 -4 10 -10 10 h-16 c-6 0 -10 -4 -10 -10 v-48 c0 -10 10 -13 10 -16 z" fill="url(#rvBody)" stroke="#BAE6FD" strokeWidth="1" />
-      <rect x="14" y="44" width="36" height="28" fill="url(#rvLabel)" />
-      <text x="32" y="58" textAnchor="middle" fontSize="11" fontWeight="900" fontStyle="italic" fill="#FFFFFF" fontFamily="system-ui, sans-serif">Revive</text>
-      <text x="32" y="67" textAnchor="middle" fontSize="5" fontWeight="700" fill="#BAE6FD" fontFamily="system-ui, sans-serif">ISOTONIC</text>
-      <rect x="18" y="24" width="4" height="56" rx="2" fill="#FFFFFF" opacity="0.7" />
-    </svg>
+    <img
+      src="/revive-bottle.png"
+      alt="Chai nước Revive"
+      className="h-24 w-auto shrink-0 object-contain drop-shadow-[0_8px_18px_rgba(56,189,248,0.5)]"
+    />
   );
 }

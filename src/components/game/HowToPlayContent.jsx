@@ -6,7 +6,7 @@ const isTouchDefault =
 
 export default function HowToPlayContent({
   isTouch = isTouchDefault,
-  revivePrice = 120,
+  revivePrice = 10,
   variant = 'hub', // 'hub' (theme-aware card) | 'match' (dark translucent in-match overlay)
   pausedNote = false,
   onClose,
@@ -30,7 +30,7 @@ export default function HowToPlayContent({
     ['Đánh nhẹ, bỏ nhỏ', isTouch ? 'Nút NHẸ' : 'K / X', dark ? 'text-violet-300' : 'text-violet-500'],
     ['Đập cầu (Smash)', isTouch ? 'Nút ĐẬP' : 'L', dark ? 'text-orange-300' : 'text-orange-500'],
     ['Nhảy (Jump Smash)', isTouch ? 'Nút NHẢY' : 'Space', dark ? 'text-white' : 'text-main'],
-    ['Uống Revive', isTouch ? 'Nút 🧃' : 'R', dark ? 'text-sky-300' : 'text-sky-500'],
+    ['Uống Revive', isTouch ? 'Nút chai Revive' : 'R', dark ? 'text-sky-300' : 'text-sky-500'],
     ...(isTouch ? [] : [['Tạm dừng / đóng', 'Esc', dark ? 'text-white/70' : 'text-muted']]),
   ];
 

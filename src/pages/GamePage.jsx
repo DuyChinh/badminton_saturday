@@ -648,7 +648,7 @@ export default function GamePage() {
         caps={shop?.caps}
         rewards={shop ? { botCoins: shop.botCoins, onlineCoins: shop.onlineCoins } : null}
         coins={shop?.coins ?? 0}
-        revivePrice={shop?.revivePrice ?? 120}
+        revivePrice={shop?.revivePrice ?? 10}
         onCoins={setCoins}
         onExit={exitMatch}
         onPlayAgain={(lvl) => {
@@ -1544,7 +1544,7 @@ export default function GamePage() {
         >
           <HowToPlayContent
             isTouch={isTouchDevice}
-            revivePrice={shop?.revivePrice ?? 120}
+            revivePrice={shop?.revivePrice ?? 10}
             variant="hub"
             onClose={() => setModal(null)}
           />

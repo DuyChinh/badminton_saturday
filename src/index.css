@@ -1230,6 +1230,7 @@ body {
    Badminton game: in-match buttons
    ========================================================================== */
 .game-btn {
+  position: relative;
   width: 36px;
   height: 36px;
   border-radius: 10px;
@@ -1242,9 +1243,46 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(6px);
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, transform 0.15s ease;
 }
 .game-btn:hover { background: rgba(16, 185, 129, 0.3); }
+.game-btn[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  z-index: 40;
+  padding: 5px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #F8FAFC;
+  background: rgba(5, 14, 12, 0.94);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.game-btn[data-tip]:hover::after,
+.game-btn[data-tip]:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+@media (max-width: 639px) {
+  .game-btn[data-tip]::after {
+    top: 50%;
+    right: calc(100% + 8px);
+    transform: translateY(-50%) translateX(4px);
+  }
+  .game-btn[data-tip]:hover::after,
+  .game-btn[data-tip]:focus-visible::after {
+    transform: translateY(-50%) translateX(0);
+  }
+}
 
 .touch-pad {
   border-radius: 9999px;
