@@ -311,6 +311,7 @@ const AdminDashboard = () => {
     try {
       await api.delete(`/members/${deleteTarget._id}`);
       toast.success('Đã xóa thành viên');
+      setSelectedMembers((prev) => prev.filter((id) => id !== deleteTarget._id));
       setDeleteTarget(null);
       fetchMembers();
     } catch (error) {
@@ -390,11 +391,15 @@ const AdminDashboard = () => {
     }
   };
 
+  const allFilteredSelected =
+    filteredMembers.length > 0 && filteredMembers.every((m) => selectedMembers.includes(m._id));
+
   const handleSelectAll = () => {
-    if (selectedMembers.length === filteredMembers.length) {
-      setSelectedMembers([]);
+    const filteredIds = filteredMembers.map((m) => m._id);
+    if (allFilteredSelected) {
+      setSelectedMembers((prev) => prev.filter((id) => !filteredIds.includes(id)));
     } else {
-      setSelectedMembers(filteredMembers.map(m => m._id));
+      setSelectedMembers((prev) => [...new Set([...prev, ...filteredIds])]);
     }
   };
 
@@ -519,12 +524,22 @@ const AdminDashboard = () => {
             {popupConfig && (
               <span
                 className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                  popupConfig.visible
+                  popupConfig.status === 'live'
                     ? 'bg-primary/20 text-primary'
+                    : popupConfig.status === 'scheduled'
+                    ? 'bg-warn/20 text-warn'
+                    : popupConfig.status === 'expired'
+                    ? 'bg-danger/20 text-danger'
                     : 'bg-surface text-muted border border-border-color'
                 }`}
               >
-                {popupConfig.visible ? 'Đang bật' : 'Đã tắt'}
+                {popupConfig.status === 'live'
+                  ? 'Đang bật'
+                  : popupConfig.status === 'scheduled'
+                  ? 'Chờ lịch'
+                  : popupConfig.status === 'expired'
+                  ? 'Hết hạn'
+                  : 'Đã tắt'}
               </span>
             )}
           </button>
@@ -574,7 +589,7 @@ const AdminDashboard = () => {
             <div className="flex items-center gap-2">
               <input 
                 type="checkbox" 
-                checked={filteredMembers.length > 0 && selectedMembers.length === filteredMembers.length}
+                checked={allFilteredSelected}
                 onChange={handleSelectAll}
                 className="w-5 h-5 rounded border-border-color text-primary focus:ring-primary cursor-pointer"
               />
@@ -657,9 +672,12 @@ const AdminDashboard = () => {
                 onChange={(e) => setTxYear(e.target.value)}
               >
                 <option value="">Tất cả các năm</option>
-                <option value="2024">2024</option>
-                <option value="2025">2025</option>
-                <option value="2026">2026</option>
+                {Array.from(
+                  { length: Math.max(2026, new Date().getFullYear()) - 2024 + 1 },
+                  (_, i) => String(2024 + i)
+                ).map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -944,6 +962,7 @@ const AdminDashboard = () => {
                   <LuckyWheel
                     prizes={DEMO_PRIZES}
                     spinning={previewSpinning}
+                    spinId={previewSpinId}
                     resultPrizeId={previewPrize}
                     onSpinEnd={handleTestPreviewEnd}
                     size="240px"
@@ -1223,15 +1242,21 @@ const AdminDashboard = () => {
 
 // ===== Member Row Component =====
 const MemberRow = ({ member, defaultSpinsPerWeek = 1, isSelected, onSelect, onEdit, onDelete, onUpdateAmount, onUpdateAvatar, onResetSpins }) => {
-  const [amount, setAmount] = useState(member.amountDue.toString());
+  const [amount, setAmount] = useState(String(member.amountDue ?? 0));
   const [isEditing, setIsEditing] = useState(false);
+
+  useEffect(() => {
+    if (!isEditing) {
+      setAmount(String(member.amountDue ?? 0));
+    }
+  }, [member.amountDue, isEditing]);
 
   const maxSpins = member.customSpinsPerWeek || defaultSpinsPerWeek || 1;
   const spinCount = member.spinCount || 0;
   const isLimitReached = spinCount >= maxSpins;
 
   const handleSaveAmount = () => {
-    if (amount !== member.amountDue.toString()) {
+    if (amount !== String(member.amountDue ?? 0)) {
       onUpdateAmount(member._id, amount);
     }
     setIsEditing(false);
@@ -1319,7 +1344,10 @@ const MemberRow = ({ member, defaultSpinsPerWeek = 1, isSelected, onSelect, onEd
             </div>
           ) : (
             <button
-              onClick={() => setIsEditing(true)}
+              onClick={() => {
+                setAmount(String(member.amountDue ?? 0));
+                setIsEditing(true);
+              }}
               className={`font-bold text-sm px-3 py-1.5 rounded-lg transition-colors ${
                 member.paymentStatus === 'paid'
                   ? 'text-success bg-success/10 hover:bg-success/20'

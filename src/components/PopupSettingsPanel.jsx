@@ -79,8 +79,10 @@ const PopupSettingsPanel = ({ onConfigChange }) => {
     return () => window.removeEventListener('badminton:popup-config-updated', onExternalUpdate);
   }, [apply]);
 
+  const isBusy = saving || toggling || switchingKind;
+
   const handleToggleActive = async (nextValue) => {
-    if (!loaded || loadError || toggling) return;
+    if (!loaded || loadError || isBusy) return;
     const targetActive = typeof nextValue === 'boolean' ? nextValue : !isActive;
     setToggling(true);
     try {
@@ -99,6 +101,7 @@ const PopupSettingsPanel = ({ onConfigChange }) => {
   };
 
   const handleSave = async () => {
+    if (isBusy) return;
     if (startAt && endAt && new Date(endAt) <= new Date(startAt)) {
       toast.error('Thời gian kết thúc phải sau thời gian bắt đầu');
       return;
@@ -121,20 +124,22 @@ const PopupSettingsPanel = ({ onConfigChange }) => {
   };
 
   const handlePreview = () => {
+    if (!loaded) return;
     if (kind === 'game-launch') {
       window.dispatchEvent(new CustomEvent('badminton:preview-game-popup'));
       return;
     }
+    const cleanPostId = (String(postId || '').match(/[a-f0-9]{24}/i) || [''])[0].toLowerCase();
     window.dispatchEvent(
       new CustomEvent('badminton:preview-season-popup', {
-        detail: { postId },
+        detail: { postId: cleanPostId },
       })
     );
   };
 
   // Switching the content takes effect right away, like the on/off switch.
   const handleKind = async (next) => {
-    if (next === kind || switchingKind || !loaded || loadError) return;
+    if (next === kind || isBusy || !loaded || loadError) return;
     setSwitchingKind(true);
     try {
       const res = await api.put('/popup-config', { kind: next });
@@ -171,7 +176,8 @@ const PopupSettingsPanel = ({ onConfigChange }) => {
           <button
             type="button"
             onClick={handlePreview}
-            className="btn-secondary py-1.5 px-3.5 text-xs whitespace-nowrap"
+            disabled={!loaded}
+            className="btn-secondary py-1.5 px-3.5 text-xs whitespace-nowrap disabled:opacity-50"
           >
             👁️ Xem thử popup
           </button>

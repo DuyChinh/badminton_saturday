@@ -166,15 +166,84 @@ export function BrandMark({ brand, size = 18 }) {
 }
 
 // ---------------------------------------------------------------------------
+// Mini brand emblem drawn directly onto gear (jersey chest, racket strings, shoes, shorts)
+
+function BrandEmblem({ brand, x = 0, y = 0, scale = 1, ink = '#FFFFFF', accent = null, withText = false }) {
+  if (brand === 'yonex') {
+    const c1 = accent || ink;
+    return (
+      <g transform={`translate(${x} ${y}) scale(${scale})`}>
+        {/* stylized YY twin-triangle + twin-dot emblem */}
+        <circle cx="-3.2" cy="-5.2" r="1.45" fill={ink} />
+        <circle cx="3.2" cy="-5.2" r="1.45" fill={c1} />
+        <path d="M-6.2 -2.6 L-1.6 -2.6 L-3.8 1.6 Z" fill={ink} />
+        <path d="M1.6 -2.6 L6.2 -2.6 L3.8 1.6 Z" fill={c1} />
+        <path d="M-4.6 1.8 L-1.8 1.8 L-2.8 5.4 L-5.2 5.4 Z" fill={ink} />
+        <path d="M1.8 1.8 L4.6 1.8 L5.2 5.4 L2.8 5.4 Z" fill={c1} />
+        {withText && (
+          <text x="0" y="9.5" textAnchor="middle" fill={ink} fontFamily="'Arial Black', Arial, sans-serif" fontWeight="900" fontStyle="italic" fontSize="3.4" letterSpacing="0.3">
+            YONEX
+          </text>
+        )}
+      </g>
+    );
+  }
+  if (brand === 'lining') {
+    return (
+      <g transform={`translate(${x} ${y}) scale(${scale})`}>
+        {/* stylized Li-Ning curved wing/swoosh */}
+        <path
+          d="M-7.5 2.4 C-3.2 2.6 -0.2 0.6 1.8 -3.2 C3.1 -5.5 4.8 -6.8 7.5 -7.2 C4.9 -5.1 3.7 -2.4 2.2 0.4 C0.4 3.7 -3.2 5.2 -7.5 2.4 Z"
+          fill={ink}
+        />
+        <path
+          d="M-5.2 4.6 C-1.4 4.4 2.2 2.6 5.6 -1.4 C3.6 2.8 0.2 5.6 -5.2 4.6 Z"
+          fill={accent || ink}
+          opacity="0.9"
+        />
+        {withText && (
+          <text x="0" y="9.4" textAnchor="middle" fill={ink} fontFamily="'Arial Black', Arial, sans-serif" fontWeight="900" fontSize="3.1" letterSpacing="0.2">
+            LI-NING
+          </text>
+        )}
+      </g>
+    );
+  }
+  if (brand === 'victor') {
+    return (
+      <g transform={`translate(${x} ${y}) scale(${scale})`}>
+        {/* stylized Victor double-V wing crest */}
+        <path d="M-7 -5.5 L-3.6 -5.5 L0 2.6 L3.6 -5.5 L7 -5.5 L1.5 5.4 L-1.5 5.4 Z" fill={ink} />
+        <path d="M-3.1 -5.5 L0 0.8 L3.1 -5.5 L1.2 -5.5 L0 -2.6 L-1.2 -5.5 Z" fill={accent || ink} />
+        {withText && (
+          <text x="0" y="9.5" textAnchor="middle" fill={ink} fontFamily="'Arial Black', Arial, sans-serif" fontWeight="900" fontSize="3.2" letterSpacing="0.4">
+            VICTOR
+          </text>
+        )}
+      </g>
+    );
+  }
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+      <rect x="-6.5" y="-4" width="13" height="8" rx="2.2" fill="none" stroke={ink} strokeWidth="1.1" />
+      <text x="0" y="1.6" textAnchor="middle" fill={ink} fontFamily="'Arial Black', Arial, sans-serif" fontWeight="900" fontSize="4.6">
+        SBC
+      </text>
+    </g>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Gear illustrations
 
-function RacketArt({ color, accent, id }) {
+function RacketArt({ color, accent, brand, id }) {
   const light = shade(color, 0.35);
   const dark = shade(color, -0.35);
   const stringX = [];
   const stringY = [];
   for (let x = 45; x <= 75; x += 3) stringX.push(x);
   for (let y = 9; y <= 56; y += 3) stringY.push(y);
+  const stencilColor = brand === 'lining' ? '#EF4444' : brand === 'yonex' ? '#FFFFFF' : brand === 'victor' ? '#F8FAFC' : accent;
   return (
     <>
       <defs>
@@ -207,6 +276,12 @@ function RacketArt({ color, accent, id }) {
             <line key={`y${y}`} x1="43" y1={y} x2="77" y2={y} />
           ))}
         </g>
+        {/* stringbed brand stencil */}
+        {brand && brand !== 'basic' && (
+          <g opacity="0.78">
+            <BrandEmblem brand={brand} x={60} y={33} scale={1.35} ink={stencilColor} accent={accent} />
+          </g>
+        )}
         {/* frame */}
         <ellipse cx="60" cy="32" rx="17.6" ry="24.6" fill="none" stroke={`url(#${id}-frame)`} strokeWidth="3.6" />
         <ellipse cx="60" cy="32" rx="18.8" ry="25.8" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="0.5" />
@@ -231,11 +306,12 @@ function RacketArt({ color, accent, id }) {
   );
 }
 
-function ShoeArt({ color, accent, id }) {
+function ShoeArt({ color, accent, brand, id }) {
   const light = shade(color, 0.4);
   const dark = shade(color, -0.25);
-  const isLight = luminance(color) > 0.7;
+  const isLight = luminance(color) > 0.68;
   const lace = isLight ? shade(accent, -0.1) : '#F8FAFC';
+  const emblemInk = isLight ? '#111827' : '#FFFFFF';
   return (
     <>
       <defs>
@@ -253,12 +329,12 @@ function ShoeArt({ color, accent, id }) {
         </filter>
       </defs>
       <ellipse cx="62" cy="96" rx="48" ry="4" fill="#000" opacity="0.3" filter={`url(#${id}-blur)`} />
-      {/* outsole */}
-      <path d="M12 85 L108 85 Q113 85 111.5 89 Q110 93 103 93 L21 93 Q12 93 12 88 Z" fill="#3A2A22" />
-      <path d="M20 93 L103 93" stroke="rgba(255,255,255,0.12)" strokeWidth="0.6" />
+      {/* outsole (gum court rubber) */}
+      <path d="M12 85 L108 85 Q113 85 111.5 89 Q110 93 103 93 L21 93 Q12 93 12 88 Z" fill="#8C5A2B" />
+      <path d="M20 93 L103 93" stroke="rgba(255,255,255,0.18)" strokeWidth="0.6" />
       {/* midsole */}
       <path d="M12 75 L110 75 Q114 80 109 85 L14 85 Q9.5 80 12 75 Z" fill={`url(#${id}-mid)`} />
-      <path d="M40 79 Q62 82 96 78" fill="none" stroke={accent} strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M36 79 Q62 82.5 96 78" fill="none" stroke={accent} strokeWidth="2" strokeLinecap="round" />
       {/* upper */}
       <path
         d="M13 75 Q11 57 19 47 L33 43.5 Q44 42 50 49 Q60 57 76 59.5 L95 63.5 Q109 67 110.5 75 Z"
@@ -267,75 +343,168 @@ function ShoeArt({ color, accent, id }) {
         strokeWidth="0.5"
       />
       {/* heel counter */}
-      <path d="M13 75 Q11 57 19 47 L25 46 Q22 61 28 75 Z" fill={dark} opacity="0.85" />
-      <path d="M17 52 L22 50" stroke={accent} strokeWidth="2" strokeLinecap="round" />
+      <path d="M13 75 Q11 57 19 47 L26 46 Q23 61 29 75 Z" fill={dark} opacity="0.88" />
+      <path d="M17 52 L22 50" stroke={accent} strokeWidth="2.2" strokeLinecap="round" />
       {/* toe cap */}
-      <path d="M91 62.8 Q108 66 110.5 75 L88 75 Q85.5 68 91 62.8 Z" fill={shade(color, isLight ? -0.08 : 0.12)} />
+      <path d="M91 62.8 Q108 66 110.5 75 L88 75 Q85.5 68 91 62.8 Z" fill={shade(color, isLight ? -0.08 : 0.14)} />
       <path d="M88 75 Q85.5 68 91 62.8" fill="none" stroke="rgba(0,0,0,0.18)" strokeWidth="0.6" />
-      {/* side stripe */}
-      <path d="M30 71 Q58 73 90 57 L93 59 Q62 77 30 74.5 Z" fill={accent} />
-      <path d="M36 66 Q56 66 78 57.5 L80 59 Q58 69 36 68.6 Z" fill={accent} opacity="0.55" />
+      {/* dynamic side stripe */}
+      <path d="M29 71 Q58 73 90 57 L93 59.2 Q62 77 29 74.5 Z" fill={accent} />
+      <path d="M35 66 Q56 66 78 57.5 L80 59 Q58 69 35 68.6 Z" fill={accent} opacity="0.5" />
       {/* collar */}
-      <path d="M20 47.5 Q34 42 49 50 Q36 46.5 21 50.5 Z" fill="#111827" opacity="0.7" />
+      <path d="M20 47.5 Q34 42 49 50 Q36 46.5 21 50.5 Z" fill="#111827" opacity="0.72" />
       {/* laces */}
       {[0, 1, 2, 3, 4].map((i) => {
         const x = 52 + i * 5.2;
         const y = 51.2 + i * 1.9;
         return <path key={i} d={`M${x} ${y} L${x + 4.5} ${y + 4.4}`} stroke={lace} strokeWidth="1.5" strokeLinecap="round" />;
       })}
+      {/* brand emblem on side quarter */}
+      {brand && brand !== 'basic' && (
+        <BrandEmblem brand={brand} x={41} y={62} scale={0.78} ink={emblemInk} accent={accent} />
+      )}
       {/* highlight */}
       <path d="M24 50 Q40 47 52 55" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="0.9" strokeLinecap="round" />
     </>
   );
 }
 
-function ShirtArt({ color, accent, id }) {
-  const light = shade(color, 0.3);
-  const dark = shade(color, -0.3);
+function ShirtArt({ color, accent, accent2, pattern, collar, brand, id }) {
+  const light = shade(color, 0.24);
+  const dark = shade(color, -0.28);
+  const sec = accent2 || shade(accent, 0.35);
+  const isLight = luminance(color) > 0.65;
+  const logoInk = brand === 'lining'
+    ? (luminance(color) < 0.25 && color.toLowerCase() !== '#c8102e' ? '#FFFFFF' : isLight ? '#E60012' : '#FFFFFF')
+    : brand === 'yonex'
+      ? (isLight ? '#0B3D91' : '#FFFFFF')
+      : brand === 'victor'
+        ? (isLight ? '#0A2A6B' : '#FFFFFF')
+        : (isLight ? '#065F46' : '#FFFFFF');
+  const logoAccent = brand === 'yonex' ? '#22C55E' : brand === 'lining' ? '#FCD34D' : brand === 'victor' ? '#EF4444' : accent;
+
+  // Athletic tailored badminton jersey silhouette
+  const silhouette =
+    'M38 22 L49 18 Q60 25 71 18 L82 22 L106 38 L97 56 L85 49 L83 102 Q60 106 37 102 L35 49 L23 56 L14 38 Z';
+
   return (
     <>
       <defs>
         <linearGradient id={`${id}-body`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor={light} />
-          <stop offset="0.55" stopColor={color} />
+          <stop offset="0.52" stopColor={color} />
           <stop offset="1" stopColor={dark} />
         </linearGradient>
+        <linearGradient id={`${id}-accent`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={accent} />
+          <stop offset="1" stopColor={sec} />
+        </linearGradient>
         <clipPath id={`${id}-clip`}>
-          <path d="M37 24 L50 19 Q60 27 70 19 L83 24 L105 39 L95 55 L84 49 L84 101 Q60 105 36 101 L36 49 L25 55 L15 39 Z" />
+          <path d={silhouette} />
         </clipPath>
         <filter id={`${id}-blur`} x="-50%" y="-50%" width="200%" height="200%">
           <feGaussianBlur stdDeviation="3" />
         </filter>
       </defs>
-      <ellipse cx="60" cy="108" rx="30" ry="3.5" fill="#000" opacity="0.3" filter={`url(#${id}-blur)`} />
-      <path
-        d="M37 24 L50 19 Q60 27 70 19 L83 24 L105 39 L95 55 L84 49 L84 101 Q60 105 36 101 L36 49 L25 55 L15 39 Z"
-        fill={`url(#${id}-body)`}
-      />
+      <ellipse cx="60" cy="109" rx="31" ry="3.5" fill="#000" opacity="0.32" filter={`url(#${id}-blur)`} />
+      <path d={silhouette} fill={`url(#${id}-body)`} />
+
       <g clipPath={`url(#${id}-clip)`}>
-        {/* side panels */}
-        <path d="M36 52 L43 50 L43 104 L36 104 Z" fill={accent} opacity="0.9" />
-        <path d="M84 52 L77 50 L77 104 L84 104 Z" fill={accent} opacity="0.9" />
-        {/* sleeve cuffs */}
-        <path d="M14 41 L26 57 L30 54.5 L18 38 Z" fill={accent} />
-        <path d="M106 41 L94 57 L90 54.5 L102 38 Z" fill={accent} />
-        {/* soft fold shading */}
-        <path d="M46 60 Q60 66 74 60 L74 104 L46 104 Z" fill="rgba(0,0,0,0.08)" />
-        <path d="M40 30 Q48 28 52 40" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1.2" strokeLinecap="round" />
+        {/* Sublimated tournament jersey graphic patterns */}
+        {pattern === 'diagonal' && (
+          <>
+            <path d="M12 88 L98 28 L112 40 L26 102 Z" fill={`url(#${id}-accent)`} opacity="0.28" />
+            <path d="M18 98 L104 38 L109 44 L23 104 Z" fill={accent} opacity="0.65" />
+            <path d="M26 105 L108 48 L111 51 L29 108 Z" fill={sec} opacity="0.7" />
+          </>
+        )}
+        {pattern === 'chevron' && (
+          <>
+            <path d="M28 50 L60 72 L92 50 L92 61 L60 83 L28 61 Z" fill={accent} opacity="0.78" />
+            <path d="M28 66 L60 88 L92 66 L92 73 L60 95 L28 73 Z" fill={sec} opacity="0.5" />
+            <path d="M28 38 L60 60 L92 38 L92 43 L60 65 L28 43 Z" fill={accent} opacity="0.3" />
+          </>
+        )}
+        {pattern === 'wave' && (
+          <>
+            <path d="M14 70 Q38 54 62 68 T108 60 L108 108 L14 108 Z" fill={accent} opacity="0.22" />
+            <path d="M14 78 Q42 62 66 76 T108 68 L108 80 Q66 88 42 74 T14 88 Z" fill={`url(#${id}-accent)`} opacity="0.72" />
+            <path d="M14 90 Q44 76 70 88 T108 82 L108 90 Q70 96 44 84 T14 96 Z" fill={sec} opacity="0.55" />
+          </>
+        )}
+        {pattern === 'geo' && (
+          <>
+            <polygon points="34,20 74,20 50,62 34,48" fill={accent} opacity="0.16" />
+            <polygon points="62,56 96,36 96,74 72,88" fill={accent} opacity="0.45" />
+            <polygon points="34,74 68,54 88,106 34,106" fill={sec} opacity="0.24" />
+            <path d="M34 74 L92 40" stroke={accent} strokeWidth="2.4" opacity="0.85" />
+            <path d="M38 80 L94 47" stroke={sec} strokeWidth="1.2" opacity="0.8" />
+          </>
+        )}
+        {pattern === 'lightning' && (
+          <>
+            <path d="M74 20 L48 56 L62 56 L42 104 L76 50 L62 50 Z" fill={`url(#${id}-accent)`} opacity="0.55" />
+            <path d="M84 26 L62 56 L72 56 L54 102" fill="none" stroke={sec} strokeWidth="1.8" opacity="0.75" />
+            <path d="M36 28 L52 46 L36 62 Z" fill={accent} opacity="0.22" />
+          </>
+        )}
+
+        {/* Raglan shoulder accent panels */}
+        <path d="M14 38 L38 22 L45 25 L23 47 Z" fill={accent} opacity="0.88" />
+        <path d="M106 38 L82 22 L75 25 L97 47 Z" fill={accent} opacity="0.88" />
+
+        {/* Side athletic contour panels */}
+        <path d="M35 52 Q42 74 37 104 L33 104 L33 52 Z" fill={accent} opacity="0.92" />
+        <path d="M85 52 Q78 74 83 104 L87 104 L87 52 Z" fill={accent} opacity="0.92" />
+
+        {/* Sleeve cuffs */}
+        <path d="M13 39 L25 57 L29.5 54.5 L17.5 36.5 Z" fill={accent} />
+        <path d="M107 39 L95 57 L90.5 54.5 L102.5 36.5 Z" fill={accent} />
+
+        {/* Subtle athletic draping & highlights */}
+        <path d="M44 58 Q60 66 76 58 L76 105 L44 105 Z" fill="rgba(0,0,0,0.08)" />
+        <path d="M41 29 Q47 32 49 44" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1.1" strokeLinecap="round" />
+        <path d="M36 99 Q60 103 84 99" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="0.9" />
       </g>
-      {/* polo collar + placket */}
-      <path d="M49 18.5 Q60 26.5 71 18.5 L74 21 L64 33 L60 28 L56 33 L46 21 Z" fill={accent} />
-      <path d="M58.2 28.5 L61.8 28.5 L61.8 42 L58.2 42 Z" fill={shade(color, -0.15)} />
-      <circle cx="60" cy="33" r="0.9" fill={accent} />
-      <circle cx="60" cy="38" r="0.9" fill={accent} />
-      <path d="M37 24 L50 19 Q60 27 70 19 L83 24 L105 39 L95 55 L84 49 L84 101 Q60 105 36 101 L36 49 L25 55 L15 39 Z" fill="none" stroke="rgba(0,0,0,0.2)" strokeWidth="0.6" />
+
+      {/* Collar style: vneck, polo, or crew */}
+      {collar === 'polo' ? (
+        <>
+          <path d="M48 18 Q60 25.5 72 18 L75 21 L64.5 32.5 L60 27.5 L55.5 32.5 L45 21 Z" fill={accent} />
+          <path d="M58.3 28 L61.7 28 L61.7 41.5 L58.3 41.5 Z" fill={shade(color, -0.18)} />
+          <circle cx="60" cy="32.5" r="0.9" fill={accent} />
+          <circle cx="60" cy="37.5" r="0.9" fill={accent} />
+        </>
+      ) : collar === 'crew' ? (
+        <>
+          <path d="M48 18 Q60 28 72 18 L73.5 20.5 Q60 32 46.5 20.5 Z" fill={accent} />
+          <path d="M50 18.5 Q60 25 70 18.5" fill="none" stroke={sec} strokeWidth="0.9" />
+        </>
+      ) : (
+        <>
+          {/* Modern V-neck tournament collar */}
+          <path d="M48 18 L60 31.5 L72 18 L74 20.5 L60 35.5 L46 20.5 Z" fill={accent} />
+          <path d="M50.5 18.5 L60 29 L69.5 18.5" fill="none" stroke={sec} strokeWidth="1" />
+        </>
+      )}
+
+      {/* Brand logo on left chest (viewer's right) */}
+      <BrandEmblem brand={brand} x={71.5} y={42.5} scale={0.92} ink={logoInk} accent={logoAccent} withText />
+
+      {/* Subtle hem tag on opposite side */}
+      <rect x="41" y="94" width="6.5" height="2.4" rx="1" fill={accent} opacity="0.85" />
+
+      {/* Crisp jersey outline */}
+      <path d={silhouette} fill="none" stroke="rgba(0,0,0,0.22)" strokeWidth="0.65" />
     </>
   );
 }
 
-function ShortsArt({ color, accent, id }) {
+function ShortsArt({ color, accent, brand, id }) {
   const light = shade(color, 0.28);
   const dark = shade(color, -0.3);
+  const isLight = luminance(color) > 0.65;
+  const logoInk = isLight ? '#111827' : '#FFFFFF';
   const outline = 'M30 28 L90 28 L97 92 L66 96 L60 58 L54 96 L23 92 Z';
   return (
     <>
@@ -368,6 +537,10 @@ function ShortsArt({ color, accent, id }) {
         <path d="M60 37 L60 58" stroke="rgba(0,0,0,0.25)" strokeWidth="0.8" />
         <path d="M38 42 Q42 60 38 82" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="1.1" strokeLinecap="round" />
       </g>
+      {/* brand emblem on lower hem */}
+      {brand && brand !== 'basic' && (
+        <BrandEmblem brand={brand} x={79} y={81} scale={0.78} ink={logoInk} accent={accent} />
+      )}
       {/* drawstring */}
       <path d="M57 37 Q55 44 53 47 M63 37 Q65 44 67 47" fill="none" stroke={accent} strokeWidth="1.1" strokeLinecap="round" />
       <path d={outline} fill="none" stroke="rgba(0,0,0,0.22)" strokeWidth="0.6" />
@@ -380,10 +553,13 @@ export function GearArt({ item, size = 120 }) {
   if (!item) return null;
   const color = item.look?.color || '#9CA3AF';
   const accent = item.look?.accent || '#E5E7EB';
+  const accent2 = item.look?.accent2;
+  const pattern = item.look?.pattern;
+  const collar = item.look?.collar;
   const Art = { racket: RacketArt, shoes: ShoeArt, shirt: ShirtArt, shorts: ShortsArt }[item.type] || RacketArt;
   return (
     <svg width={size} height={size} viewBox="0 0 120 120" role="img" aria-label={item.name} className="shop-art">
-      <Art color={color} accent={accent} id={id} />
+      <Art color={color} accent={accent} accent2={accent2} pattern={pattern} collar={collar} brand={item.brand} id={id} />
     </svg>
   );
 }
@@ -533,7 +709,9 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
         </div>
         <SpecPanel item={item} caps={caps} />
       </div>
-      <div className="shop-foot">{button}</div>
+      <div className="shop-foot" onClick={(e) => e.stopPropagation()}>
+        {button}
+      </div>
     </article>
   );
 }
@@ -561,6 +739,16 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
     [items, tab, brand],
   );
 
+  const brandCounts = useMemo(() => {
+    const counts = { all: 0, yonex: 0, lining: 0, victor: 0 };
+    for (const it of items) {
+      if (it.type !== tab) continue;
+      counts.all += 1;
+      if (counts[it.brand] !== undefined) counts[it.brand] += 1;
+    }
+    return counts;
+  }, [items, tab]);
+
   const stateOf = (it) => {
     if (!hasPlayer) return 'shop';
     if (equipped[it.type] === it.id) return 'equipped';
@@ -572,7 +760,17 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
   const worn = { ...equipped, ...pinned, ...(hover ? { [hover.type]: hover.id } : {}) };
   const looks = useMemo(() => [lookOf(worn, catalogMap)], [worn.racket, worn.shoes, worn.shirt, worn.shorts, catalogMap]); // eslint-disable-line react-hooks/exhaustive-deps
   const tryingOn = SLOTS.filter((s) => worn[s] !== equipped[s]);
-  const tryItem = (it, pin) => (pin ? setPinned((p) => (p[it.type] === it.id ? { ...p, [it.type]: undefined } : { ...p, [it.type]: it.id })) : setHover(it));
+  const tryItem = (it, pin) =>
+    pin
+      ? setPinned((p) => {
+          if (p[it.type] === it.id) {
+            const next = { ...p };
+            delete next[it.type];
+            return next;
+          }
+          return { ...p, [it.type]: it.id };
+        })
+      : setHover(it);
   const resetTry = () => {
     setPinned({});
     setHover(null);
@@ -583,6 +781,12 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
     setBusyId(item.id);
     try {
       await fn?.(item.id);
+      setPinned((p) => {
+        if (!(item.type in p)) return p;
+        const next = { ...p };
+        delete next[item.type];
+        return next;
+      });
       toast.success(okText);
     } catch (err) {
       toast.error(errMsg(err));
@@ -627,18 +831,27 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap gap-1.5" aria-label="Lọc theo hãng">
-          {BRANDS.map((b) => (
-            <button
-              key={b.id}
-              type="button"
-              aria-pressed={b.id === brand}
-              onClick={() => setBrand(b.id)}
-              className={`shop-filter shop-focus ${b.id === brand ? 'is-active' : ''}`}
-            >
-              {b.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo hãng">
+          {BRANDS.map((b) => {
+            const active = b.id === brand;
+            const count = brandCounts[b.id] ?? 0;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setBrand(b.id)}
+                className={`shop-brand-badge shop-brand-${b.id} shop-focus ${active ? 'is-active' : ''}`}
+              >
+                {b.id === 'all' ? (
+                  <span className="shop-brand-all-label">{b.label}</span>
+                ) : (
+                  <BrandMark brand={b.id} size={18} />
+                )}
+                <span className="shop-brand-count tabular-nums">{count}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

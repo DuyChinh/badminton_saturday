@@ -110,15 +110,20 @@ const CardFlipGame = ({
   useEffect(() => {
     if (resultPrizeId) {
       savedPrizeIdRef.current = resultPrizeId;
-      if (phase === 'idle' && !isFlipped) {
+      if (phase === 'idle' && !isFlipped && !spinning) {
         setPhase('revealed');
         setIsFlipped(true);
         setOthersFlipped(true);
       }
+    } else if (!spinning) {
+      savedPrizeIdRef.current = null;
+      setPhase('idle');
+      setIsFlipped(false);
+      setOthersFlipped(false);
     }
-  }, [resultPrizeId]);
+  }, [resultPrizeId, spinning]);
 
-  const lastPlayedSpinId = useRef(0);
+  const lastPlayedSpinId = useRef(spinId);
   const audioRef = useRef(null);
   const timerRef = useRef(null);
   const countdownIntervalRef = useRef(null);
@@ -137,13 +142,24 @@ const CardFlipGame = ({
     };
   }, []);
 
-  // When new spinId is received from parent
+  // When new spinId is received from parent while actively spinning
   useEffect(() => {
-    if (spinId > 0 && spinId !== lastPlayedSpinId.current) {
+    if (spinning && spinId > 0 && spinId !== lastPlayedSpinId.current) {
       lastPlayedSpinId.current = spinId;
       startSpinSequence();
     }
-  }, [spinId]);
+  }, [spinId, spinning]);
+
+  // Cancel timers & audio if parent stops spinning prematurely
+  useEffect(() => {
+    if (!spinning && (phase === 'spinning' || phase === 'locked')) {
+      if (timerRef.current) timerRef.current.clear?.();
+      if (audioRef.current) audioRef.current.pause();
+      setPhase('idle');
+      setIsFlipped(false);
+      setOthersFlipped(false);
+    }
+  }, [spinning, phase]);
 
   const startSpinSequence = () => {
     setPhase('spinning');

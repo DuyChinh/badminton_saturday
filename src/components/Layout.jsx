@@ -63,6 +63,8 @@ const Layout = ({ children }) => {
   useEffect(() => {
     if (user && user.isFirstLogin && user.role === 'user') {
       setShowPasswordModal(true);
+    } else if (!user) {
+      setShowPasswordModal(false);
     }
   }, [user]);
 

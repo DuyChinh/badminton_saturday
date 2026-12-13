@@ -246,6 +246,8 @@ const TournamentPage = () => {
     setSelectedSeasonId(seasonId);
     setTeamFilter('all');
     setMatchFilter('all');
+    setKnockoutPick({ sf1A: '', sf1B: '', sf2A: '', sf2B: '' });
+    setSelectedMemberIds([]);
     fetchTournamentData(seasonId);
   };
 
@@ -367,11 +369,11 @@ const TournamentPage = () => {
     setEditingTeams((prev) =>
       prev.map((t, idx) => {
         if (idx !== teamIdx) return t;
-        const currentPlayers = Array.isArray(t.players) ? [...t.players] : [];
+        const currentPlayers = [t.players?.[0] || null, t.players?.[1] || null];
         currentPlayers[playerSlotIdx] = foundMember;
         return {
           ...t,
-          players: currentPlayers.filter((p, i) => i <= 1 && p !== undefined),
+          players: currentPlayers,
         };
       })
     );
@@ -445,10 +447,20 @@ const TournamentPage = () => {
   // Handle Save Match Score
   const handleSaveScore = async () => {
     if (!selectedMatch) return;
+    const sA = Number(matchScoreA);
+    const sB = Number(matchScoreB);
+    if (!Number.isInteger(sA) || !Number.isInteger(sB) || sA < 0 || sB < 0) {
+      toast.error('Tỉ số phải là số nguyên không âm');
+      return;
+    }
+    if (selectedMatch.stage !== 'group' && sA === sB) {
+      toast.error('Trận vòng loại trực tiếp không thể hòa');
+      return;
+    }
     try {
       await api.put(`/tournament/matches/${selectedMatch._id}`, {
-        scoreA: Number(matchScoreA),
-        scoreB: Number(matchScoreB),
+        scoreA: sA,
+        scoreB: sB,
         status: 'completed',
         tournamentId: tournament?._id,
       });

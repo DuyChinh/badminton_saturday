@@ -38,9 +38,10 @@ const CommentItem = ({ comment, onReply, onReact, onDelete, currentUser, level =
     setIsHoveringLike(false);
   };
 
+  const guestId = localStorage.getItem('guestId');
   const userReaction = comment.reactions?.find(r => 
     (currentUser && (r.user?._id === currentUser?.id || r.user === currentUser?.id)) ||
-    (!currentUser && r.guestId === localStorage.getItem('guestId'))
+    (!currentUser && guestId && r.guestId === guestId)
   );
   const userReactionDef = userReaction ? REACTION_TYPES.find(r => r.id === userReaction.type) : null;
 

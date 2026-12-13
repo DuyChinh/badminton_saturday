@@ -162,7 +162,7 @@ export class Bot {
       tz = plan.standZ;
       const timeTo = (plan.tick - s.tick) * DT;
       const off = Math.hypot(me.x - plan.standX, me.z - plan.standZ);
-      const missed = plan.swung && !me.swing && (plan.tries || 0) < 2;
+      const missed = plan.swung && !inp.power && !inp.soft && !me.swing && (plan.tries || 0) < 2;
       if (missed || (!plan.swung && !plan.replanned && timeTo < 0.3 && off > 0.4)) {
         // Not going to make it, or swung at air: pick a later contact point and go again.
         const again = this.makePlan(engine, me, opp);

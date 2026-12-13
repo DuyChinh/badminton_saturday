@@ -45,9 +45,14 @@ const NewsBoard = () => {
     handledTarget.current = targetPostId;
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setHighlightId(targetPostId);
+    return undefined;
+  }, [targetPostId, loading, posts]);
+
+  useEffect(() => {
+    if (!highlightId) return undefined;
     const t = setTimeout(() => setHighlightId(null), 3500);
     return () => clearTimeout(t);
-  }, [targetPostId, loading, posts]);
+  }, [highlightId]);
 
   const handleCopyLink = async (postId) => {
     const url = `${window.location.origin}/news?post=${postId}`;
@@ -94,15 +99,15 @@ const NewsBoard = () => {
   };
 
   const removeBlock = (index) => {
-    const newBlocks = [...blocks];
-    newBlocks.splice(index, 1);
-    setBlocks(newBlocks);
+    const removed = blocks[index];
+    if (removed?.previewUrl?.startsWith('blob:')) {
+      URL.revokeObjectURL(removed.previewUrl);
+    }
+    setBlocks(blocks.filter((_, i) => i !== index));
   };
 
   const updateBlock = (index, field, value) => {
-    const newBlocks = [...blocks];
-    newBlocks[index][field] = value;
-    setBlocks(newBlocks);
+    setBlocks((prev) => prev.map((b, i) => (i === index ? { ...b, [field]: value } : b)));
   };
 
   const handleImageChange = (index, e) => {
@@ -114,10 +119,12 @@ const NewsBoard = () => {
       return;
     }
 
-    const newBlocks = [...blocks];
-    newBlocks[index].file = file;
-    newBlocks[index].previewUrl = URL.createObjectURL(file);
-    setBlocks(newBlocks);
+    const oldUrl = blocks[index]?.previewUrl;
+    if (oldUrl && oldUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(oldUrl);
+    }
+    const previewUrl = URL.createObjectURL(file);
+    setBlocks((prev) => prev.map((b, i) => (i === index ? { ...b, file, previewUrl } : b)));
   };
 
   const handleEdit = (post) => {

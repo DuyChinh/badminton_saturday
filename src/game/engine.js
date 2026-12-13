@@ -605,6 +605,8 @@ export class Engine {
 
   finishPoint(pt) {
     const s = this.shuttle;
+    s.active = false;
+    s.landed = true;
     const hitter = pt.hitter ?? s.lastHitter;
     if (hitter != null) {
       if (pt.reason === 'in') this.stats[hitter].winners++;

@@ -11,7 +11,8 @@ const COLORS = ['#34D399', '#5EEAD4', '#A78BFA', '#F9A8D4', '#FFB45E', '#E8C14A'
  */
 const PrizePopup = ({ open, prize, discount, newAmount, isLimitReached, isAmountTooHigh, maxSpins = 1, onClose, onCancel }) => {
   const isTurnPrize = prize?.kind === 'turn' || prize?.id === 'turn1' || (prize?.label && prize.label.includes('+1'));
-  const won = discount > 0 || isTurnPrize;
+  const isCashOrPercentWin = Boolean(prize && prize.kind && prize.kind !== 'none' && !isTurnPrize);
+  const won = discount > 0 || isTurnPrize || isCashOrPercentWin;
 
   const pieces = useMemo(
     () =>

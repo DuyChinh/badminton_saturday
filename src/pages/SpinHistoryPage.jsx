@@ -122,9 +122,12 @@ const SpinHistoryPage = () => {
               onChange={(e) => setYear(e.target.value)}
             >
               <option value="">Tất cả năm</option>
-              <option value="2024">2024</option>
-              <option value="2025">2025</option>
-              <option value="2026">2026</option>
+              {Array.from(
+                { length: Math.max(2026, new Date().getFullYear()) - 2024 + 1 },
+                (_, i) => String(2024 + i)
+              ).map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
             </select>
           </div>
         </div>

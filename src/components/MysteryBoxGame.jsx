@@ -30,15 +30,20 @@ const MysteryBoxGame = ({
   useEffect(() => {
     if (resultPrizeId) {
       savedPrizeIdRef.current = resultPrizeId;
-      if (phase === 'idle' && !isOpened) {
+      if (phase === 'idle' && !isOpened && !spinning) {
         setPhase('revealed');
         setIsOpened(true);
         setOthersOpened(true);
       }
+    } else if (!spinning) {
+      savedPrizeIdRef.current = null;
+      setPhase('idle');
+      setIsOpened(false);
+      setOthersOpened(false);
     }
-  }, [resultPrizeId]);
+  }, [resultPrizeId, spinning]);
 
-  const lastPlayedSpinId = useRef(0);
+  const lastPlayedSpinId = useRef(spinId);
   const audioRef = useRef(null);
   const timerRef = useRef(null);
   const countdownIntervalRef = useRef(null);
@@ -57,13 +62,24 @@ const MysteryBoxGame = ({
     };
   }, []);
 
-  // Triggered every time a new spinId is received
+  // Triggered every time a new spinId is received while actively spinning
   useEffect(() => {
-    if (spinId > 0 && spinId !== lastPlayedSpinId.current) {
+    if (spinning && spinId > 0 && spinId !== lastPlayedSpinId.current) {
       lastPlayedSpinId.current = spinId;
       startShakeSequence();
     }
-  }, [spinId]);
+  }, [spinId, spinning]);
+
+  // Cancel timers & audio if parent stops spinning prematurely
+  useEffect(() => {
+    if (!spinning && (phase === 'shaking' || phase === 'locked')) {
+      if (timerRef.current) timerRef.current.clear?.();
+      if (audioRef.current) audioRef.current.pause();
+      setPhase('idle');
+      setIsOpened(false);
+      setOthersOpened(false);
+    }
+  }, [spinning, phase]);
 
   const startShakeSequence = () => {
     setPhase('shaking');

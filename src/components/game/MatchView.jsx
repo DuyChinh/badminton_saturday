@@ -80,7 +80,19 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const youRef = useRef(online?.start?.you ?? 0);
   const namesRef = useRef([me.name, opponent.name]);
 
-  const [score, setScore] = useState({ points: [0, 0], games: [0, 0], server: 0, status: [null, null] });
+  const [score, setScore] = useState(() => {
+    if (online?.start?.resumed) {
+      const s = online.start;
+      const y = s.you ?? 0;
+      return {
+        points: [s.points?.[y] ?? 0, s.points?.[1 - y] ?? 0],
+        games: [s.games?.[y] ?? 0, s.games?.[1 - y] ?? 0],
+        server: s.server === y ? 0 : 1,
+        status: [null, null],
+      };
+    }
+    return { points: [0, 0], games: [0, 0], server: 0, status: [null, null] };
+  });
   const [banner, setBanner] = useState(null);
   const [sub, setSub] = useState(null);
   const [rally, setRally] = useState(0);
@@ -98,8 +110,9 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const [voice, setVoice] = useState(() => localStorage.getItem('game_voice') !== '0');
   const [assist, setAssist] = useState(mode === 'bot' && level === 1);
   const [paused, setPaused] = useState(false);
-  const [intro, setIntro] = useState(true); // versus splash during the opening countdown
+  const [intro, setIntro] = useState(() => !online?.start?.resumed); // versus splash during the opening countdown
   const endIntro = useCallback(() => setIntro(false), []);
+  const [webglError, setWebglError] = useState(false);
   const [oppOffline, setOppOffline] = useState(null);
   const [emotes, setEmotes] = useState([]);
   const [showHelp, setShowHelp] = useState(() => localStorage.getItem('game_help_seen') !== '1');
@@ -110,6 +123,10 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const [showGuide, setShowGuide] = useState(false);
   const guideRef = useRef(false);
   guideRef.current = showGuide;
+  const reviveOpenRef = useRef(false);
+  reviveOpenRef.current = reviveOpen;
+  const overlayBlockingRef = useRef(false);
+  overlayBlockingRef.current = paused || showGuide || reviveOpen || showHelp || intro;
   const assistRef = useRef(assist);
   assistRef.current = assist;
 
@@ -189,15 +206,17 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   useEffect(() => {
     const audio = new ArenaAudio();
     audioRef.current = audio;
-    const renderer = new Renderer3D(wrapRef.current);
+    let renderer;
+    try {
+      renderer = new Renderer3D(wrapRef.current);
+    } catch {
+      audio.dispose();
+      setWebglError(true);
+      return undefined;
+    }
     rendererRef.current = renderer;
-    const lookOf = (ids) => {
-      if (!ids || !catalog) return null;
-      const it = (slot) => catalog.get(ids[slot]);
-      return { shirt: it('shirt')?.look.color, shorts: it('shorts')?.look.color, shoes: it('shoes')?.look.color, racket: it('racket')?.look.color, racketAccent: it('racket')?.look.accent };
-    };
     const oppGear = online?.start ? online.start.players[1 - (online.start.you ?? 0)]?.gear : null;
-    renderer.setPlayers(namesRef.current, colors, [lookOf(gear?.ids), lookOf(oppGear)]);
+    renderer.setPlayers(namesRef.current, colors, [lookOf(gear?.ids, catalog), lookOf(oppGear, catalog)]);
     const socket = online?.socket;
     const you = youRef.current;
     const mir = you === 0 ? 1 : -1;
@@ -372,8 +391,10 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
           interval: p.interval,
         });
       };
+      let pendingCoinsGained = null;
       handlers['match:over'] = (r) => {
         finished = true;
+        setPaused(false);
         startReel();
         const won = r.winner === you;
         renderer.event('over', { winner: won ? 0 : 1 });
@@ -389,11 +410,13 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
           games: (r.games?.length ? r.games : [r.points]).map((g) => [g[you], g[1 - you]]),
           stats: [r.stats[you], r.stats[1 - you]].map((s, i) => ({ ...s, perfects: engine.stats[i].perfects })),
           longestRally: r.longestRally,
+          ...(pendingCoinsGained != null ? { coinsGained: pendingCoinsGained } : {}),
         });
       };
       handlers['match:pos'] = (p) => engine.setRemote({ ...p, x: p.x * mir, z: (p.z || 0) * mir });
       handlers['match:revive'] = (d) => engine.drinkRevive(d.from === you ? 0 : 1);
       handlers['match:coins'] = (d) => {
+        pendingCoinsGained = d.gained;
         setResult((cur) => (cur ? { ...cur, coinsGained: d.gained } : cur));
         setCoins(d.coins);
         onCoins?.(d.coins);
@@ -409,10 +432,13 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       handlers['match:rematch-requested'] = () => setOppRematch(true);
       let orphanTimer = null;
       handlers.disconnect = () => {
+        clearTimeout(orphanTimer);
+        orphanTimer = null;
         if (!finished) setNetLost(true);
       };
       handlers.connect = () => {
         setNetLost(false);
+        clearTimeout(orphanTimer);
         // A live match is re-sent as match:start (the parent remounts us). Silence means it is gone.
         if (!finished) orphanTimer = setTimeout(() => setOrphaned(true), 5000);
       };
@@ -482,11 +508,15 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     const down = (e) => {
       const a = KEYMAP[e.code];
       audio.unlock();
+      if (e.code === 'Escape' && reviveOpenRef.current) {
+        setReviveOpen(false);
+        return;
+      }
       if (e.code === 'Escape' && guideRef.current) {
         setShowGuide(false);
         return;
       }
-      if (e.code === 'Escape' && mode === 'bot') {
+      if (e.code === 'Escape' && mode === 'bot' && !finished) {
         setPaused((p) => !p);
         return;
       }
@@ -501,7 +531,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         engineRef.current.skipReplay();
         return;
       }
-      if (!a) return;
+      if (!a || overlayBlockingRef.current) return;
       e.preventDefault();
       // Space/J must not also press whichever HUD button was clicked last.
       if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
@@ -558,13 +588,23 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       Object.values(timers).forEach(clearTimeout);
       audio.dispose();
       renderer.dispose();
+      try {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        screen.orientation?.unlock?.();
+      } catch {
+        /* ignore */
+      }
     };
     // The match is set up once per mount; parents remount with a new key for a new match.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (engineRef.current) engineRef.current.paused = mode === 'bot' && (paused || ((showHelp || showGuide || reviveOpen) && !result));
+    setCoins(coinsIn);
+  }, [coinsIn]);
+
+  useEffect(() => {
+    if (engineRef.current) engineRef.current.paused = mode === 'bot' && !result && (paused || showHelp || showGuide || reviveOpen);
   }, [paused, showHelp, showGuide, reviveOpen, result, mode]);
   useEffect(() => {
     audioRef.current?.setMuted(muted);
@@ -656,7 +696,14 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     setReviveBusy(true);
     try {
       if (mode === 'online') {
-        const r = await new Promise((res) => online.socket.emit('match:revive', {}, res));
+        if (!online?.socket?.connected) throw new Error('Mất kết nối máy chủ');
+        const r = await new Promise((res, rej) => {
+          const t = setTimeout(() => rej(new Error('Hết thời gian chờ máy chủ')), 6000);
+          online.socket.emit('match:revive', {}, (ack) => {
+            clearTimeout(t);
+            res(ack);
+          });
+        });
         if (!r?.ok) throw new Error(r?.message || 'Không mua được Revive');
         setCoins(r.coins);
         onCoins?.(r.coins);
@@ -677,7 +724,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   };
 
   const togglePause = () => {
-    if (mode === 'bot') setPaused((p) => !p);
+    if (mode === 'bot' && !result) setPaused((p) => !p);
   };
 
   const toggleFullscreen = async () => {
@@ -711,6 +758,22 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const names = namesRef.current;
   const youStats = result?.stats?.[0];
   const oppStats = result?.stats?.[1];
+
+  if (webglError) {
+    return createPortal(
+      <div className="fixed inset-0 z-[80] bg-black/95 flex items-center justify-center p-6">
+        <div className="glass-card max-w-sm w-full p-6 text-center space-y-4">
+          <div className="text-4xl">🏸</div>
+          <h3 className="text-lg font-bold text-main m-0">Không khởi tạo được đồ họa 3D</h3>
+          <p className="text-sm text-muted m-0">Trình duyệt tạm thời không tạo được WebGL context. Hãy đóng bớt tab hoặc tải lại trang rồi thử lại.</p>
+          <button type="button" onClick={() => onExit?.(null)} className="btn-primary w-full py-2.5 text-sm">
+            Quay lại sảnh
+          </button>
+        </div>
+      </div>,
+      document.body
+    );
+  }
 
   return createPortal(
     <div className="fixed inset-0 z-[80] bg-black select-none touch-none" style={{ WebkitUserSelect: 'none' }}>
@@ -775,7 +838,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         <button onClick={() => setMuted((m) => !m)} className="game-btn" title="Âm thanh">
           {muted ? '🔇' : '🔊'}
         </button>
-        {mode === 'bot' && (
+        {mode === 'bot' && !result && (
           <button onClick={togglePause} className="game-btn" title="Tạm dừng (Esc)">
             ⏸
           </button>

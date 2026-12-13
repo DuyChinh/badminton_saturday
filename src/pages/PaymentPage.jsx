@@ -91,11 +91,23 @@ const PaymentPage = () => {
   );
 
   useEffect(() => {
+    setLoading(true);
+    setError('');
+    setData(null);
+    setImgLoaded(false);
+    setPaymentSuccess(false);
+    setCountdown(15);
+    setSpinning(false);
+    setSpinId(0);
+    setSelectedGame(null);
+    setPendingPrize(null);
+    setPopup(null);
+    pendingSpin.current = null;
     fetchQR();
   }, [memberId]);
 
   useEffect(() => {
-    if (!memberId) return;
+    if (!memberId || loading || error || paymentSuccess || !data) return;
 
     const intervalId = setInterval(async () => {
       try {
@@ -111,7 +123,7 @@ const PaymentPage = () => {
     }, 3000);
 
     return () => clearInterval(intervalId);
-  }, [memberId]);
+  }, [memberId, loading, error, paymentSuccess, data]);
 
   useEffect(() => {
     let timer;
@@ -143,6 +155,7 @@ const PaymentPage = () => {
 
   const handleSpin = async () => {
     if (spinning) return;
+    setPendingPrize(null);
     setSpinning(true);
     const currentGameType = selectedGame || data?.lucky?.gameType || 'wheel';
     try {
@@ -182,7 +195,8 @@ const PaymentPage = () => {
     if (!payload) return;
     setPendingPrize(payload.prizeId);
 
-    if (payload.discount > 0) setImgLoaded(false); // the QR encodes the amount
+    const amountChanged = payload.member.amountDue !== data?.member?.amountDue;
+    if (amountChanged || payload.discount > 0) setImgLoaded(false); // the QR encodes the amount
     setData((prev) => ({
       ...prev,
       member: { ...prev.member, amountDue: payload.member.amountDue },
@@ -195,9 +209,11 @@ const PaymentPage = () => {
         remainingSpins: payload.remainingSpins ?? Math.max(0, (payload.maxSpins || 1) - (payload.spinCount || 1)),
         cancelled: false,
         gameType: payload.gameType || prev.lucky?.gameType || 'wheel',
+        prizes: payload.prizes || prev.lucky?.prizes,
         result: {
           prizeId: payload.prizeId,
-          discount: payload.discount,
+          discount: payload.totalDiscount ?? payload.discount,
+          lastDiscount: payload.discount,
           originalAmountDue: payload.originalAmountDue,
         },
       },
@@ -217,14 +233,14 @@ const PaymentPage = () => {
     setCancelling(true);
     try {
       const res = await api.post(`/payments/lucky-cancel/${memberId}`);
-      if (discount > 0) setImgLoaded(false);
+      if (res.data.data.member.amountDue !== data?.member?.amountDue) setImgLoaded(false);
       setPendingPrize(null);
       setData((prev) => ({
         ...prev,
         member: { ...prev.member, amountDue: res.data.data.member.amountDue },
         payment: res.data.data.payment,
         // The turn stays used up — only the money goes back.
-        lucky: { ...prev.lucky, spun: true, cancelled: true, result: null },
+        lucky: { ...prev.lucky, prizes: res.data.data.prizes || prev.lucky?.prizes, cancelled: true, result: null },
       }));
       toast.success('Đã hoàn lại số tiền ban đầu');
     } catch (err) {
@@ -320,7 +336,7 @@ const PaymentPage = () => {
 
               <div className="flex justify-between items-center py-3.5 border-b border-border-light/50">
                 <span className="text-muted text-[13.5px]">Số tiền</span>
-                <span className="font-extrabold text-primary text-[17px]">{formatCurrency(payment?.amount || 0)}</span>
+                <span className="font-extrabold text-primary text-[17px]">{formatCurrency(payment?.amount ?? member?.amountDue ?? 0)}</span>
               </div>
               <div className="flex justify-between items-center py-3.5 border-b border-border-light/50">
                 <span className="text-muted text-[13.5px]">Thời gian</span>
@@ -328,7 +344,7 @@ const PaymentPage = () => {
               </div>
               <div className="flex justify-between items-center py-3.5">
                 <span className="text-muted text-[13.5px]">Nội dung</span>
-                <span className="font-mono font-bold text-main text-[12.5px] tracking-tight">{payment?.description || ''}</span>
+                <span className="font-mono font-bold text-main text-[12.5px] tracking-tight">{payment?.transferDescription || payment?.description || ''}</span>
               </div>
             </div>
 
@@ -433,7 +449,8 @@ const PaymentPage = () => {
                 <LuckyWheel
                   prizes={lucky.prizes}
                   spinning={spinning}
-                  resultPrizeId={activePrizeId}
+                  spinId={spinId}
+                  resultPrizeId={spinning ? pendingPrize : activePrizeId}
                   onSpinEnd={handleSpinEnd}
                   size="clamp(190px, 20vw, 260px)"
                 />

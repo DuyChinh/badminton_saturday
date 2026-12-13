@@ -38,7 +38,16 @@ export const AuthProvider = ({ children }) => {
           api
             .get(verifyUrl)
             .then((res) => {
-              if (parsed.role !== 'user' && res.data?.admin) {
+              if (parsed.role === 'user' && res.data?.user) {
+                const freshUser = {
+                  ...parsed,
+                  ...res.data.user,
+                  id: res.data.user._id || res.data.user.id || parsed.id,
+                  role: 'user',
+                };
+                localStorage.setItem('badminton_user', JSON.stringify(freshUser));
+                setUser(freshUser);
+              } else if (parsed.role !== 'user' && res.data?.admin) {
                 const freshAdmin = normalizeUserRole({
                   ...parsed,
                   ...res.data.admin,

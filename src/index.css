@@ -1466,6 +1466,92 @@ body {
   border-color: color-mix(in srgb, var(--primary) 50%, transparent);
 }
 
+.shop-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--bg-surface) 75%, transparent);
+  border: 1.5px solid var(--border-color);
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+}
+.shop-brand-badge:hover {
+  transform: translateY(-1px);
+  color: var(--text-main);
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+}
+.shop-brand-badge:not(.is-active) .shop-brandmark {
+  opacity: 0.85;
+  transition: opacity 0.2s ease;
+}
+.shop-brand-badge:hover .shop-brandmark,
+.shop-brand-badge.is-active .shop-brandmark {
+  opacity: 1;
+}
+.shop-brand-all-label {
+  padding: 0 2px;
+  line-height: 18px;
+}
+.shop-brand-count {
+  min-width: 19px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-main) 10%, transparent);
+}
+.shop-brand-badge.is-active {
+  color: var(--text-main);
+  transform: translateY(-1px);
+}
+.shop-brand-all.is-active {
+  color: var(--primary-light);
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 65%, transparent);
+  box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--primary) 85%, transparent);
+}
+.shop-brand-all.is-active .shop-brand-count {
+  color: #04231A;
+  background: var(--primary-light);
+}
+.shop-brand-yonex.is-active {
+  background: linear-gradient(135deg, rgba(11, 61, 145, 0.22), rgba(31, 166, 74, 0.18));
+  border-color: #1FA64A;
+  box-shadow: 0 6px 20px -10px rgba(31, 166, 74, 0.75);
+}
+.shop-brand-yonex.is-active .shop-brand-count {
+  color: #FFFFFF;
+  background: #0B3D91;
+}
+.shop-brand-lining.is-active {
+  background: linear-gradient(135deg, rgba(230, 0, 18, 0.22), rgba(252, 211, 77, 0.12));
+  border-color: #E60012;
+  box-shadow: 0 6px 20px -10px rgba(230, 0, 18, 0.75);
+}
+.shop-brand-lining.is-active .shop-brand-count {
+  color: #FFFFFF;
+  background: #E60012;
+}
+.shop-brand-victor.is-active {
+  background: linear-gradient(135deg, rgba(10, 42, 107, 0.28), rgba(215, 20, 26, 0.18));
+  border-color: #3B82F6;
+  box-shadow: 0 6px 20px -10px rgba(59, 130, 246, 0.75);
+}
+.shop-brand-victor.is-active .shop-brand-count {
+  color: #FFFFFF;
+  background: #D7141A;
+}
+
 .shop-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

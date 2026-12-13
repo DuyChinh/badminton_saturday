@@ -50,8 +50,11 @@ export function gearLook(l) {
   if (!l) return {};
   const o = {};
   if (l.shirt) o.shirt = l.shirt;
+  if (l.shirtAccent) o.shirtAccent = l.shirtAccent;
+  if (l.shirtBrand) o.shirtBrand = l.shirtBrand;
   if (l.shorts) o.shorts = l.shorts;
   if (l.shoes) o.shoe = l.shoes;
+  if (l.shoeAccent) o.shoeAccent = l.shoeAccent;
   if (l.racket) o.racketColor = l.racket;
   if (l.racketAccent) o.racketAccent = l.racketAccent;
   return o;
@@ -194,18 +197,21 @@ function numberFor(name) {
 export class Athlete {
   // color = the player's identity colour (headband, wristband, soles); shirt/shorts/shoe/racket*
   // come from the gear they wear.
-  constructor({ name = '', color = '#10B981', skin = '#DDA67F', hair = '#1A120D', shirt = null, shorts = '#141B26', racket = true, shoe = '#F4F6F8', racketColor = '#1C1F24', racketAccent = null }) {
+  constructor({ name = '', color = '#10B981', skin = '#DDA67F', hair = '#1A120D', shirt = null, shirtAccent = null, shirtBrand = null, shorts = '#141B26', racket = true, shoe = '#F4F6F8', shoeAccent = null, racketColor = '#1C1F24', racketAccent = null }) {
     this.root = new Group();
     this.racketColor = racketColor;
     this.racketAccent = racketAccent || color;
-    const shirtM = new MeshStandardMaterial({ color: shirt || color, roughness: 0.55 });
+    const shirtColor = shirt || color;
+    const shirtM = new MeshStandardMaterial({ color: shirtColor, roughness: 0.55 });
+    const shirtStripeM = new MeshStandardMaterial({ color: shirtAccent || '#FFFFFF', roughness: 0.5 });
     const skinM = new MeshStandardMaterial({ color: skin, roughness: 0.65 });
     const shortsM = new MeshStandardMaterial({ color: shorts, roughness: 0.75 });
     const sockM = new MeshStandardMaterial({ color: '#F1F3F4', roughness: 0.9 });
     const shoeM = new MeshStandardMaterial({ color: shoe, roughness: 0.45 });
+    const soleM = new MeshStandardMaterial({ color: shoeAccent || color, roughness: 0.45 });
     const accentM = new MeshStandardMaterial({ color, roughness: 0.4 });
     const hairM = new MeshStandardMaterial({ color: hair, roughness: 0.95 });
-    this.materials = [shirtM, skinM, shortsM, sockM, shoeM, accentM, hairM];
+    this.materials = [shirtM, shirtStripeM, skinM, shortsM, sockM, shoeM, soleM, accentM, hairM];
     const cast = (m) => {
       m.castShadow = true;
       return m;
@@ -226,7 +232,7 @@ export class Athlete {
     chest.scale.set(0.72, 1, 1.18);
     this.torso.add(chest);
     // side panel stripe for a sportswear look
-    const stripe = new Mesh(new CapsuleGeometry(0.162, 0.2, 4, 16, 1), new MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.5 }));
+    const stripe = new Mesh(new CapsuleGeometry(0.162, 0.2, 4, 16, 1), shirtStripeM);
     stripe.position.y = 0.2;
     stripe.scale.set(0.2, 1, 1.19);
     this.torso.add(stripe);
@@ -255,11 +261,14 @@ export class Athlete {
       this.head.add(eye);
     }
 
-    // name and number on the back, club mark on the front
+    // name and number on the back, brand or club mark on the front
     const num = numberFor(name);
+    const shirtRgb = new Color(shirtColor);
+    const isLightShirt = 0.299 * shirtRgb.r + 0.587 * shirtRgb.g + 0.114 * shirtRgb.b > 0.68;
+    const inkOnShirt = isLightShirt ? '#111827' : '#FFFFFF';
     const back = textTexture(256, 160, (g, w) => {
       g.textAlign = 'center';
-      g.fillStyle = '#FFFFFF';
+      g.fillStyle = inkOnShirt;
       let size = 40;
       // Shirts carry the player's name; long names (or "<name> bot") fall back to the last word.
       const bare = name.replace(/\s+bot$/i, '').trim();
@@ -277,14 +286,54 @@ export class Athlete {
     backDecal.position.set(-0.118, 0.28, 0);
     backDecal.rotation.y = -Math.PI / 2;
     this.torso.add(backDecal);
-    const front = textTexture(128, 64, (g, w) => {
+    const front = textTexture(160, 80, (g, w) => {
       g.textAlign = 'center';
-      g.fillStyle = '#FFFFFF';
-      g.font = `900 36px ${FONT}`;
-      g.fillText('SBC', w / 2, 44);
+      if (shirtBrand === 'yonex') {
+        const blue = isLightShirt ? '#0B3D91' : '#FFFFFF';
+        const green = '#22C55E';
+        g.fillStyle = blue;
+        g.beginPath(); g.arc(w / 2 - 12, 18, 5, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.moveTo(w / 2 - 22, 26); g.lineTo(w / 2 - 4, 26); g.lineTo(w / 2 - 13, 44); g.closePath(); g.fill();
+        g.fillStyle = green;
+        g.beginPath(); g.arc(w / 2 + 12, 18, 5, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.moveTo(w / 2 + 4, 26); g.lineTo(w / 2 + 22, 26); g.lineTo(w / 2 + 13, 44); g.closePath(); g.fill();
+        g.fillStyle = blue;
+        g.font = `italic 900 22px ${FONT}`;
+        g.fillText('YONEX', w / 2, 70);
+      } else if (shirtBrand === 'lining') {
+        const ink = isLightShirt ? '#E60012' : '#FFFFFF';
+        g.fillStyle = ink;
+        g.beginPath();
+        g.moveTo(w / 2 - 34, 38);
+        g.bezierCurveTo(w / 2 - 12, 40, w / 2, 30, w / 2 + 12, 16);
+        g.bezierCurveTo(w / 2 + 18, 10, w / 2 + 26, 8, w / 2 + 36, 8);
+        g.bezierCurveTo(w / 2 + 22, 18, w / 2 + 14, 30, w / 2 + 4, 42);
+        g.bezierCurveTo(w / 2 - 8, 50, w / 2 - 24, 50, w / 2 - 34, 38);
+        g.fill();
+        g.font = `900 20px ${FONT}`;
+        g.fillText('LI-NING', w / 2, 70);
+      } else if (shirtBrand === 'victor') {
+        const ink = isLightShirt ? '#0A2A6B' : '#FFFFFF';
+        g.fillStyle = ink;
+        g.beginPath();
+        g.moveTo(w / 2 - 24, 14); g.lineTo(w / 2 - 11, 14); g.lineTo(w / 2, 38);
+        g.lineTo(w / 2 + 11, 14); g.lineTo(w / 2 + 24, 14); g.lineTo(w / 2 + 6, 46);
+        g.lineTo(w / 2 - 6, 46); g.closePath(); g.fill();
+        g.fillStyle = '#EF4444';
+        g.beginPath();
+        g.moveTo(w / 2 - 10, 14); g.lineTo(w / 2, 32); g.lineTo(w / 2 + 10, 14);
+        g.lineTo(w / 2 + 4, 14); g.lineTo(w / 2, 22); g.lineTo(w / 2 - 4, 14); g.closePath(); g.fill();
+        g.fillStyle = ink;
+        g.font = `900 20px ${FONT}`;
+        g.fillText('VICTOR', w / 2, 70);
+      } else {
+        g.fillStyle = inkOnShirt;
+        g.font = `900 38px ${FONT}`;
+        g.fillText('SBC', w / 2, 52);
+      }
     });
-    const frontDecal = new Mesh(new PlaneGeometry(0.12, 0.06), new MeshBasicMaterial({ map: front, transparent: true, depthWrite: false }));
-    frontDecal.position.set(0.118, 0.36, -0.06);
+    const frontDecal = new Mesh(new PlaneGeometry(0.13, 0.065), new MeshBasicMaterial({ map: front, transparent: true, depthWrite: false }));
+    frontDecal.position.set(0.118, 0.355, -0.055);
     frontDecal.rotation.y = Math.PI / 2;
     this.torso.add(frontDecal);
 
@@ -321,7 +370,7 @@ export class Athlete {
       const shoe = cast(new Mesh(new BoxGeometry(0.27, 0.085, 0.105), shoeM));
       shoe.position.set(0.055, -0.035, 0);
       foot.add(shoe);
-      const sole = new Mesh(new BoxGeometry(0.275, 0.022, 0.11), accentM);
+      const sole = new Mesh(new BoxGeometry(0.275, 0.022, 0.11), soleM);
       sole.position.set(0.055, -0.075, 0);
       foot.add(sole);
       this.root.add(th, sh, foot);
@@ -577,6 +626,7 @@ export class Renderer3D {
         }
       }
     });
+    this.ledTex?.dispose();
     this.gl.dispose();
     this.gl.forceContextLoss();
     this.gl.domElement.remove();
@@ -1415,6 +1465,10 @@ export class Renderer3D {
       rate = 4.5;
     }
     const f = 1 - Math.exp(-dt * rate);
+    if (!!frame !== this.wasFrame) {
+      this.wasFrame = !!frame;
+      this.snapCam = true;
+    }
     if (this.snapCam) {
       this.camPos.set(px, py, pz);
       this.camLook.set(lx, ly, lz);
@@ -1422,10 +1476,6 @@ export class Renderer3D {
     } else {
       this.camPos.lerp(tD.set(px, py, pz), f);
       this.camLook.lerp(tD.set(lx, ly, lz), f);
-    }
-    if (!!frame !== this.wasFrame) {
-      this.wasFrame = !!frame;
-      this.snapCam = true;
     }
     this.camera.position.copy(this.camPos);
     if (this.shake > 0) {

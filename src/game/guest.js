@@ -7,7 +7,7 @@ const KEY = 'game_guest';
 export function getGuest() {
   try {
     const g = JSON.parse(localStorage.getItem(KEY) || 'null');
-    return g?.token && g?.name ? g : null;
+    return g?.token && g?.name && g?.id ? g : null;
   } catch {
     return null;
   }

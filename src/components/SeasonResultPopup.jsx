@@ -184,6 +184,7 @@ const SeasonResultPopup = () => {
   const [avatars, setAvatars] = useState({});
   const [zoom, setZoom] = useState(null);
   const close = () => {
+    setZoom(null);
     setOpen(false);
     setIsPreview(false);
   };
@@ -252,8 +253,9 @@ const SeasonResultPopup = () => {
     }
   };
 
-  // Avatars come from the public members list; initials stand in until (or unless) it loads
+  // Avatars come from the public members list; only fetch when the popup actually opens
   useEffect(() => {
+    if (!open) return undefined;
     let alive = true;
     api
       .get('/members')
@@ -269,7 +271,7 @@ const SeasonResultPopup = () => {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [open]);
 
   const pieces = useMemo(
     () =>
@@ -292,7 +294,7 @@ const SeasonResultPopup = () => {
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       if (zoom) setZoom(null);
-      else setOpen(false);
+      else close();
     };
     window.addEventListener('keydown', onKey);
     const prevOverflow = document.body.style.overflow;

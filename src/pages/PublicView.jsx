@@ -89,8 +89,8 @@ const PublicView = () => {
 
   let displayMembers = members.filter(
     (m) =>
-      m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.memberCode.toLowerCase().includes(searchQuery.toLowerCase())
+      (m.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (m.memberCode || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   if (user && user.role === 'user' && !showAll) {

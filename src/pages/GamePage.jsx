@@ -133,16 +133,21 @@ export default function GamePage() {
     socketRef.current = socket;
     setConn(socket.connected ? 'on' : 'connecting');
 
+    let replaced = false;
     const on = {
       connect: () => {
+        replaced = false;
         setConn('on');
         setConnError(null);
       },
-      disconnect: () => {
-        setConn('connecting');
+      disconnect: (reason) => {
+        if (!replaced && reason !== 'io server disconnect') {
+          setConn('connecting');
+        }
         setRoom(null); // the server closes the room with the connection
         setSearching(null); // the server drops the queue entry with the connection
         setOutgoing(null);
+        setIncoming(null);
       },
       connect_error: (err) => {
         setConn('error');
@@ -150,6 +155,7 @@ export default function GamePage() {
       },
       lobby: (d) => setLobby(d),
       'session:replaced': () => {
+        replaced = true;
         toast.error('Bạn vừa mở game ở tab khác.');
         setConn('error');
         setConnError('Phiên chơi đã chuyển sang tab khác.');
@@ -255,7 +261,21 @@ export default function GamePage() {
     const names = BOT_LEVELS[lvl - 1].bots;
     return { name: names[Math.floor(Math.random() * names.length)] };
   };
-  const startBot = (lvl) => setActive({ mode: 'bot', level: lvl, format, key: `bot-${lvl}-${Date.now()}`, opponent: pickBot(lvl) });
+  const startBot = (lvl) => {
+    if (searching) {
+      socketRef.current?.emit('queue:leave');
+      setSearching(null);
+    }
+    if (room) {
+      socketRef.current?.emit('room:close');
+      setRoom(null);
+    }
+    if (outgoing) {
+      socketRef.current?.emit('invite:cancel', { id: outgoing.id });
+      setOutgoing(null);
+    }
+    setActive({ mode: 'bot', level: lvl, format, key: `bot-${lvl}-${Date.now()}`, opponent: pickBot(lvl) });
+  };
 
   // Anyone can open the hub; playing needs an identity (account or a name).
   const requirePlayer = (fn) => {
@@ -759,7 +779,8 @@ export default function GamePage() {
           ) : (
             <div className="space-y-1.5">
               {recent.map((m) => {
-                const myIdx = m.players.findIndex((p) => String(p.member) === myId);
+                const rawIdx = m.players.findIndex((p) => String(p.member) === myId);
+                const myIdx = rawIdx >= 0 ? rawIdx : 0;
                 const won = m.winner === myIdx;
                 const opp = m.players[1 - myIdx] || {};
                 const g = (m.games || []).map((x) => (myIdx === 0 ? x : [x[1], x[0]]));

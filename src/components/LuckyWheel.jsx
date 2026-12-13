@@ -75,10 +75,12 @@ const PrizeIcon = ({ kind, color, x, y }) => {
   );
 };
 
-const LuckyWheel = ({ prizes, spinning, resultPrizeId, onSpinEnd, size = 'clamp(190px, 20vw, 260px)' }) => {
+const LuckyWheel = ({ prizes, spinning, spinId = 0, resultPrizeId, onSpinEnd, size = 'clamp(190px, 20vw, 260px)' }) => {
   const [rotation, setRotation] = useState(0);
   const total = useRef(0);
-  const played = useRef(null);
+  const lastPlayedRef = useRef(null);
+  const onSpinEndRef = useRef(onSpinEnd);
+  onSpinEndRef.current = onSpinEnd;
 
   // Equal wedges, in the order the server sends them
   const slices = useMemo(() => {
@@ -92,21 +94,33 @@ const LuckyWheel = ({ prizes, spinning, resultPrizeId, onSpinEnd, size = 'clamp(
     }));
   }, [prizes]);
 
-  // Start the animation once, as soon as the server tells us what was drawn.
-  if (spinning && resultPrizeId && played.current !== resultPrizeId) {
-    played.current = resultPrizeId;
-    const slice = slices.find((s) => s.id === resultPrizeId);
-    if (slice) {
-      // Stop anywhere inside the wedge rather than always dead centre.
-      const jitter = (Math.random() - 0.5) * slice.sweep * 0.62;
-      const landing = 360 - slice.mid + jitter;
-      const next = Math.ceil(total.current / 360) * 360 + 360 * 6 + landing;
-      total.current = next;
-      requestAnimationFrame(() => setRotation(next));
-      setTimeout(() => onSpinEnd?.(), SPIN_MS);
+  // Start the animation cleanly in useEffect with cancellation on unmount or stop.
+  useEffect(() => {
+    if (!spinning || !resultPrizeId) {
+      if (!spinning) lastPlayedRef.current = null;
+      return undefined;
     }
-  }
-  if (!spinning) played.current = null;
+    const key = spinId > 0 ? `${spinId}:${resultPrizeId}` : resultPrizeId;
+    if (lastPlayedRef.current === key) return undefined;
+    lastPlayedRef.current = key;
+
+    const slice = slices.find((s) => s.id === resultPrizeId);
+    if (!slice) return undefined;
+
+    // Stop anywhere inside the wedge rather than always dead centre.
+    const jitter = (Math.random() - 0.5) * slice.sweep * 0.62;
+    const landing = 360 - slice.mid + jitter;
+    const next = Math.ceil(total.current / 360) * 360 + 360 * 6 + landing;
+    total.current = next;
+
+    const rafId = requestAnimationFrame(() => setRotation(next));
+    const timerId = setTimeout(() => onSpinEndRef.current?.(), SPIN_MS);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(timerId);
+    };
+  }, [spinning, spinId, resultPrizeId, slices]);
 
   // Xử lý âm thanh
   const audioRef = useRef(null);
