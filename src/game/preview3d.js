@@ -28,10 +28,6 @@ import {
 } from 'three';
 import { PlayerRig, gearLook, stagePose, setMaxAnisotropy, buildProRacket } from './athleteRig.js';
 
-const SKINS = [
-  { skin: '#E2AE88', hair: '#18110C' },
-  { skin: '#D29C74', hair: '#2B1B12', shorts: '#F2F2F2', shoe: '#1E2430' },
-];
 const FOV = 26;
 const ARENA_FOV = 36;
 
@@ -136,57 +132,70 @@ export class PreviewStage {
     this.zoomable = zoomable && !arena;
     this.onZoomChange = onZoomChange;
     this.arenaDisposables = [];
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: !arena, powerPreference: 'low-power' });
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: !arena, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.toneMappingExposure = 1.1;
     if (arena) {
       this.renderer.setClearColor(0x0a1b34, 1);
     } else {
       this.renderer.setClearColor(0x000000, 0);
     }
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
+    setMaxAnisotropy(Math.min(16, this.renderer.capabilities.getMaxAnisotropy()));
     this.scene = new Scene();
     this.camera = new PerspectiveCamera(arena ? ARENA_FOV : FOV, 1, 0.1, 90);
 
-    // Studio 3-Point Lighting Rig dedicated to the athlete standing at (0, 1.0, 0):
-    //   1) Key Light (bright pure white DirectionalLight, front-top ~30° into face & chest jersey)
-    //   2) Fill Light (HemisphereLight softening shadows on shorts & legs)
-    //   3) Rim Light (DirectionalLight from behind-above carving a clean studio outline)
+    // Balanced 4-Point Studio Lighting Rig dedicated to the athlete standing at (0, 1.0, 0):
+    //   1) Key Light (clean studio white DirectionalLight, front-top)
+    //   2) Face Fill Light (soft eye-level DirectionalLight + warm front PointLight eliminating dark eye-socket shadows)
+    //   3) Rim Light (DirectionalLight from behind-above carving a crisp silhouette)
+    //   4) Back Studio Fill (keeps 360° back view jersey + name/number vivid)
     if (arena) {
       this.scene.background = new Color('#0A1B34');
       this.scene.fog = new Fog('#0B1D38', 11, 32);
-      this.scene.add(new HemisphereLight(0xf0f9ff, 0x356150, 1.6));
-      const key = new DirectionalLight(0xffffff, 2.65);
-      key.position.set(4.4, 4.8, 2.4);
-      key.target.position.set(0, 1.0, 0);
+      this.scene.add(new HemisphereLight(0xf0f9ff, 0x356150, 1.25));
+      const key = new DirectionalLight(0xffffff, 2.2);
+      key.position.set(4.4, 4.4, 2.2);
+      key.target.position.set(0, 1.05, 0);
       this.scene.add(key, key.target);
-      const rim = new DirectionalLight(0xe0f2fe, 2.15);
+      // Soft front-angled eye-level fill light to lift shadows under brow & eye sockets
+      const faceFill = new DirectionalLight(0xfff7ed, 0.95);
+      faceFill.position.set(3.6, 1.62, -1.25);
+      faceFill.target.position.set(0, 1.5, 0);
+      this.scene.add(faceFill, faceFill.target);
+      const faceGlow = new PointLight(0xfff8f0, 0.85, 6.5, 1.5);
+      faceGlow.position.set(1.9, 1.56, 0.55);
+      this.scene.add(faceGlow);
+      const rim = new DirectionalLight(0xe0f2fe, 1.9);
       rim.position.set(-4.2, 3.8, -1.8);
       rim.target.position.set(0, 1.1, 0);
       this.scene.add(rim, rim.target);
-      // Dedicated back-side studio fill so rotating 360° shows bright bold jersey back + name/number!
-      const backStudio = new DirectionalLight(0xffffff, 1.45);
-      backStudio.position.set(-4.0, 2.6, 2.2);
+      const backStudio = new DirectionalLight(0xffffff, 1.3);
+      backStudio.position.set(-4.0, 2.4, 2.2);
       backStudio.target.position.set(0, 1.0, 0);
       this.scene.add(backStudio, backStudio.target);
-      const spot = new PointLight(0xe0f2fe, 0.85, 14, 1.5);
-      spot.position.set(2.2, 3.4, -2.2);
-      this.scene.add(spot);
       this.buildArenaBackdrop();
     } else {
-      this.scene.add(new HemisphereLight(0xf0f9ff, 0x3b4d5e, 1.6));
-      const key = new DirectionalLight(0xffffff, 2.6);
-      key.position.set(4.0, 4.6, 2.2);
-      key.target.position.set(0, 1.0, 0);
+      this.scene.add(new HemisphereLight(0xf0f9ff, 0x3b4d5e, 1.25));
+      const key = new DirectionalLight(0xffffff, 2.15);
+      key.position.set(4.0, 4.2, 2.0);
+      key.target.position.set(0, 1.05, 0);
       this.scene.add(key, key.target);
-      const rim = new DirectionalLight(0xe0f2fe, 2.0);
+      // Dedicated eye-level face fill light in Shop 360° Try-On & Versus
+      const faceFill = new DirectionalLight(0xfff7ed, 0.95);
+      faceFill.position.set(3.4, 1.6, -1.15);
+      faceFill.target.position.set(0, 1.5, 0);
+      this.scene.add(faceFill, faceFill.target);
+      const faceGlow = new PointLight(0xfff8f0, 0.8, 6.0, 1.5);
+      faceGlow.position.set(1.8, 1.55, 0.5);
+      this.scene.add(faceGlow);
+      const rim = new DirectionalLight(0xe0f2fe, 1.85);
       rim.position.set(-3.8, 3.4, -2.0);
       rim.target.position.set(0, 1.0, 0);
       this.scene.add(rim, rim.target);
-      const backStudio = new DirectionalLight(0xffffff, 1.35);
-      backStudio.position.set(-3.6, 2.4, 2.0);
+      const backStudio = new DirectionalLight(0xffffff, 1.25);
+      backStudio.position.set(-3.6, 2.3, 2.0);
       backStudio.target.position.set(0, 1.0, 0);
       this.scene.add(backStudio, backStudio.target);
     }
@@ -455,6 +464,7 @@ export class PreviewStage {
   resize() {
     const w = this.canvas.clientWidth || 300;
     const h = this.canvas.clientHeight || 300;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(w, h, false);
     const aspect = w / h;
     this.camera.aspect = aspect;
@@ -556,13 +566,13 @@ export class RacketShowcaseStage {
   constructor(canvas, { racketId, color, accent, brand, onZoomChange = null } = {}) {
     this.canvas = canvas;
     this.onZoomChange = onZoomChange;
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.28;
+    this.renderer.toneMappingExposure = 1.1;
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
+    setMaxAnisotropy(Math.min(16, this.renderer.capabilities.getMaxAnisotropy()));
 
     this.scene = new Scene();
     this.camera = new PerspectiveCamera(30, 1, 0.05, 30);

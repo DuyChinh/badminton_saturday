@@ -7,8 +7,10 @@ import {
   WebGLRenderer,
   Color,
   Fog,
+  AmbientLight,
   HemisphereLight,
   DirectionalLight,
+  SpotLight,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -16,6 +18,7 @@ import {
   CapsuleGeometry,
   SphereGeometry,
   CylinderGeometry,
+  LatheGeometry,
   BoxGeometry,
   PlaneGeometry,
   TorusGeometry,
@@ -24,9 +27,9 @@ import {
   CanvasTexture,
   SRGBColorSpace,
   RepeatWrapping,
+  Vector2,
   Vector3,
   Quaternion,
-  Matrix4,
   InstancedMesh,
   Object3D,
   BufferGeometry,
@@ -40,9 +43,9 @@ import {
   Sprite,
   SpriteMaterial,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, NET_H, SHORT_SERVICE, DOUBLES_LONG_SERVICE, SINGLES_Z, DOUBLES_Z } from './physics.js';
 import { SHOT_INFO } from './shots.js';
-import { P } from './engine.js';
 import { PlayerRig, gearLook, stagePose, setMaxAnisotropy, WAIST } from './athleteRig.js';
 
 export { PlayerRig, PlayerRig as Athlete, gearLook, stagePose };
@@ -70,6 +73,808 @@ function textTexture(w, h, draw) {
   return t;
 }
 
+// ------------------------------------------------------------------ Tournament Officials & Chairs
+
+function buildUmpireChair(tabletTex) {
+  const frameM = new MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.36, metalness: 0.42 });
+  const rubberM = new MeshStandardMaterial({ color: '#1E293B', roughness: 0.88 });
+  const padM = new MeshStandardMaterial({ color: '#2563eb', roughness: 0.68, metalness: 0.0 });
+  const trimM = new MeshStandardMaterial({ color: '#f8fafc', roughness: 0.45, metalness: 0.1 });
+  const deskM = new MeshStandardMaterial({ color: '#94a3b8', roughness: 0.42, metalness: 0.35 });
+
+  const chair = new Group();
+  const seatY = 1.46;
+
+  // 4 sturdy splayed tubular A-frame legs (wider at bottom for BWF stability)
+  const legDefs = [
+    [-0.27, -0.25, -0.35, -0.34],
+    [0.27, -0.25, 0.35, -0.34],
+    [-0.27, 0.25, -0.33, 0.34],
+    [0.27, 0.25, 0.33, 0.34],
+  ];
+  const legGeo = new CylinderGeometry(0.022, 0.024, 1, 8);
+  const footGeo = new CylinderGeometry(0.036, 0.04, 0.03, 8);
+  const vA = new Vector3();
+  const vB = new Vector3();
+  const vDir = new Vector3();
+  const qLeg = new Quaternion();
+
+  for (const [tx, tz, bx, bz] of legDefs) {
+    vA.set(bx, 0.015, bz);
+    vB.set(tx, seatY, tz);
+    const len = vA.distanceTo(vB);
+    vDir.subVectors(vB, vA).normalize();
+    qLeg.setFromUnitVectors(UP, vDir);
+    const leg = new Mesh(legGeo, frameM);
+    leg.position.copy(vA).add(vB).multiplyScalar(0.5);
+    leg.scale.set(1, len, 1);
+    leg.quaternion.copy(qLeg);
+    leg.castShadow = true;
+    chair.add(leg);
+
+    const foot = new Mesh(footGeo, rubberM);
+    foot.position.set(bx, 0.015, bz);
+    chair.add(foot);
+  }
+
+  // Horizontal cross-bracing on left, right, and rear
+  const braceH = [0.42, 0.92];
+  for (const bh of braceH) {
+    const t = bh / seatY;
+    const xW = lerp(0.68, 0.54, t);
+    const zW = lerp(0.68, 0.50, t);
+    const sideBarGeo = new CylinderGeometry(0.014, 0.014, zW, 6);
+    for (const sx of [-1, 1]) {
+      const sb = new Mesh(sideBarGeo, frameM);
+      sb.rotation.x = Math.PI / 2;
+      sb.position.set(sx * (xW / 2), bh, 0);
+      chair.add(sb);
+    }
+  }
+
+  // Built-in 5-rung climbing ladder on the rear face (-Z away from court)
+  for (let r = 0; r < 5; r++) {
+    const ry = 0.24 + r * 0.24;
+    const t = ry / seatY;
+    const wBar = lerp(0.70, 0.54, t);
+    const rz = -lerp(0.34, 0.25, t);
+    const rung = new Mesh(new CylinderGeometry(0.015, 0.015, wBar, 6), frameM);
+    rung.rotation.z = Math.PI / 2;
+    rung.position.set(0, ry, rz);
+    chair.add(rung);
+  }
+
+  // Elevated footrest bar in front (+Z toward court)
+  const footRest = new Mesh(new BoxGeometry(0.54, 0.035, 0.14), deskM);
+  footRest.position.set(0, 0.88, 0.34);
+  chair.add(footRest);
+
+  // Padded ergonomic seat cushion + tall contoured backrest + subtle BWF accent trim
+  const seat = new Mesh(new BoxGeometry(0.56, 0.08, 0.50), padM);
+  seat.position.set(0, seatY, 0);
+  seat.castShadow = true;
+  chair.add(seat);
+
+  const back = new Mesh(new BoxGeometry(0.54, 0.56, 0.07), padM);
+  back.position.set(0, seatY + 0.31, -0.24);
+  back.rotation.x = -0.08;
+  back.castShadow = true;
+  chair.add(back);
+
+  const backTrim = new Mesh(new BoxGeometry(0.545, 0.035, 0.075), trimM);
+  backTrim.position.set(0, seatY + 0.56, -0.26);
+  chair.add(backTrim);
+
+  // Armrests on both sides
+  for (const sx of [-1, 1]) {
+    const post = new Mesh(new CylinderGeometry(0.015, 0.015, 0.26, 6), frameM);
+    post.position.set(sx * 0.28, seatY + 0.13, 0.10);
+    chair.add(post);
+    const arm = new Mesh(new BoxGeometry(0.06, 0.035, 0.44), padM);
+    arm.position.set(sx * 0.28, seatY + 0.26, -0.02);
+    chair.add(arm);
+  }
+
+  // Front scoring desk tray + angled digital scoring tablet + gooseneck mic + bottle
+  const tray = new Mesh(new BoxGeometry(0.62, 0.035, 0.24), deskM);
+  tray.position.set(0, seatY + 0.29, 0.30);
+  chair.add(tray);
+
+  const tabletBezel = new Mesh(new BoxGeometry(0.28, 0.02, 0.20), rubberM);
+  tabletBezel.position.set(0, seatY + 0.34, 0.30);
+  tabletBezel.rotation.x = -0.34;
+  chair.add(tabletBezel);
+
+  const tabletScreen = new Mesh(
+    new PlaneGeometry(0.25, 0.17),
+    new MeshBasicMaterial({ map: tabletTex, toneMapped: false })
+  );
+  tabletScreen.position.set(0, seatY + 0.352, 0.295);
+  tabletScreen.rotation.x = -Math.PI / 2 - 0.34;
+  chair.add(tabletScreen);
+
+  // Small microphone stand on right edge of tray
+  const micStem = new Mesh(new CylinderGeometry(0.005, 0.006, 0.18, 5), frameM);
+  micStem.position.set(-0.24, seatY + 0.38, 0.27);
+  micStem.rotation.x = -0.25;
+  chair.add(micStem);
+  const micHead = new Mesh(new SphereGeometry(0.016, 6, 5), rubberM);
+  micHead.position.set(-0.24, seatY + 0.46, 0.24);
+  chair.add(micHead);
+
+  // Small water bottle on left edge of tray
+  const bottle = new Mesh(new CylinderGeometry(0.026, 0.028, 0.15, 7), trimM);
+  bottle.position.set(0.24, seatY + 0.38, 0.30);
+  chair.add(bottle);
+
+  return chair;
+}
+
+// Shared low BWF folding judge chair assets (silver tubular frame + royal blue cushions)
+function createOfficialChairAssets() {
+  return {
+    chairFrameM: new MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.38, metalness: 0.42 }),
+    chairSeatM: new MeshStandardMaterial({ color: '#2563eb', roughness: 0.72, metalness: 0.0 }),
+    chairTrimM: new MeshStandardMaterial({ color: '#f8fafc', roughness: 0.5, metalness: 0.1 }),
+    legGeo: new CylinderGeometry(0.016, 0.016, 0.48, 6),
+    seatGeo: new BoxGeometry(0.48, 0.048, 0.45),
+    backGeo: new BoxGeometry(0.46, 0.44, 0.048),
+    backTrimGeo: new BoxGeometry(0.465, 0.028, 0.054),
+  };
+}
+
+function buildLowJudgeChair(A) {
+  const chair = new Group();
+  const seatY = 0.47;
+  for (const [dx, dz] of [
+    [-0.21, -0.19],
+    [0.21, -0.19],
+    [-0.21, 0.19],
+    [0.21, 0.19],
+  ]) {
+    const leg = new Mesh(A.legGeo, A.chairFrameM);
+    leg.position.set(dx, seatY / 2, dz);
+    chair.add(leg);
+  }
+  const seat = new Mesh(A.seatGeo, A.chairSeatM);
+  seat.position.set(0, seatY, 0);
+  seat.castShadow = !isMobile;
+  chair.add(seat);
+
+  const back = new Mesh(A.backGeo, A.chairSeatM);
+  back.position.set(0, seatY + 0.24, -0.21);
+  back.rotation.x = -0.08;
+  chair.add(back);
+
+  const trim = new Mesh(A.backTrimGeo, A.chairTrimM);
+  trim.position.set(0, seatY + 0.44, -0.225);
+  chair.add(trim);
+  return chair;
+}
+
+// ------------------------------------------------------------------ Manual 3D Flip Scoreboard & Table
+
+function makeFlipCardTexture(val, bgHex, borderHex, isSet) {
+  const w = isSet ? 128 : 256;
+  const h = isSet ? 192 : 300;
+  return textTexture(w, h, (g, cw, ch) => {
+    g.fillStyle = bgHex;
+    g.fillRect(0, 0, cw, ch);
+    // Subtle card gradient sheen & binder holes at top
+    const grd = g.createLinearGradient(0, 0, 0, ch);
+    grd.addColorStop(0, 'rgba(255,255,255,0.16)');
+    grd.addColorStop(0.48, 'rgba(255,255,255,0.02)');
+    grd.addColorStop(0.5, 'rgba(0,0,0,0.22)');
+    grd.addColorStop(1, 'rgba(0,0,0,0.08)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, cw, ch);
+
+    g.strokeStyle = borderHex;
+    g.lineWidth = isSet ? 6 : 8;
+    g.strokeRect(4, 4, cw - 8, ch - 8);
+
+    // Top ring holes
+    g.fillStyle = '#0f172a';
+    const holeR = isSet ? 7 : 10;
+    for (const hx of [cw * 0.28, cw * 0.72]) {
+      g.beginPath();
+      g.arc(hx, isSet ? 18 : 22, holeR, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Crisp bold score numeral
+    const txt = isSet ? String(val) : String(val).padStart(2, '0');
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `900 ${isSet ? 106 : 162}px ${FONT}`;
+    g.shadowColor = 'rgba(0,0,0,0.45)';
+    g.shadowBlur = 10;
+    g.fillText(txt, cw / 2, ch * 0.56);
+    g.shadowBlur = 0;
+  });
+}
+
+function buildFlipScoreboard() {
+  const root = new Group();
+  const frameM = new MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.36, metalness: 0.45 });
+  const deskM = new MeshStandardMaterial({ color: '#1e293b', roughness: 0.55, metalness: 0.2 });
+  const accentM = new MeshStandardMaterial({ color: '#10b981', roughness: 0.4, metalness: 0.15 });
+  const boardBodyM = new MeshStandardMaterial({ color: '#0f172a', roughness: 0.55, metalness: 0.25 });
+  const ringM = new MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.25, metalness: 0.75 });
+  const cardBackM = new MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.7, metalness: 0.0 });
+
+  // Small official scorer table (1.16m x 0.54m, top at y = 0.74m)
+  const tableH = 0.74;
+  const legGeo = new CylinderGeometry(0.017, 0.017, tableH, 6);
+  for (const [lx, lz] of [
+    [-0.52, -0.22],
+    [0.52, -0.22],
+    [-0.52, 0.22],
+    [0.52, 0.22],
+  ]) {
+    const leg = new Mesh(legGeo, frameM);
+    leg.position.set(lx, tableH / 2, lz);
+    root.add(leg);
+  }
+  const top = new Mesh(new BoxGeometry(1.18, 0.042, 0.54), deskM);
+  top.position.set(0, tableH, 0);
+  top.castShadow = !isMobile;
+  top.receiveShadow = true;
+  root.add(top);
+
+  const frontSkirt = new Mesh(new BoxGeometry(1.12, 0.26, 0.025), deskM);
+  frontSkirt.position.set(0, tableH - 0.15, 0.24);
+  root.add(frontSkirt);
+
+  const frontTrim = new Mesh(new BoxGeometry(1.12, 0.03, 0.03), accentM);
+  frontTrim.position.set(0, tableH - 0.04, 0.245);
+  root.add(frontTrim);
+
+  // Desktop manual flip-scoreboard A-frame resting cleanly on front of table
+  const boardGroup = new Group();
+  boardGroup.position.set(0, tableH + 0.021, 0.06);
+  root.add(boardGroup);
+
+  const basePlate = new Mesh(new BoxGeometry(1.02, 0.024, 0.26), boardBodyM);
+  basePlate.position.set(0, 0.012, 0);
+  boardGroup.add(basePlate);
+
+  // Tilted A-frame panels (front tilted slightly back so elevated camera reads scores effortlessly)
+  const tilt = -0.18;
+  const frontFrame = new Group();
+  frontFrame.position.set(0, 0.22, 0.03);
+  frontFrame.rotation.x = tilt;
+  boardGroup.add(frontFrame);
+
+  const backing = new Mesh(new BoxGeometry(0.98, 0.42, 0.028), boardBodyM);
+  backing.castShadow = !isMobile;
+  frontFrame.add(backing);
+
+  const rearProp = new Mesh(new BoxGeometry(0.96, 0.41, 0.022), boardBodyM);
+  rearProp.position.set(0, 0.21, -0.055);
+  rearProp.rotation.x = 0.24;
+  boardGroup.add(rearProp);
+
+  // Metallic binder rings along top spine
+  const ringGeo = new TorusGeometry(0.022, 0.0045, 6, 14);
+  for (const rx of [-0.39, -0.23, -0.10, -0.04, 0.04, 0.10, 0.23, 0.39]) {
+    const ring = new Mesh(ringGeo, ringM);
+    ring.position.set(rx, 0.215, 0.005);
+    ring.rotation.y = Math.PI / 2;
+    frontFrame.add(ring);
+  }
+
+  // "SETS" label plate below the 2 small set cards
+  const setsLabelTex = textTexture(160, 44, (g, w, h) => {
+    g.fillStyle = '#0f172a';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#94a3b8';
+    g.font = `800 22px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('VÁN · SETS', w / 2, h / 2 + 1);
+  });
+  const setsLabel = new Mesh(
+    new PlaneGeometry(0.24, 0.065),
+    new MeshBasicMaterial({ map: setsLabelTex, toneMapped: false })
+  );
+  setsLabel.position.set(0, -0.135, 0.017);
+  frontFrame.add(setsLabel);
+
+  const texCache = new Map();
+  const getTex = (slotKey, val, bgHex, borderHex, isSet) => {
+    const k = `${slotKey}:${val}`;
+    if (!texCache.has(k)) texCache.set(k, makeFlipCardTexture(val, bgHex, borderHex, isSet));
+    return texCache.get(k);
+  };
+
+  // Build 4 physical flip-card slots: Blue big (p0), Blue set (g0), Red set (g1), Red big (p1)
+  const slotDefs = [
+    { key: 'p0', x: -0.31, y: -0.01, w: 0.30, h: 0.35, bg: '#1d4ed8', border: '#60a5fa', isSet: false },
+    { key: 'g0', x: -0.068, y: 0.045, w: 0.125, h: 0.21, bg: '#1e3a8a', border: '#93c5fd', isSet: true },
+    { key: 'g1', x: 0.068, y: 0.045, w: 0.125, h: 0.21, bg: '#991b1b', border: '#fca5a5', isSet: true },
+    { key: 'p1', x: 0.31, y: -0.01, w: 0.30, h: 0.35, bg: '#dc2626', border: '#fca5a5', isSet: false },
+  ];
+
+  const slots = {};
+  for (const def of slotDefs) {
+    const initTex = getTex(def.key, 0, def.bg, def.border, def.isSet);
+    const backMat = new MeshStandardMaterial({ map: initTex, roughness: 0.55, metalness: 0.0 });
+    const frontMat = new MeshStandardMaterial({ map: initTex, roughness: 0.55, metalness: 0.0 });
+
+    const backMesh = new Mesh(new PlaneGeometry(def.w, def.h), backMat);
+    backMesh.position.set(def.x, def.y, 0.017);
+    frontFrame.add(backMesh);
+
+    // Top-hinged pivot so card physically flips upward over the binder rings via rotation.x
+    const flipPivot = new Group();
+    flipPivot.position.set(def.x, def.y + def.h / 2, 0.022);
+    frontFrame.add(flipPivot);
+
+    const frontMesh = new Mesh(new PlaneGeometry(def.w, def.h), frontMat);
+    frontMesh.position.set(0, -def.h / 2, 0.001);
+    flipPivot.add(frontMesh);
+
+    const rearMesh = new Mesh(new PlaneGeometry(def.w, def.h), cardBackM);
+    rearMesh.position.set(0, -def.h / 2, -0.001);
+    rearMesh.rotation.y = Math.PI;
+    flipPivot.add(rearMesh);
+
+    slots[def.key] = {
+      def,
+      value: 0,
+      target: 0,
+      flipping: false,
+      t: 0,
+      dur: 0.44,
+      backMat,
+      frontMat,
+      flipPivot,
+    };
+  }
+
+  const triggerSlot = (key, nextVal) => {
+    const s = slots[key];
+    if (!s || s.target === nextVal) return false;
+    const prevVal = s.target;
+    s.target = nextVal;
+    s.backMat.map = getTex(s.def.key, nextVal, s.def.bg, s.def.border, s.def.isSet);
+    s.backMat.needsUpdate = true;
+    s.frontMat.map = getTex(s.def.key, prevVal, s.def.bg, s.def.border, s.def.isSet);
+    s.frontMat.needsUpdate = true;
+    s.flipping = true;
+    s.t = 0;
+    s.flipPivot.rotation.x = 0;
+    return true;
+  };
+
+  return {
+    root,
+    setScore(p0, p1, g0, g1) {
+      const f0 = triggerSlot('p0', p0) || triggerSlot('g0', g0);
+      const f1 = triggerSlot('p1', p1) || triggerSlot('g1', g1);
+      if (f0) return 0;
+      if (f1) return 1;
+      return -1;
+    },
+    update(dt) {
+      for (const s of Object.values(slots)) {
+        if (!s.flipping) continue;
+        s.t += dt;
+        const u = Math.min(1, s.t / s.dur);
+        // Smooth ease-in-out physical card flip up and over the top rings
+        const eased = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+        s.flipPivot.rotation.x = -eased * Math.PI;
+        if (u >= 1) {
+          s.flipping = false;
+          s.value = s.target;
+          s.flipPivot.rotation.x = 0;
+          s.frontMat.map = getTex(s.def.key, s.target, s.def.bg, s.def.border, s.def.isSet);
+          s.frontMat.needsUpdate = true;
+        }
+      }
+    },
+    dispose() {
+      setsLabelTex.dispose();
+      for (const tex of texCache.values()) tex.dispose();
+      texCache.clear();
+    },
+  };
+}
+
+// ------------------------------------------------------------------ Digital Arena LED Scoreboard
+
+function buildDigitalScoreboard() {
+  const root = new Group();
+  const pillarM = new MeshStandardMaterial({ color: '#1e293b', roughness: 0.4, metalness: 0.65 });
+  const cabinetM = new MeshStandardMaterial({ color: '#0f172a', roughness: 0.45, metalness: 0.55 });
+  const bezelM = new MeshStandardMaterial({ color: '#334155', roughness: 0.35, metalness: 0.6 });
+  const glowTrimM = new MeshBasicMaterial({ color: '#10b981', toneMapped: false });
+
+  // Two freestanding dark metallic columns rising from arena floor (straddling the LED ribbon cleanly)
+  const colH = 2.66;
+  const colGeo = new BoxGeometry(0.16, colH, 0.16);
+  const footGeo = new BoxGeometry(0.36, 0.06, 0.36);
+  for (const cx of [-1.72, 1.72]) {
+    const col = new Mesh(colGeo, pillarM);
+    col.position.set(cx, colH / 2, -0.08);
+    root.add(col);
+    const foot = new Mesh(footGeo, bezelM);
+    foot.position.set(cx, 0.03, -0.08);
+    root.add(foot);
+  }
+
+  // Main LED scoreboard cabinet centered at y = 1.84m (bottom y = 1.06m, cleanly above 0.76m ribbon)
+  const boardY = 1.84;
+  const cabW = 4.66;
+  const cabH = 1.56;
+  const cabinet = new Mesh(new BoxGeometry(cabW, cabH, 0.24), cabinetM);
+  cabinet.position.set(0, boardY, 0);
+  cabinet.castShadow = !isMobile;
+  root.add(cabinet);
+
+  // Subtle metallic frame edges + glowing emerald LED top/bottom bars
+  const trimTop = new Mesh(new BoxGeometry(cabW + 0.04, 0.045, 0.26), glowTrimM);
+  trimTop.position.set(0, boardY + cabH / 2 + 0.015, 0);
+  root.add(trimTop);
+  const trimBot = new Mesh(new BoxGeometry(cabW + 0.04, 0.045, 0.26), glowTrimM);
+  trimBot.position.set(0, boardY - cabH / 2 - 0.015, 0);
+  root.add(trimBot);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 336;
+  const ctx = canvas.getContext('2d');
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+
+  const screen = new Mesh(
+    new PlaneGeometry(4.42, 1.38),
+    new MeshBasicMaterial({ map: tex, toneMapped: false })
+  );
+  screen.position.set(0, boardY, 0.126);
+  root.add(screen);
+
+  const state = {
+    names: ['Bạn', 'Đối thủ'],
+    p0: 0,
+    p1: 0,
+    g0: 0,
+    g1: 0,
+    server: 0,
+    flash0: 0,
+    flash1: 0,
+    dirty: true,
+  };
+
+  const fitName = (g, txt, maxW) => {
+    const s = String(txt || '').trim() || 'PLAYER';
+    if (g.measureText(s).width <= maxW) return s;
+    let out = s;
+    while (out.length > 2 && g.measureText(`${out}…`).width > maxW) out = out.slice(0, -1);
+    return `${out}…`;
+  };
+
+  const redraw = () => {
+    const g = ctx;
+    const w = canvas.width;
+    const h = canvas.height;
+
+    // Deep LED matrix background
+    g.fillStyle = '#040911';
+    g.fillRect(0, 0, w, h);
+
+    // Subtle LED scanlines
+    g.fillStyle = 'rgba(255,255,255,0.025)';
+    for (let y = 0; y < h; y += 6) g.fillRect(0, y, w, 2);
+
+    // Outer emerald LED border
+    g.strokeStyle = '#10b981';
+    g.lineWidth = 6;
+    g.strokeRect(8, 8, w - 16, h - 16);
+
+    // Top arena header bar
+    g.fillStyle = '#081b1a';
+    g.fillRect(14, 14, w - 28, 52);
+    g.fillStyle = '#34d399';
+    g.font = `800 24px ${FONT}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('SATURDAY ARENA  ·  LIVE DIGITAL SCOREBOARD', w / 2, 41);
+
+    // Left (Player 0) & Right (Opponent 1) name headers + serving dot
+    const drawSide = (idx, x0, panelW, accentHex, flashK) => {
+      const cx = x0 + panelW / 2;
+      const isSrv = state.server === idx;
+      const scoreVal = idx === 0 ? state.p0 : state.p1;
+
+      // Name bar
+      g.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      g.fillRect(x0, 78, panelW, 56);
+      g.fillStyle = accentHex;
+      g.fillRect(x0, 78, 8, 56);
+
+      // Serving glowing dot
+      if (isSrv) {
+        g.save();
+        g.shadowColor = '#facc15';
+        g.shadowBlur = 16;
+        g.fillStyle = '#facc15';
+        g.beginPath();
+        g.arc(x0 + 30, 106, 10, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+      } else {
+        g.fillStyle = 'rgba(148,163,184,0.22)';
+        g.beginPath();
+        g.arc(x0 + 30, 106, 8, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      g.fillStyle = '#f8fafc';
+      g.font = `800 30px ${FONT}`;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      const label = fitName(g, state.names[idx], panelW - (isSrv ? 132 : 62));
+      g.fillText(label, x0 + 50, 107);
+
+      if (isSrv) {
+        g.fillStyle = '#fde047';
+        g.font = `800 16px ${FONT}`;
+        g.textAlign = 'right';
+        g.fillText('GIAO', x0 + panelW - 14, 107);
+      }
+
+      // Main LED score cell
+      const boxY = 146;
+      const boxH = 166;
+      g.fillStyle = flashK > 0.01 ? `rgba(250, 204, 21, ${0.28 * flashK})` : '#02060d';
+      g.fillRect(x0, boxY, panelW, boxH);
+      g.strokeStyle = flashK > 0.01 ? '#fde047' : 'rgba(52, 211, 153, 0.55)';
+      g.lineWidth = flashK > 0.01 ? 5 : 3;
+      g.strokeRect(x0 + 1.5, boxY + 1.5, panelW - 3, boxH - 3);
+
+      // Giant bright golden-white LED digits
+      g.save();
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `900 132px "JetBrains Mono", ${FONT}`;
+      g.shadowColor = flashK > 0.01 ? '#fde047' : 'rgba(250, 204, 21, 0.65)';
+      g.shadowBlur = 18 + flashK * 24;
+      g.fillStyle = flashK > 0.01 ? '#ffffff' : '#fef08a';
+      g.fillText(String(scoreVal).padStart(2, '0'), cx, boxY + boxH / 2 + 5);
+      g.restore();
+    };
+
+    drawSide(0, 28, 396, '#10b981', state.flash0);
+    drawSide(1, w - 28 - 396, 396, '#f97316', state.flash1);
+
+    // Center SETS / VÁN column
+    const midX = w / 2;
+    g.fillStyle = '#071722';
+    g.fillRect(midX - 74, 96, 148, 216);
+    g.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+    g.lineWidth = 3;
+    g.strokeRect(midX - 74, 96, 148, 216);
+
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#38bdf8';
+    g.font = `800 22px ${FONT}`;
+    g.fillText('VÁN · SETS', midX, 128);
+
+    g.fillStyle = '#ffffff';
+    g.font = `900 68px "JetBrains Mono", ${FONT}`;
+    g.fillText(`${state.g0} - ${state.g1}`, midX, 208);
+
+    g.fillStyle = '#34d399';
+    g.font = `800 20px ${FONT}`;
+    g.fillText('VS', midX, 280);
+
+    tex.needsUpdate = true;
+    state.dirty = false;
+  };
+
+  redraw();
+
+  return {
+    root,
+    setNames(names) {
+      const n0 = names?.[0] || 'Bạn';
+      const n1 = names?.[1] || 'Đối thủ';
+      if (state.names[0] !== n0 || state.names[1] !== n1) {
+        state.names = [n0, n1];
+        state.dirty = true;
+      }
+    },
+    sync(p0, p1, g0, g1, server) {
+      if (p0 > state.p0 || g0 > state.g0) state.flash0 = 1.0;
+      if (p1 > state.p1 || g1 > state.g1) state.flash1 = 1.0;
+      if (p0 !== state.p0 || p1 !== state.p1 || g0 !== state.g0 || g1 !== state.g1 || server !== state.server) {
+        state.p0 = p0;
+        state.p1 = p1;
+        state.g0 = g0;
+        state.g1 = g1;
+        state.server = server;
+        state.dirty = true;
+      }
+    },
+    update(dt) {
+      if (state.flash0 > 0) {
+        state.flash0 = Math.max(0, state.flash0 - dt * 1.25);
+        state.dirty = true;
+      }
+      if (state.flash1 > 0) {
+        state.flash1 = Math.max(0, state.flash1 - dt * 1.25);
+        state.dirty = true;
+      }
+      if (state.dirty) redraw();
+    },
+    dispose() {
+      tex.dispose();
+    },
+  };
+}
+
+// ------------------------------------------------------------------ Sculpted Seated Human Crowd Geometries (60 FPS InstancedMesh)
+
+function prepCrowdPart(geo) {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  if (!g.attributes.normal) g.computeVertexNormals();
+  geo.dispose();
+  return g;
+}
+
+function buildCrowdGeometries() {
+  // 1) Seated human lower body: sculpted hips/pelvis + bent thighs + knees + calves + shoes (static matrix!)
+  const legParts = [];
+  const pelvis = new CapsuleGeometry(0.115, 0.08, 3, 7);
+  pelvis.rotateZ(Math.PI / 2);
+  pelvis.scale(1.0, 0.72, 0.85);
+  pelvis.translate(0, 0.085, -0.02);
+  legParts.push(prepCrowdPart(pelvis));
+
+  for (const sx of [-1, 1]) {
+    const thigh = new CylinderGeometry(0.068, 0.056, 0.34, 7);
+    thigh.rotateX(Math.PI / 2);
+    thigh.translate(sx * 0.092, 0.095, 0.13);
+    legParts.push(prepCrowdPart(thigh));
+
+    const knee = new SphereGeometry(0.057, 7, 6);
+    knee.translate(sx * 0.092, 0.092, 0.29);
+    legParts.push(prepCrowdPart(knee));
+
+    const calf = new CylinderGeometry(0.052, 0.038, 0.35, 7);
+    calf.translate(sx * 0.092, -0.085, 0.305);
+    legParts.push(prepCrowdPart(calf));
+
+    const shoe = new CapsuleGeometry(0.036, 0.10, 2, 6);
+    shoe.rotateX(Math.PI / 2);
+    shoe.scale(1.05, 0.78, 1.0);
+    shoe.translate(sx * 0.092, -0.255, 0.355);
+    legParts.push(prepCrowdPart(shoe));
+  }
+  const legsGeo = mergeGeometries(legParts, false);
+  for (const p of legParts) p.dispose();
+
+  // 2) Anatomical sculpted torso + sloped shoulders + short-sleeve caps (NO boxy rectangles!)
+  const torsoParts = [];
+  const profile = [
+    new Vector2(0.001, -0.15),
+    new Vector2(0.125, -0.14),
+    new Vector2(0.120, -0.04),
+    new Vector2(0.145, 0.06),
+    new Vector2(0.160, 0.14),
+    new Vector2(0.148, 0.20),
+    new Vector2(0.072, 0.24),
+    new Vector2(0.001, 0.245),
+  ];
+  const trunk = new LatheGeometry(profile, 10);
+  trunk.scale(1.16, 1.0, 0.78);
+  torsoParts.push(prepCrowdPart(trunk));
+
+  for (const sx of [-1, 1]) {
+    const deltoid = new SphereGeometry(0.062, 7, 6);
+    deltoid.scale(0.95, 1.0, 0.92);
+    deltoid.translate(sx * 0.172, 0.178, -0.005);
+    torsoParts.push(prepCrowdPart(deltoid));
+
+    const sleeve = new CylinderGeometry(0.052, 0.046, 0.125, 7);
+    sleeve.rotateZ(sx * 0.24);
+    sleeve.translate(sx * 0.194, 0.125, 0.0);
+    torsoParts.push(prepCrowdPart(sleeve));
+  }
+  const torsoGeo = mergeGeometries(torsoParts, false);
+  for (const p of torsoParts) p.dispose();
+
+  // 3) Anatomical human head: neck + cranium + jawline + nose bridge + ears
+  const headParts = [];
+  const neck = new CylinderGeometry(0.042, 0.052, 0.09, 7);
+  neck.translate(0, -0.085, -0.006);
+  headParts.push(prepCrowdPart(neck));
+
+  const cranium = new SphereGeometry(0.094, 10, 8);
+  cranium.scale(0.92, 1.05, 0.98);
+  cranium.translate(0, 0.012, 0);
+  headParts.push(prepCrowdPart(cranium));
+
+  const jaw = new SphereGeometry(0.066, 8, 6);
+  jaw.scale(0.84, 0.88, 0.94);
+  jaw.translate(0, -0.032, 0.018);
+  headParts.push(prepCrowdPart(jaw));
+
+  const nose = new SphereGeometry(0.016, 5, 4);
+  nose.translate(0, -0.004, 0.092);
+  headParts.push(prepCrowdPart(nose));
+
+  for (const sx of [-1, 1]) {
+    const ear = new SphereGeometry(0.020, 6, 5);
+    ear.scale(0.5, 1.15, 0.72);
+    ear.translate(sx * 0.087, 0.004, -0.002);
+    headParts.push(prepCrowdPart(ear));
+  }
+  const headGeo = mergeGeometries(headParts, false);
+  for (const p of headParts) p.dispose();
+
+  // 4) Sculpted contoured human hairdo (crown + back hair + subtle front fringe)
+  const hairParts = [];
+  const crown = new SphereGeometry(0.101, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  crown.scale(0.95, 1.05, 1.02);
+  crown.translate(0, 0.018, -0.006);
+  hairParts.push(prepCrowdPart(crown));
+
+  const backHair = new SphereGeometry(0.093, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  backHair.rotateX(-0.95);
+  backHair.translate(0, 0.005, -0.018);
+  hairParts.push(prepCrowdPart(backHair));
+
+  const fringe = new SphereGeometry(0.052, 7, 5);
+  fringe.scale(1.38, 0.45, 0.62);
+  fringe.translate(0, 0.086, 0.044);
+  hairParts.push(prepCrowdPart(fringe));
+
+  const hairGeo = mergeGeometries(hairParts, false);
+  for (const p of hairParts) p.dispose();
+
+  // 5) Anatomical bent arms + hands (origin at shoulder pivot, facing +Z)
+  const buildArm = (sx) => {
+    const parts = [];
+    const upper = new CylinderGeometry(0.039, 0.033, 0.16, 7);
+    upper.rotateZ(sx * 0.14);
+    upper.translate(sx * 0.012, -0.08, 0.0);
+    parts.push(prepCrowdPart(upper));
+
+    const elbow = new SphereGeometry(0.033, 6, 5);
+    elbow.translate(sx * 0.022, -0.158, 0.005);
+    parts.push(prepCrowdPart(elbow));
+
+    const forearm = new CylinderGeometry(0.032, 0.025, 0.165, 7);
+    forearm.rotateX(-0.62);
+    forearm.translate(sx * 0.016, -0.222, 0.052);
+    parts.push(prepCrowdPart(forearm));
+
+    const hand = new SphereGeometry(0.030, 6, 5);
+    hand.scale(0.75, 1.1, 0.95);
+    hand.translate(sx * 0.012, -0.292, 0.104);
+    parts.push(prepCrowdPart(hand));
+
+    const merged = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    return merged;
+  };
+
+  return {
+    legsGeo,
+    torsoGeo,
+    headGeo,
+    hairGeo,
+    armLGeo: buildArm(1),
+    armRGeo: buildArm(-1),
+  };
+}
+
 // ------------------------------------------------------------------ renderer
 
 export class Renderer3D {
@@ -80,7 +885,7 @@ export class Renderer3D {
     this.gl = new WebGLRenderer({ antialias: !isMobile || (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance' });
     this.gl.outputColorSpace = SRGBColorSpace;
     this.gl.toneMapping = ACESFilmicToneMapping;
-    this.gl.toneMappingExposure = 1.18;
+    this.gl.toneMappingExposure = 1.3;
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = PCFSoftShadowMap;
     setMaxAnisotropy(this.gl.capabilities.getMaxAnisotropy());
@@ -105,6 +910,12 @@ export class Renderer3D {
     this.flashColor = '255,255,255';
     this.excite = 0.1;
     this.crowdWave = 0;
+    this.crowdFrame = 0;
+    this.umpireSignal = { dir: 0, t: 0 };
+    this.officials = [];
+    this.officialFrame = 0;
+    this.lastScoreKey = '';
+    this.crowdFlashes = [];
     this.texts = [];
     this.names = ['Bạn', 'Đối thủ'];
     this.colors = ['#10B981', '#FF7A45'];
@@ -134,6 +945,7 @@ export class Renderer3D {
     ];
     for (const a of this.athletes) this.scene.add(a.root);
     for (const r of this.playerRings || []) r.material.color.set(this.colors[this.playerRings.indexOf(r)]);
+    this.digitalBoard?.setNames(names);
   }
 
   resize(w, h, dpr) {
@@ -158,8 +970,24 @@ export class Renderer3D {
   }
 
   dispose() {
+    for (const a of this.athletes || []) {
+      this.scene.remove(a.root);
+      a.dispose();
+    }
+    if (this.umpire) {
+      this.scene.remove(this.umpire.root);
+      this.umpire.dispose();
+    }
+    for (const off of this.officials || []) {
+      if (off.rig) {
+        this.scene.remove(off.rig.root);
+        off.rig.dispose();
+      }
+    }
+    this.flipScoreboard?.dispose();
+    this.digitalBoard?.dispose();
     this.scene.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
+      if (o.geometry && !o.isSkinnedMesh) o.geometry.dispose();
       if (o.material) {
         const ms = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of ms) {
@@ -169,6 +997,7 @@ export class Renderer3D {
       }
     });
     this.ledTex?.dispose();
+    this.tabletTex?.dispose();
     this.gl.dispose();
     this.gl.forceContextLoss();
     this.gl.domElement.remove();
@@ -179,12 +1008,15 @@ export class Renderer3D {
 
   buildScene() {
     const S = this.scene;
-    S.background = new Color('#08101C');
-    S.fog = new Fog('#08101C', 26, 52);
+    S.background = new Color('#0F172A');
+    // Soft arena depth fog pushed well behind the stands so bleachers & crowd stay bright and clear
+    S.fog = new Fog('#0F172A', 30, 68);
 
-    // Balanced stadium lighting illuminating BOTH near-court Player and far-court Opponent sharply
-    S.add(new HemisphereLight('#FFFFFF', '#355E4E', 1.55));
-    const sun = new DirectionalLight('#FFFFFF', 2.25);
+    // Bright, even BWF broadcast lighting: illuminates athlete skin, jerseys, stands, and officials cleanly
+    S.add(new HemisphereLight(0xffffff, 0xbbe8d0, 1.3));
+    S.add(new AmbientLight(0xffffff, 0.7));
+
+    const sun = new DirectionalLight('#FFFFFF', 1.25);
     sun.position.set(-5, 16, 5);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
@@ -194,27 +1026,39 @@ export class Renderer3D {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.02;
     S.add(sun, sun.target);
-    // Counter directional light illuminating far-side opponent & front of players evenly
-    const fill = new DirectionalLight('#F8FAFC', 1.15);
-    fill.position.set(9, 12, -5);
-    S.add(fill);
-    // Soft rear camera fill so foreground player's jersey back & umpire remain crisp and readable
-    const backFill = new DirectionalLight('#E0F2FE', 0.65);
-    backFill.position.set(-10, 8, -4);
-    S.add(backFill);
 
-    // arena floor
+    // Camera-side angled directional key light: lights local player's back jersey AND Bot's face/chest
+    const camFill = new DirectionalLight(0xffffff, 1.0);
+    camFill.position.set(-11, 7.5, 2.5);
+    camFill.target.position.set(0, 1.0, 0);
+    S.add(camFill, camFill.target);
+
+    // 2 Overhead BWF Broadcast Spotlights gently highlighting both court halves (no extra shadow maps -> 60 FPS)
+    for (const sx of [-3.1, 3.1]) {
+      const spot = new SpotLight('#FFFDF7', 18, 24, 0.78, 0.8, 1.3);
+      spot.position.set(sx, 12.2, 0);
+      spot.target.position.set(sx, 0, 0);
+      spot.castShadow = false;
+      S.add(spot, spot.target);
+    }
+
+    // Subtle far-side counter fill so opponent's back and sideline officials stay well-lit
+    const fill = new DirectionalLight('#F8FAFC', 0.55);
+    fill.position.set(10, 11, -5);
+    S.add(fill);
+
+    // arena floor (darker navy surround so the emerald BWF court mat pops dramatically)
     const floorTex = textTexture(512, 512, (g, w, h) => {
-      g.fillStyle = '#1A2B3F';
+      g.fillStyle = '#0F1927';
       g.fillRect(0, 0, w, h);
       for (let i = 0; i < 64; i++) {
-        g.fillStyle = `rgba(255,255,255,${0.012 + Math.random() * 0.02})`;
+        g.fillStyle = `rgba(255,255,255,${0.008 + Math.random() * 0.015})`;
         g.fillRect(0, i * 8, w, 1);
       }
     });
     floorTex.wrapS = floorTex.wrapT = RepeatWrapping;
     floorTex.repeat.set(8, 6);
-    const floor = new Mesh(new PlaneGeometry(90, 60), new MeshStandardMaterial({ map: floorTex, roughness: 0.75 }));
+    const floor = new Mesh(new PlaneGeometry(90, 60), new MeshStandardMaterial({ map: floorTex, roughness: 0.82 }));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     S.add(floor);
@@ -303,55 +1147,160 @@ export class Renderer3D {
       S.add(base);
     }
 
-    // stands with an instanced crowd
-    const standM = new MeshStandardMaterial({ color: '#111B2A', roughness: 0.9 });
-    const seats = [];
+    // ===== STANDS & LOW-POLY ANIMATED INSTANCED CROWD =====
+    // Stands pushed outward slightly so LED boards sit flush at the foot of the bleachers,
+    // leaving wide BWF-standard sideline & baseline corridors for officials.
+    const standM = new MeshStandardMaterial({ color: '#2d3748', roughness: 0.85, metalness: 0.0 });
+    const allChairs = [];
+    const occupied = [];
     const ROWS = 6;
+    const step = isMobile ? 0.84 : 0.74;
+    const SIDE_Z0 = 7.25;
+    const FAR_X0 = 10.55;
+
     for (let r = 0; r < ROWS; r++) {
-      const hgt = (r + 1) * 0.46;
+      const hgt = (r + 1) * 0.48;
+      // Left (-Z) and Right (+Z) side stands
       for (const s of [-1, 1]) {
-        const b = new Mesh(new BoxGeometry(19, hgt, 0.86), standM);
-        b.position.set(0, hgt / 2, s * (6.9 + r * 0.86));
+        const zRow = s * (SIDE_Z0 + r * 0.88);
+        const b = new Mesh(new BoxGeometry(20.6, hgt, 0.88), standM);
+        b.position.set(0, hgt / 2, zRow);
         S.add(b);
-        for (let x = -9; x <= 9; x += 0.72) if (Math.random() > 0.12) seats.push([x + (Math.random() - 0.5) * 0.12, hgt, s * (6.9 + r * 0.86)]);
+        const baseYaw = s < 0 ? 0 : Math.PI; // facing +Z (left stand) or -Z (right stand)
+        for (let x = -9.4; x <= 9.4; x += step) {
+          const sx = x + (Math.random() - 0.5) * 0.08;
+          const seatPos = { x: sx, y: hgt, z: zRow, yaw: baseYaw, row: r };
+          allChairs.push(seatPos);
+          // Leave ~12–14% seats naturally empty
+          if (Math.random() > 0.13) occupied.push(seatPos);
+        }
       }
-      const e = new Mesh(new BoxGeometry(0.86, hgt, 14.6), standM);
-      e.position.set(10.1 + r * 0.86, hgt / 2, 0);
+      // Far end stand (+X)
+      const xRow = FAR_X0 + r * 0.88;
+      const e = new Mesh(new BoxGeometry(0.88, hgt, 15.2), standM);
+      e.position.set(xRow, hgt / 2, 0);
       S.add(e);
-      for (let z = -6.6; z <= 6.6; z += 0.72) if (Math.random() > 0.12) seats.push([10.1 + r * 0.86, hgt, z + (Math.random() - 0.5) * 0.12]);
+      const farYaw = -Math.PI / 2; // facing -X toward court
+      for (let z = -6.8; z <= 6.8; z += step) {
+        const sz = z + (Math.random() - 0.5) * 0.08;
+        const seatPos = { x: xRow, y: hgt, z: sz, yaw: farYaw, row: r };
+        allChairs.push(seatPos);
+        if (Math.random() > 0.13) occupied.push(seatPos);
+      }
     }
-    const n = seats.length;
-    const bodyM = new MeshStandardMaterial({ roughness: 0.85 });
-    const headM = new MeshStandardMaterial({ roughness: 0.8 });
-    this.crowdBodies = new InstancedMesh(new CapsuleGeometry(0.17, 0.3, 3, 8), bodyM, n);
-    this.crowdHeads = new InstancedMesh(new SphereGeometry(0.105, 8, 6), headM, n);
-    const shirts = ['#10B981', '#F2F2F2', '#FF7A45', '#2F6FED', '#FDE68A', '#E23D5A', '#1F2937', '#A78BFA', '#34D399', '#F59E0B'];
-    const skins = ['#E7B793', '#D19A73', '#B97E57', '#F0C8A8'];
+
+    // Static stadium bucket seats (2 InstancedMeshes, matrices built ONCE -> zero per-frame CPU cost)
+    const seatMat = new MeshStandardMaterial({ color: '#1a3354', roughness: 0.78, metalness: 0.0 });
+    const seatBackMat = new MeshStandardMaterial({ color: '#1e3a5f', roughness: 0.75, metalness: 0.0 });
+    const seatPanIM = new InstancedMesh(new BoxGeometry(0.46, 0.06, 0.42), seatMat, allChairs.length);
+    const seatBackIM = new InstancedMesh(new BoxGeometry(0.46, 0.36, 0.06), seatBackMat, allChairs.length);
+    const dummy = new Object3D();
+    for (let i = 0; i < allChairs.length; i++) {
+      const ch = allChairs[i];
+      const sinY = Math.sin(ch.yaw);
+      const cosY = Math.cos(ch.yaw);
+      dummy.rotation.set(0, ch.yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.position.set(ch.x, ch.y + 0.03, ch.z);
+      dummy.updateMatrix();
+      seatPanIM.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(ch.x - sinY * 0.19, ch.y + 0.21, ch.z - cosY * 0.19);
+      dummy.updateMatrix();
+      seatBackIM.setMatrixAt(i, dummy.matrix);
+    }
+    seatPanIM.instanceMatrix.needsUpdate = true;
+    seatBackIM.instanceMatrix.needsUpdate = true;
+    S.add(seatPanIM, seatBackIM);
+
+    // Sculpted seated low-poly human spectators (6 InstancedMesh layers -> locked 60 FPS!)
+    const nCrowd = occupied.length;
+    const crowdGeos = buildCrowdGeometries();
+    const legM = new MeshStandardMaterial({ roughness: 0.86, metalness: 0.0 });
+    const torsoM = new MeshStandardMaterial({ roughness: 0.76, metalness: 0.0 });
+    const headM = new MeshStandardMaterial({ roughness: 0.75, metalness: 0.0 });
+    const hairM = new MeshStandardMaterial({ roughness: 0.84, metalness: 0.0 });
+    const armM = new MeshStandardMaterial({ roughness: 0.75, metalness: 0.0 });
+
+    this.crowdLegs = new InstancedMesh(crowdGeos.legsGeo, legM, nCrowd);
+    this.crowdTorsos = new InstancedMesh(crowdGeos.torsoGeo, torsoM, nCrowd);
+    this.crowdHeads = new InstancedMesh(crowdGeos.headGeo, headM, nCrowd);
+    this.crowdHair = new InstancedMesh(crowdGeos.hairGeo, hairM, nCrowd);
+    this.crowdArmsL = new InstancedMesh(crowdGeos.armLGeo, armM, nCrowd);
+    this.crowdArmsR = new InstancedMesh(crowdGeos.armRGeo, armM, nCrowd);
+
+    // Vibrant, lively tournament spectator wardrobe
+    const vibrantShirts = [
+      '#ef4444', '#f97316', '#facc15', '#22c55e', '#38bdf8',
+      '#3b82f6', '#a855f7', '#ec4899', '#f8fafc', '#14b8a6',
+    ];
+    const pantsPalette = ['#1e293b', '#334155', '#1e3a5f', '#27272a', '#374151', '#1f2937'];
+    const skins = ['#f5cba7', '#e5b887', '#d4a373'];
+    const hairs = ['#1c1917', '#292524', '#3f2e21', '#1e293b', '#44362e'];
     const col = new Color();
-    this.crowd = seats.map((s, i) => {
-      this.crowdBodies.setColorAt(i, col.set(shirts[(Math.random() * shirts.length) | 0]).multiplyScalar(0.55));
-      this.crowdHeads.setColorAt(i, col.set(skins[(Math.random() * skins.length) | 0]).multiplyScalar(0.7));
-      return { x: s[0], y: s[1], z: s[2], ph: Math.random() * 6.28, sp: 3 + Math.random() * 4, fan: Math.random() };
+
+    this.crowd = occupied.map((s, i) => {
+      // Keep stands lively at ~82–94% of court brightness with gentle natural depth falloff
+      const rowDim = 0.94 - s.row * 0.024;
+      const sc = 0.92 + Math.random() * 0.14;
+
+      // Static seated lower body (built once -> zero per-frame CPU overhead)
+      dummy.position.set(s.x, s.y + 0.04, s.z);
+      dummy.rotation.set(0, s.yaw, 0);
+      dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix();
+      this.crowdLegs.setMatrixAt(i, dummy.matrix);
+
+      col.set(pantsPalette[(Math.random() * pantsPalette.length) | 0]).multiplyScalar(rowDim);
+      this.crowdLegs.setColorAt(i, col);
+
+      const shirtCol = vibrantShirts[(Math.random() * vibrantShirts.length) | 0];
+      col.set(shirtCol).multiplyScalar(rowDim);
+      this.crowdTorsos.setColorAt(i, col);
+
+      const skinCol = skins[(Math.random() * skins.length) | 0];
+      col.set(skinCol).multiplyScalar(Math.min(1, rowDim + 0.06));
+      this.crowdHeads.setColorAt(i, col);
+      this.crowdArmsL.setColorAt(i, col);
+      this.crowdArmsR.setColorAt(i, col);
+
+      col.set(hairs[(Math.random() * hairs.length) | 0]).multiplyScalar(Math.min(1, rowDim + 0.04));
+      this.crowdHair.setColorAt(i, col);
+
+      return {
+        x: s.x,
+        y: s.y,
+        z: s.z,
+        yaw: s.yaw,
+        sinY: Math.sin(s.yaw),
+        cosY: Math.cos(s.yaw),
+        scale: sc,
+        ph: Math.random() * 6.28,
+        sp: 2.2 + Math.random() * 2.4,
+        fan: Math.random(),
+        curHeadYaw: 0,
+      };
     });
-    S.add(this.crowdBodies, this.crowdHeads);
-    this.dummy = new Object3D();
+    this.crowdLegs.instanceMatrix.needsUpdate = true;
+    S.add(this.crowdLegs, this.crowdTorsos, this.crowdHeads, this.crowdHair, this.crowdArmsL, this.crowdArmsR);
+    this.dummy = dummy;
 
     // walls and a big screen at the far end
-    const wallM = new MeshStandardMaterial({ color: '#0C1522', roughness: 1 });
-    const far = new Mesh(new PlaneGeometry(40, 14), wallM);
-    far.position.set(16.2, 7, 0);
+    const wallM = new MeshStandardMaterial({ color: '#182234', roughness: 0.95 });
+    const far = new Mesh(new PlaneGeometry(42, 14), wallM);
+    far.position.set(16.8, 7, 0);
     far.rotation.y = -Math.PI / 2;
     S.add(far);
     for (const s of [-1, 1]) {
-      const side = new Mesh(new PlaneGeometry(50, 14), wallM);
-      side.position.set(0, 7, s * 12.6);
+      const side = new Mesh(new PlaneGeometry(52, 14), wallM);
+      side.position.set(0, 7, s * 13.2);
       side.rotation.y = s > 0 ? Math.PI : 0;
       S.add(side);
     }
     const screenTex = textTexture(1024, 384, (g, w, h) => {
       const grd = g.createLinearGradient(0, 0, w, h);
-      grd.addColorStop(0, '#062A20');
-      grd.addColorStop(1, '#0B3B2D');
+      grd.addColorStop(0, '#051F18');
+      grd.addColorStop(1, '#092D23');
       g.fillStyle = grd;
       g.fillRect(0, 0, w, h);
       g.textAlign = 'center';
@@ -366,21 +1315,35 @@ export class Renderer3D {
       g.fillText('ĐẤU CẦU THỨ BẢY · SOLO ARENA', w / 2, 330);
     });
     const screen = new Mesh(new PlaneGeometry(9, 3.4), new MeshBasicMaterial({ map: screenTex, toneMapped: false }));
-    screen.position.set(16.1, 4.9, 0);
+    screen.position.set(16.7, 5.1, 0);
     screen.rotation.y = -Math.PI / 2;
     S.add(screen);
 
-    // ceiling light rigs
+    // ceiling light rigs + subtle downward BWF spotlight cone haze
     const lampM = new MeshBasicMaterial({ color: '#FFF8E6', toneMapped: false });
-    for (const x of [-6, -2, 2, 6]) {
-      for (const z of [-4.5, 4.5]) {
+    const beamM = new MeshBasicMaterial({
+      color: '#CFE8FF',
+      transparent: true,
+      opacity: 0.032,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+    const beamGeo = new CylinderGeometry(0.45, 2.8, 9.5, 10, 1, true);
+    for (const x of [-5.5, -1.8, 1.8, 5.5]) {
+      for (const z of [-4.2, 4.2]) {
         const lamp = new Mesh(new BoxGeometry(1.4, 0.08, 0.5), lampM);
-        lamp.position.set(x, 11.5, z);
+        lamp.position.set(x, 11.8, z);
         S.add(lamp);
       }
     }
+    for (const bx of [-3.1, 3.1]) {
+      const cone = new Mesh(beamGeo, beamM);
+      cone.position.set(bx, 7.1, 0);
+      S.add(cone);
+    }
 
-    // LED boards around the court
+    // LED boards pushed flush right against the foot of the stands for wide BWF sideline corridors
     this.ledTex = textTexture(1024, 96, (g, w, h) => {
       g.fillStyle = '#05090F';
       g.fillRect(0, 0, w, h);
@@ -420,45 +1383,126 @@ export class Renderer3D {
       S.add(back);
       this.ledBoards.push(tex);
     };
-    board(13, 9.2, 0, -Math.PI / 2);
-    board(17, 0, -5.4, 0);
-    board(17, 0, 5.4, Math.PI);
+    board(13.5, 9.95, 0, -Math.PI / 2);
+    board(19.8, 0, -6.68, 0);
+    board(19.8, 0, 6.68, Math.PI);
 
-    // umpire on a high chair, left of the net from the camera
-    const chairM = new MeshStandardMaterial({ color: '#2A3747', roughness: 0.6 });
-    const chair = new Group();
-    for (const [dx, dz] of [
-      [-0.25, -0.2],
-      [0.25, -0.2],
-      [-0.25, 0.2],
-      [0.25, 0.2],
-    ]) {
-      const leg = new Mesh(new CylinderGeometry(0.03, 0.03, 1.3, 6), chairM);
-      leg.position.set(dx, 0.65, dz);
-      chair.add(leg);
-    }
-    const seat = new Mesh(new BoxGeometry(0.6, 0.06, 0.55), chairM);
-    seat.position.y = 1.32;
-    chair.add(seat);
-    const rest = new Mesh(new BoxGeometry(0.6, 0.5, 0.05), chairM);
-    rest.position.set(0, 1.6, -0.27);
-    chair.add(rest);
-    chair.position.set(0, 0, -DOUBLES_Z - 1.0);
+    // ===== DIGITAL ARENA LED SCOREBOARD (CENTERED BEHIND FAR BASELINE, FACING PLAYER CAMERA) =====
+    this.digitalBoard = buildDigitalScoreboard();
+    this.digitalBoard.root.position.set(9.82, 0, 0);
+    this.digitalBoard.root.rotation.y = -Math.PI / 2;
+    this.digitalBoard.setNames(this.names);
+    S.add(this.digitalBoard.root);
+
+    // ===== MAIN UMPIRE (HIGH BWF CHAIR, LEFT OF NET) =====
+    this.tabletCanvas = document.createElement('canvas');
+    this.tabletCanvas.width = 256;
+    this.tabletCanvas.height = 160;
+    this.tabletTex = new CanvasTexture(this.tabletCanvas);
+    this.tabletTex.colorSpace = SRGBColorSpace;
+    this.drawUmpireTablet(0, 0);
+
+    const umpireZ = -DOUBLES_Z - 1.25;
+    const chair = buildUmpireChair(this.tabletTex);
+    chair.position.set(0, 0, umpireZ);
     S.add(chair);
-    this.umpire = new PlayerRig({ name: 'UMPIRE', color: '#1F3B63', racket: false, isUmpire: true });
-    this.umpire.root.position.set(0, 1.35 - WAIST + 0.45, -DOUBLES_Z - 1.0);
-    this.umpire.root.rotation.y = -Math.PI / 2;
-    const ut = this.umpire.tgt;
-    ut.hand.set(0.28, -0.05, 0.16);
-    ut.handL.set(0.28, -0.05, -0.16);
-    ut.dir.set(1, 0, 0);
-    ut.lean = 0.05;
-    ut.footR.set(0.48, -0.45 + 0.02, 0.12);
-    ut.footL.set(0.48, -0.45 + 0.02, -0.12);
-    ut.pelvisH = WAIST - 0.45 + 0.05;
+
+    this.umpire = new PlayerRig({
+      name: 'UMPIRE',
+      color: '#f8fafc',
+      shirt: '#f8fafc',
+      shirtAccent: '#1e3a8a',
+      shirtAccent2: '#dc2626',
+      shorts: '#1e293b',
+      shoe: '#f8fafc',
+      racket: false,
+      isUmpire: true,
+    });
+    this.umpire.root.position.set(0, 1.48 - WAIST + 0.44, umpireZ);
+    this.umpire.root.rotation.y = -Math.PI / 2; // facing +Z across net
+    this.umpire.tgt.headYaw = 0;
+    this.umpire.tgt.headUp = 0;
+    this.umpire.tgt.pointDir = 0;
     this.umpire.blend(0.016, false);
-    this.umpire.apply();
+    this.umpire.apply(0.016, true);
     S.add(this.umpire.root);
+
+    // ===== REAL 3D HUMAN OFFICIALS (SERVICE JUDGE + SCOREKEEPER + 4 LINE JUDGES) =====
+    // Every official clones the exact same 3D human FBX/GLB model (SkeletonUtils.clone via PlayerRig)
+    // in unified bright BWF tournament uniforms.
+    const chairAssets = createOfficialChairAssets();
+    this.officials = [];
+    const lowSeatRigY = 0.47 + 0.02 - WAIST + 0.44;
+    const addOfficial = (x, z, chairYaw, role, uniformOpts = {}) => {
+      const ch = buildLowJudgeChair(chairAssets);
+      ch.position.set(x, 0, z);
+      ch.rotation.y = chairYaw;
+      S.add(ch);
+
+      const rig = new PlayerRig({
+        name: role.toUpperCase(),
+        color: uniformOpts.shirt || '#f8fafc',
+        shirt: uniformOpts.shirt || '#f8fafc',
+        shirtAccent: uniformOpts.shirtAccent || '#1e3a8a',
+        shirtAccent2: uniformOpts.shirtAccent2 || '#dc2626',
+        shorts: '#1e293b',
+        shoe: '#f8fafc',
+        racket: false,
+        isUmpire: true,
+        castShadow: !isMobile || role === 'service' || role === 'scorer',
+      });
+      rig.root.position.set(x, lowSeatRigY, z);
+      rig.root.rotation.y = chairYaw - Math.PI / 2;
+      rig.tgt.headYaw = 0;
+      rig.tgt.headUp = 0;
+      rig.tgt.officialSignal = 'none';
+      rig.blend(0.016, false);
+      rig.apply(0.016, true);
+      S.add(rig.root);
+
+      const entry = {
+        rig,
+        x,
+        z,
+        baseYaw: chairYaw,
+        role,
+        signal: 'none',
+        signalT: 0,
+        flipT: 0,
+        flipDur: 0.62,
+        flipSide: 0,
+        yaw: 0,
+      };
+      this.officials.push(entry);
+      return entry;
+    };
+
+    const skyUniform = { shirt: '#38bdf8', shirtAccent: '#1e3a8a', shirtAccent2: '#f8fafc' };
+    const whiteUniform = { shirt: '#f8fafc', shirtAccent: '#1e3a8a', shirtAccent2: '#dc2626' };
+
+    // 1) Service Judge seated opposite the Main Umpire at the right net post
+    addOfficial(0, DOUBLES_Z + 1.35, Math.PI, 'service', skyUniform);
+
+    // 2) Manual Flip Scoreboard Table + Scorekeeper Official right beside the net (right sideline)
+    const scorerYaw = Math.PI + 0.34; // angled toward court & player camera for clear scoreboard view
+    const deskX = 1.48;
+    const deskZ = DOUBLES_Z + 1.18;
+    this.flipScoreboard = buildFlipScoreboard();
+    this.flipScoreboard.root.position.set(deskX, 0, deskZ);
+    this.flipScoreboard.root.rotation.y = scorerYaw;
+    S.add(this.flipScoreboard.root);
+
+    // Seat the Scorekeeper directly behind the desk facing the flip scoreboard & court
+    const seatBackOff = 0.56;
+    const scorerX = deskX - Math.sin(scorerYaw) * seatBackOff;
+    const scorerZ = deskZ - Math.cos(scorerYaw) * seatBackOff;
+    this.scorerOfficial = addOfficial(scorerX, scorerZ, scorerYaw, 'scorer', skyUniform);
+
+    // 3) 4 Line Judges seated neatly at the baseline / sideline corners inside the BWF corridor
+    addOfficial(HALF + 1.15, -DOUBLES_Z - 1.10, -Math.PI * 0.34, 'line', whiteUniform);
+    addOfficial(HALF + 1.15, DOUBLES_Z + 1.10, -Math.PI * 0.66, 'line', whiteUniform);
+    addOfficial(-HALF + 0.45, -DOUBLES_Z - 1.65, 0.48, 'line', whiteUniform);
+    addOfficial(-HALF + 0.45, DOUBLES_Z + 1.65, Math.PI - 0.48, 'line', whiteUniform);
 
     // court markers: player rings, landing marks, service court, prediction
     this.playerRings = [0, 1].map((i) => {
@@ -531,6 +1575,83 @@ export class Renderer3D {
     this.partPts = new Points(this.partGeo, new PointsMaterial({ size: 0.09, map: glowTex, vertexColors: true, blending: AdditiveBlending, depthWrite: false, transparent: true }));
     this.partPts.frustumCulled = false;
     S.add(this.partPts);
+
+    // Phone / camera flash sparkles in the stands (1 draw call, triggered on points & smashes)
+    this.FLASH_MAX = 28;
+    this.flashGeo = new BufferGeometry();
+    this.flashGeo.setAttribute('position', new BufferAttribute(new Float32Array(this.FLASH_MAX * 3), 3));
+    this.flashGeo.setAttribute('color', new BufferAttribute(new Float32Array(this.FLASH_MAX * 3), 3));
+    this.flashPts = new Points(
+      this.flashGeo,
+      new PointsMaterial({ size: 0.55, map: glowTex, vertexColors: true, blending: AdditiveBlending, depthWrite: false, transparent: true })
+    );
+    this.flashPts.frustumCulled = false;
+    S.add(this.flashPts);
+
+    // Populate initial crowd matrices immediately so frame 0 is fully posed
+    this.updateCrowd(0.016, null);
+  }
+
+  drawUmpireTablet(p0, p1) {
+    if (!this.tabletCanvas || !this.tabletTex) return;
+    const g = this.tabletCanvas.getContext('2d');
+    const w = this.tabletCanvas.width;
+    const h = this.tabletCanvas.height;
+    g.fillStyle = '#071426';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#0F2A47';
+    g.fillRect(8, 8, w - 16, 36);
+    g.fillStyle = '#38BDF8';
+    g.font = `800 18px ${FONT}`;
+    g.textAlign = 'center';
+    g.fillText('BWF · LIVE SCORE', w / 2, 32);
+    g.fillStyle = '#10B981';
+    g.fillRect(16, 56, 98, 86);
+    g.fillStyle = '#F97316';
+    g.fillRect(142, 56, 98, 86);
+    g.fillStyle = '#FFFFFF';
+    g.font = `900 44px ${FONT}`;
+    g.fillText(String(p0).padStart(2, '0'), 65, 114);
+    g.fillText(String(p1).padStart(2, '0'), 191, 114);
+    this.tabletTex.needsUpdate = true;
+  }
+
+  updateScoreboards(engine, dt) {
+    const sc = engine?.score;
+    if (sc) {
+      const p0 = sc.points?.[0] ?? 0;
+      const p1 = sc.points?.[1] ?? 0;
+      const g0 = sc.games?.[0] ?? 0;
+      const g1 = sc.games?.[1] ?? 0;
+      const srv = sc.server ?? 0;
+      const key = `${p0}:${p1}:${g0}:${g1}:${srv}`;
+      if (key !== this.lastScoreKey) {
+        this.lastScoreKey = key;
+        this.drawUmpireTablet(p0, p1);
+        this.digitalBoard?.sync(p0, p1, g0, g1, srv);
+        const flippedSide = this.flipScoreboard?.setScore(p0, p1, g0, g1);
+        if (flippedSide >= 0 && this.scorerOfficial) {
+          this.scorerOfficial.flipT = this.scorerOfficial.flipDur;
+          this.scorerOfficial.flipSide = flippedSide;
+        }
+      }
+    }
+    this.flipScoreboard?.update(dt);
+    this.digitalBoard?.update(dt);
+  }
+
+  triggerCrowdFlashes(count = 8) {
+    if (!this.crowd?.length) return;
+    for (let i = 0; i < count && this.crowdFlashes.length < this.FLASH_MAX; i++) {
+      const c = this.crowd[(Math.random() * this.crowd.length) | 0];
+      this.crowdFlashes.push({
+        x: c.x + c.sinY * 0.24,
+        y: c.y + 0.62 + Math.random() * 0.15,
+        z: c.z + c.cosY * 0.24,
+        t: -Math.random() * 0.35, // slight stagger so flashes twinkle naturally across the stands
+        life: 0.22 + Math.random() * 0.18,
+      });
+    }
   }
 
   burst(x, y, z, n, speed, color, gravity, life, spread = 1) {
@@ -559,6 +1680,7 @@ export class Renderer3D {
         this.hitStop = 0.05;
         this.flash = 0.16;
         this.flashColor = '255,190,140';
+        this.triggerCrowdFlashes(d.shot === 'jumpSmash' ? 14 : 9);
       }
       this.excite = Math.min(1, this.excite + 0.05 + (d.rally > 8 ? 0.05 : 0));
     } else if (type === 'revive') {
@@ -578,10 +1700,27 @@ export class Renderer3D {
       if (call) this.texts.push({ x, y: 0.9, z, text: call, color: d.reason === 'in' ? '#34D399' : '#FF6B6B', t: 0, life: 1.4, size: 1.5, glow: true });
       if (this.landMark && d.reason !== 'net') this.landMark.color = d.reason === 'in' ? '#34D399' : '#FF6B6B';
       this.excite = Math.min(1, this.excite + 0.35);
-      this.crowdWave = 1.6;
+      this.crowdWave = 1.85;
+      this.triggerCrowdFlashes(12);
+      // Main Umpire points arm toward the winning player (-1 = near player 0, +1 = far opponent 1)
+      if (d.winner === 0 || d.winner === 1) {
+        this.umpireSignal = { dir: d.winner === 0 ? -1 : 1, t: 2.2 };
+      }
+      // Nearest Line Judges perform IN / OUT arm signal
+      if (d.reason === 'out' || d.reason === 'in') {
+        for (const off of this.officials) {
+          if (off.role !== 'line') continue;
+          const dist = Math.hypot(off.x - x, off.z - z);
+          if (dist < 6.5) {
+            off.signal = d.reason;
+            off.signalT = 1.8;
+          }
+        }
+      }
     } else if (type === 'over') {
-      this.crowdWave = 3;
+      this.crowdWave = 3.2;
       this.excite = 1;
+      this.triggerCrowdFlashes(22);
       if (d.winner !== 0) return;
       const cols = ['#FDE68A', '#34D399', '#FF7A45', '#A78BFA', '#5EEAD4'];
       for (let i = 0; i < 5; i++) this.burst((Math.random() - 0.5) * 8, 5 + Math.random() * 2, (Math.random() - 0.5) * 5, 45, 2.5, cols[i], 1.2, 3.5);
@@ -615,13 +1754,12 @@ export class Renderer3D {
     this.prevReplay = !!frame;
 
     players.forEach((p, i) => this.poseAthlete(this.athletes[i], p, sh, engine, !!frame, dt));
-    this.umpire.tgt.headYaw = clamp(-Math.atan2(-sh.x, (sh.z ?? 0) + DOUBLES_Z + 1), -1, 1) * 0.6;
-    this.umpire.blend(dt, false);
-    this.umpire.apply(dt, false);
+    this.updateScoreboards(engine, dt);
+    this.updateOfficials(sh, engine, dt);
 
     this.updateShuttle(sh, engine, frame);
     this.updateMarkers(engine, players, sh, frame, opts, dt);
-    this.updateCrowd(dt);
+    this.updateCrowd(dt, sh);
     this.updateParticles(dt);
     for (const t of this.ledBoards) t.offset.x = (t.offset.x + dt * 0.035) % 1;
     this.updateCamera(engine, players, sh, frame, replay, dt);
@@ -737,24 +1875,196 @@ export class Renderer3D {
     } else this.landRing.visible = false;
   }
 
-  updateCrowd(dt) {
-    const o = this.dummy;
+  updateOfficials(sh, engine, dt) {
+    // 1) Main Umpire: track shuttle smoothly + raise arm pointing toward point winner
+    const uZ = -DOUBLES_Z - 1.25;
+    if (this.umpireSignal.t > 0) {
+      this.umpireSignal.t = Math.max(0, this.umpireSignal.t - dt);
+      if (this.umpireSignal.t === 0) this.umpireSignal.dir = 0;
+    }
+    const sx = sh.x ?? 0;
+    const sy = sh.y ?? 1.4;
+    const sz = sh.z ?? 0;
+    const dZ = Math.max(0.6, sz - uZ);
+    if (this.umpireSignal.dir !== 0) {
+      this.umpire.tgt.headYaw = this.umpireSignal.dir * 0.45;
+      this.umpire.tgt.headUp = 0.05;
+      this.umpire.tgt.pointDir = this.umpireSignal.dir;
+    } else {
+      this.umpire.tgt.headYaw = clamp(Math.atan2(sx, dZ) * 0.72, -0.78, 0.78);
+      this.umpire.tgt.headUp = clamp(Math.atan2(sy - 2.3, Math.hypot(sx, dZ)) * 0.65, -0.35, 0.42);
+      this.umpire.tgt.pointDir = 0;
+    }
+    this.umpire.blend(dt, false);
+    this.umpire.apply(dt, false);
+
+    // 2) Service Judge, Scorekeeper & 4 Line Judges (all real 3D PlayerRig clones)
+    this.officialFrame++;
+    const mobileSkip = isMobile && (this.officialFrame & 1) === 1;
+    const kHead = 1 - Math.exp(-dt * 8);
+
+    for (const off of this.officials) {
+      if (off.signalT > 0) {
+        off.signalT = Math.max(0, off.signalT - dt);
+        if (off.signalT === 0) off.signal = 'none';
+      }
+      if (off.flipT > 0) {
+        off.flipT = Math.max(0, off.flipT - dt);
+      }
+
+      // Skip bone updates every other frame on mobile when idle to guarantee locked 60 FPS
+      if (mobileSkip && off.signal === 'none' && off.flipT <= 0) continue;
+
+      let tx = sx;
+      let tz = sz;
+      if (off.role === 'service' && engine.phase === 'serve') {
+        const srv = engine.players[engine.score.server];
+        if (srv) {
+          tx = srv.x;
+          tz = srv.z ?? 0;
+        }
+      }
+      const worldAng = Math.atan2(tx - off.x, tz - off.z);
+      let rel = worldAng - off.baseYaw;
+      while (rel > Math.PI) rel -= Math.PI * 2;
+      while (rel < -Math.PI) rel += Math.PI * 2;
+      const targetYaw = off.flipT > 0 ? 0 : clamp(rel * 0.65, -0.72, 0.72);
+      off.yaw = lerp(off.yaw, targetYaw, kHead);
+
+      const rig = off.rig;
+      rig.tgt.headYaw = off.yaw;
+      rig.tgt.headUp = off.flipT > 0 ? -0.18 : clamp(Math.atan2(sy - 1.35, Math.max(1.2, Math.hypot(tx - off.x, tz - off.z))) * 0.55, -0.25, 0.38);
+      rig.tgt.pointDir = 0;
+
+      if (off.flipT > 0) {
+        rig.tgt.officialSignal = 'flip';
+        rig.tgt.flipPhase = 1 - off.flipT / off.flipDur;
+        rig.tgt.flipSide = off.flipSide;
+      } else {
+        rig.tgt.officialSignal = off.signal;
+      }
+
+      rig.blend(dt, false);
+      rig.apply(dt, false);
+    }
+  }
+
+  updateCrowd(dt, sh) {
     if (this.crowdWave > 0) this.crowdWave = Math.max(0, this.crowdWave - dt);
-    const amp = 0.015 + this.excite * 0.06;
+    this.updateCrowdFlashes(dt);
+
+    // On mobile, update instanced crowd matrices at 30 Hz for locked 60 FPS
+    this.crowdFrame++;
+    if (isMobile && (this.crowdFrame & 1) === 1 && this.crowdFrame > 2) return;
+
+    const o = this.dummy;
+    const amp = 0.012 + this.excite * 0.032;
     const wave = this.crowdWave;
+    const waveK = Math.min(1, wave);
+    const sx = sh?.x ?? 0;
+    const sz = sh?.z ?? 0;
+    const trackActive = !!(sh && (sh.active || Math.abs(sx) > 0.2));
+    const headLerp = isMobile ? 0.22 : 0.14;
+
     for (let i = 0; i < this.crowd.length; i++) {
       const c = this.crowd[i];
-      let up = Math.sin(this.time * c.sp + c.ph) * amp;
-      if (wave > 0 && c.fan > 0.25) up += Math.max(0, Math.sin(this.time * 9 + c.ph)) * 0.16 * Math.min(1, wave) + 0.1 * Math.min(1, wave);
-      o.position.set(c.x, c.y + 0.32 + up, c.z);
+      const sc = c.scale;
+      const cheering = wave > 0 && c.fan > 0.2;
+      let bob = Math.sin(this.time * c.sp + c.ph) * amp;
+      if (cheering) {
+        bob += Math.max(0, Math.sin(this.time * 9.5 + c.ph)) * 0.11 * waveK + 0.05 * waveK;
+      }
+
+      const baseY = c.y + 0.25 * sc + bob;
+      // 1) Sculpted anatomical Torso + Sloped Shoulders + Short Sleeves
+      o.position.set(c.x, baseY, c.z);
+      o.rotation.set(cheering ? 0.08 * waveK : 0, c.yaw, 0);
+      o.scale.set(sc, sc, sc);
       o.updateMatrix();
-      this.crowdBodies.setMatrixAt(i, o.matrix);
-      o.position.y += 0.33;
+      this.crowdTorsos.setMatrixAt(i, o.matrix);
+
+      // 2) Sculpted Head + Hair smoothly rotating to track shuttle across the court
+      let wantYaw = 0;
+      if (trackActive) {
+        const wAng = Math.atan2(sx - c.x, sz - c.z);
+        let rel = wAng - c.yaw;
+        while (rel > Math.PI) rel -= Math.PI * 2;
+        while (rel < -Math.PI) rel += Math.PI * 2;
+        wantYaw = clamp(rel * 0.55, -0.52, 0.52);
+      }
+      c.curHeadYaw = lerp(c.curHeadYaw, wantYaw, headLerp);
+      const headYaw = c.yaw + c.curHeadYaw;
+      const headY = baseY + 0.34 * sc;
+      o.position.set(c.x, headY, c.z);
+      o.rotation.set(0, headYaw, 0);
+      o.scale.set(sc, sc, sc);
       o.updateMatrix();
       this.crowdHeads.setMatrixAt(i, o.matrix);
+      this.crowdHair.setMatrixAt(i, o.matrix);
+
+      // 3) Sculpted Bent Arms + Hands: resting naturally on lap, or raised overhead & clapping on points
+      const shY = baseY + 0.175 * sc;
+      const sideOff = 0.185 * sc;
+      const rx = c.cosY * sideOff;
+      const rz = -c.sinY * sideOff;
+
+      let armPitch = -0.15 + Math.sin(this.time * c.sp + c.ph) * 0.05;
+      let armSpread = 0.06;
+      if (cheering) {
+        const clap = Math.sin(this.time * 13 + c.ph);
+        // Swing arms up in front of chest/head and clap inward rhythmically
+        armPitch = lerp(-0.15, -2.05 + clap * 0.14, waveK);
+        armSpread = lerp(0.06, 0.28 + clap * 0.22, waveK);
+      }
+
+      // Left arm (+local X)
+      o.position.set(c.x + rx, shY, c.z + rz);
+      o.rotation.set(armPitch, c.yaw, armSpread, 'YXZ');
+      o.scale.set(sc, sc, sc);
+      o.updateMatrix();
+      this.crowdArmsL.setMatrixAt(i, o.matrix);
+
+      // Right arm (-local X)
+      o.position.set(c.x - rx, shY, c.z - rz);
+      o.rotation.set(armPitch, c.yaw, -armSpread, 'YXZ');
+      o.updateMatrix();
+      this.crowdArmsR.setMatrixAt(i, o.matrix);
     }
-    this.crowdBodies.instanceMatrix.needsUpdate = true;
+
+    this.crowdTorsos.instanceMatrix.needsUpdate = true;
     this.crowdHeads.instanceMatrix.needsUpdate = true;
+    this.crowdHair.instanceMatrix.needsUpdate = true;
+    this.crowdArmsL.instanceMatrix.needsUpdate = true;
+    this.crowdArmsR.instanceMatrix.needsUpdate = true;
+  }
+
+  updateCrowdFlashes(dt) {
+    if (!this.flashGeo) return;
+    const pos = this.flashGeo.attributes.position.array;
+    const col = this.flashGeo.attributes.color.array;
+    const keep = [];
+    for (const f of this.crowdFlashes) {
+      f.t += dt;
+      if (f.t < f.life) keep.push(f);
+    }
+    this.crowdFlashes = keep;
+    for (let i = 0; i < this.FLASH_MAX; i++) {
+      const f = keep[i];
+      if (f && f.t >= 0) {
+        const k = Math.sin((f.t / f.life) * Math.PI); // smooth quick camera-flash spike
+        pos[i * 3] = f.x;
+        pos[i * 3 + 1] = f.y;
+        pos[i * 3 + 2] = f.z;
+        col[i * 3] = k;
+        col[i * 3 + 1] = k * 0.97;
+        col[i * 3 + 2] = k * 0.88;
+      } else {
+        pos[i * 3 + 1] = -20;
+        col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = 0;
+      }
+    }
+    this.flashGeo.attributes.position.needsUpdate = true;
+    this.flashGeo.attributes.color.needsUpdate = true;
   }
 
   updateParticles(dt) {

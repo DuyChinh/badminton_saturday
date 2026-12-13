@@ -788,7 +788,7 @@ function loadTransparentJerseyDataUrl(url, isRacket = false) {
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
-        const S = 512;
+        const S = 1024;
         const c = document.createElement('canvas');
         c.width = S;
         c.height = S;
@@ -803,6 +803,7 @@ function loadTransparentJerseyDataUrl(url, isRacket = false) {
 
         const isOuterWhite = (idx) => {
           const o = idx * 4;
+          if (d[o + 3] < 30) return true;
           const r = d[o];
           const gr = d[o + 1];
           const b = d[o + 2];
@@ -827,7 +828,7 @@ function loadTransparentJerseyDataUrl(url, isRacket = false) {
           pushIfBg(S - 1, y);
         }
 
-        // BFS flood-fill exterior white background, stopping strictly at the dark outline
+        // BFS flood-fill exterior white background from all 4 borders only (preserves internal white stitching & logos!)
         while (head < tail) {
           const idx = queue[head++];
           d[idx * 4 + 3] = 0;
@@ -864,7 +865,31 @@ function loadTransparentJerseyDataUrl(url, isRacket = false) {
           }
         }
 
-        // Soften 1px anti-aliased fringe along exterior boundary
+        // Erode / defringe 1px inward along exterior boundary so dark shorts & jerseys never show white speckles/halos
+        const borderIdx = [];
+        for (let y = 1; y < S - 1; y++) {
+          for (let x = 1; x < S - 1; x++) {
+            const idx = y * S + x;
+            if (visited[idx]) continue;
+            if (visited[idx - 1] || visited[idx + 1] || visited[idx - S] || visited[idx + S]) {
+              borderIdx.push(idx);
+            }
+          }
+        }
+        for (let i = 0; i < borderIdx.length; i++) {
+          const idx = borderIdx[i];
+          const o = idx * 4;
+          const minC = Math.min(d[o], d[o + 1], d[o + 2]);
+          const maxC = Math.max(d[o], d[o + 1], d[o + 2]);
+          // Fully clear 1px anti-aliased bright fringe and feather remaining edge cleanly
+          if (minC > 185 && maxC - minC < 30) {
+            d[o + 3] = 0;
+            visited[idx] = 1;
+          } else {
+            d[o + 3] = Math.min(d[o + 3], 180);
+          }
+        }
+        // Second 1px feather pass on the newly exposed interior edge for smooth anti-aliasing
         for (let y = 1; y < S - 1; y++) {
           for (let x = 1; x < S - 1; x++) {
             const idx = y * S + x;
@@ -872,7 +897,10 @@ function loadTransparentJerseyDataUrl(url, isRacket = false) {
             if (visited[idx - 1] || visited[idx + 1] || visited[idx - S] || visited[idx + S]) {
               const o = idx * 4;
               const minC = Math.min(d[o], d[o + 1], d[o + 2]);
-              if (minC > 200) d[o + 3] = Math.round(((255 - minC) / 55) * 255);
+              const maxC = Math.max(d[o], d[o + 1], d[o + 2]);
+              if (minC > 210 && maxC - minC < 24) {
+                d[o + 3] = Math.round(((255 - minC) / 45) * 200);
+              }
             }
           }
         }

@@ -32,6 +32,7 @@ import {
   NoColorSpace,
   RGBAFormat,
   LinearFilter,
+  LinearMipmapLinearFilter,
   DoubleSide,
   AdditiveBlending,
   MathUtils,
@@ -39,13 +40,7 @@ import {
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import {
-  SIGNATURE_KITS,
-  RACKET_ART_URLS,
-  loadRacketArtworkTextures,
-  createRacketStringTexture,
-  createGripWrapTexture,
-} from './jerseyTextures.js';
+import { SIGNATURE_KITS, createRacketStringTexture, createGripWrapTexture } from './jerseyTextures.js';
 
 export const WAIST = 0.92;
 const TARGET_HEIGHT = 1.75;
@@ -83,7 +78,7 @@ let maxAnisotropy = 16;
 const trackedTextures = new Set();
 
 export function setMaxAnisotropy(n) {
-  const val = Math.max(1, Math.floor(Number(n) || 1));
+  const val = Math.min(16, Math.max(1, Math.floor(Number(n) || 1)));
   maxAnisotropy = val;
   for (const tex of trackedTextures) {
     tex.anisotropy = val;
@@ -94,7 +89,10 @@ export function setMaxAnisotropy(n) {
 function registerTexture(tex) {
   if (!tex) return tex;
   tex.colorSpace = SRGBColorSpace;
-  tex.anisotropy = maxAnisotropy;
+  tex.anisotropy = Math.min(16, maxAnisotropy);
+  tex.minFilter = LinearMipmapLinearFilter;
+  tex.magFilter = LinearFilter;
+  tex.generateMipmaps = true;
   tex.needsUpdate = true;
   trackedTextures.add(tex);
   return tex;
@@ -122,7 +120,6 @@ export function gearLook(l) {
   if (l.shoes) o.shoe = l.shoes;
   if (l.shoeAccent) o.shoeAccent = l.shoeAccent;
   if (l.shoesIsStarter != null) o.shoesIsStarter = l.shoesIsStarter;
-  if (l.racketId) o.racketId = l.racketId;
   if (l.racket) o.racketColor = l.racket;
   if (l.racketAccent) o.racketAccent = l.racketAccent;
   if (l.racketBrand) o.racketBrand = l.racketBrand;
@@ -138,7 +135,7 @@ export function gearLook(l) {
 //   4 = HEADBAND / WRISTBAND
 //   0 = SKIN / FACE / EYES / HAIR / SOCKS (NEVER recolored!)
 
-const MASK_SIZE = 512;
+const MASK_SIZE = 1024;
 const FONT = '"Bricolage Grotesque", system-ui, -apple-system, sans-serif';
 
 function parseHexRGB(hex) {
@@ -186,8 +183,11 @@ function buildRegionMask(fbx) {
     } else if (cy >= sleeveBottomY && cy <= 0.340 && ax > 0.108 && ax < 0.164) {
       fill = '#FF0000'; // 1 = SHIRT short sleeve (angled cutoff along cuff, dilate=0 so zero bicep bleed)
       dilate = 0;
-    } else if (cy >= -0.156 && cy < 0.015 && ax < 0.142) {
+    } else if (cy >= -0.151 && cy < 0.015 && ax < 0.142) {
       fill = '#00FF00'; // 2 = SHORTS (strict hard-edge cutoff right at shorts hem, zero thigh skin!)
+      dilate = 0;
+    } else if (cy >= -0.355 && cy < -0.151 && ax < 0.148) {
+      fill = '#00FFFF'; // 5 = BARE LEGS (thighs, knees, calves — stops above white socks)
       dilate = 0;
     } else if (cy < -0.425) {
       fill = '#0000FF'; // 3 = SHOES
@@ -237,10 +237,11 @@ function buildRegionMask(fbx) {
     const r = data[i * 4];
     const gr = data[i * 4 + 1];
     const b = data[i * 4 + 2];
-    if (r > 128 && gr > 128) mask[i] = 4; // bands
-    else if (r > 128) mask[i] = 1;        // shirt
-    else if (gr > 128) mask[i] = 2;       // shorts
-    else if (b > 128) mask[i] = 3;        // shoes
+    if (r > 128 && gr > 128) mask[i] = 4;      // bands
+    else if (gr > 128 && b > 128) mask[i] = 5; // bare legs
+    else if (r > 128) mask[i] = 1;             // shirt
+    else if (gr > 128) mask[i] = 2;            // shorts
+    else if (b > 128) mask[i] = 3;             // shoes
   }
   return mask;
 }
@@ -273,7 +274,7 @@ function getDynamicKitTexture(tpl, opts) {
   );
 
   const shirtHex = opts.isUmpire
-    ? '#1E2D47'
+    ? (opts.shirt || '#f8fafc')
     : opts.isBot
       ? (opts.shirt || '#14357A')
       : useDefaultHoaLong
@@ -281,7 +282,7 @@ function getDynamicKitTexture(tpl, opts) {
         : (sig?.base || opts.shirt || null);
 
   const shirtAccHex = opts.isUmpire
-    ? '#38BDF8'
+    ? (opts.shirtAccent || '#1e3a8a')
     : opts.isBot
       ? (opts.shirtAccent || '#38BDF8')
       : useDefaultHoaLong
@@ -289,7 +290,7 @@ function getDynamicKitTexture(tpl, opts) {
         : (sig?.accent || opts.shirtAccent || '#E11D48');
 
   const shirtAcc2Hex = opts.isUmpire
-    ? '#94A3B8'
+    ? (opts.shirtAccent2 || '#dc2626')
     : opts.isBot
       ? (opts.shirtAccent2 || '#FACC15')
       : useDefaultHoaLong
@@ -297,19 +298,21 @@ function getDynamicKitTexture(tpl, opts) {
         : (sig?.accent2 || opts.shirtAccent2 || shirtAccHex);
 
   const shortsHex = opts.isUmpire
-    ? '#131C2B'
+    ? (opts.shorts || '#1e293b')
     : opts.isBot
       ? (opts.shorts && !opts.shortsIsStarter ? opts.shorts : '#0F2248')
       : opts.shortsIsStarter
         ? (sig?.shorts || (useDefaultHoaLong ? null : '#141B26'))
         : opts.shorts;
 
-  const shortsAccHex = opts.isBot
-    ? '#38BDF8'
-    : (opts.shortsAccent || sig?.shortsAccent || shirtAccHex || '#F59E0B');
+  const shortsAccHex = opts.isUmpire
+    ? (opts.shortsAccent || '#1e3a8a')
+    : opts.isBot
+      ? '#38BDF8'
+      : (opts.shortsAccent || sig?.shortsAccent || shirtAccHex || '#F59E0B');
 
   const shoeHex = opts.isUmpire
-    ? '#1E293B'
+    ? (opts.shoe || '#f8fafc')
     : opts.isBot
       ? (opts.shoe && !opts.shoesIsStarter ? opts.shoe : '#1D4ED8')
       : opts.shoesIsStarter
@@ -357,8 +360,8 @@ function getDynamicKitTexture(tpl, opts) {
   const bandCol = sAcc || (sCol && colorLuma(sCol) < 0.7 ? sCol : null);
 
   // Recolor a cloth pixel cleanly by tinting target RGB with the original fabric's luminance fold shading
-  const shadeCloth = (targetRGB, shadeFactor, boostFloor = 0.08) => {
-    const f = clamp(shadeFactor, 0.22, 1.18);
+  const shadeCloth = (targetRGB, shadeFactor, boostFloor = 0.12) => {
+    const f = clamp(shadeFactor, 0.34, 1.2);
     return [
       clamp(Math.round(targetRGB[0] * f + targetRGB[0] * boostFloor), 0, 255),
       clamp(Math.round(targetRGB[1] * f + targetRGB[1] * boostFloor), 0, 255),
@@ -376,16 +379,7 @@ function getDynamicKitTexture(tpl, opts) {
       const b = src[i + 2];
       const a = src[i + 3];
 
-      // Vivid baseline enhancement (+18% contrast, +24% saturation) so cloth & dragon look super sharp!
       const luma = 0.299 * r + 0.587 * gr + 0.114 * b;
-      let nr = (r - 128) * 1.18 + 132;
-      let ng = (gr - 128) * 1.18 + 132;
-      let nb = (b - 128) * 1.18 + 132;
-      const nl = 0.299 * nr + 0.587 * ng + 0.114 * nb;
-      nr = clamp(nl + (nr - nl) * 1.24, 0, 255);
-      ng = clamp(nl + (ng - nl) * 1.24, 0, 255);
-      nb = clamp(nl + (nb - nl) * 1.24, 0, 255);
-
       const zone = mask ? mask[my + Math.min(MASK_SIZE - 1, Math.floor((x * MASK_SIZE) / w))] : 0;
       const maxC = Math.max(r, gr, b);
       const minC = Math.min(r, gr, b);
@@ -401,6 +395,36 @@ function getDynamicKitTexture(tpl, opts) {
         r > gr * 1.06 && r < gr * 1.82 &&
         gr > b * 1.14 && gr < b * 1.70 &&
         chroma > 14;
+      // On bare legs (zone 5: thighs/knees/calves), treat ALL warm skin/shadow pixels (including deep
+      // kneecap creases where R/G reaches ~2.05 and dark under-hem thigh shadow) as skin so there is
+      // never a harsh maroon/dark blotch on the knees! (White socks stay excluded by chroma/minC.)
+      const isLegSkin = zone === 5 && r > gr && gr >= b && !(minC > 135 && chroma < 28);
+
+      let nr;
+      let ng;
+      let nb;
+      if (isSkin || isLegSkin) {
+        // Lift shadowed skin smoothly toward natural warm athletic skin (#f1c29b / #e8b48a)
+        // without crushing shadows or oversaturating into muddy brown.
+        const shade = clamp(Math.pow(Math.max(luma, isLegSkin ? 92 : luma) / 195, 0.55), 0.74, 1.08);
+        const targetR = 241 * shade;
+        const targetG = 194 * shade;
+        const targetB = 155 * shade;
+        // Blend slightly stronger on very dark leg creases (knees / under-hem) so blotches vanish seamlessly
+        const wTarget = isLegSkin && luma < 105 ? 0.86 : 0.65;
+        nr = clamp(r * (1 - wTarget) + targetR * wTarget, 0, 255);
+        ng = clamp(gr * (1 - wTarget) + targetG * wTarget, 0, 255);
+        nb = clamp(b * (1 - wTarget) + targetB * wTarget, 0, 255);
+      } else {
+        // Vivid baseline enhancement (+14% contrast, +18% saturation) with gentle shadow lift so jerseys stay bright
+        nr = (r - 120) * 1.14 + 132;
+        ng = (gr - 120) * 1.14 + 132;
+        nb = (b - 120) * 1.14 + 132;
+        const nl = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+        nr = clamp(nl + (nr - nl) * 1.18, 0, 255);
+        ng = clamp(nl + (ng - nl) * 1.18, 0, 255);
+        nb = clamp(nl + (nb - nl) * 1.18, 0, 255);
+      }
       // Original crimson/maroon fabric on shorts, collar, flanks, headband, wristband (distinctly redder than shadowed skin!)
       const isCrimson =
         !isSkin &&
@@ -434,16 +458,16 @@ function getDynamicKitTexture(tpl, opts) {
           nr = rr; ng = rg; nb = rb;
         }
       } else if (zone === 2 && shCol && !isSkin) {
-        // SHORTS REGION: STRICTLY recolor ONLY original crimson shorts fabric & hem flame — NEVER touch thigh skin!
+        // SHORTS REGION: recolor all non-skin shorts cloth, seams, and hem flame cleanly — zero white speckles!
         if (isOrangeGold && shAcc) {
           const [rr, rg, rb] = shadeCloth(shAcc, luma / 150, 0.10);
           nr = rr; ng = rg; nb = rb;
-        } else if (isCrimson || (r > 32 && r > gr * 1.38 && r > b * 1.42 && gr < 68 && b < 62)) {
-          const [rr, rg, rb] = shadeCloth(shCol, r / 128, 0.06);
-          nr = rr; ng = rg; nb = rb;
-        } else if (isWhiteFabric && minC > 175 && chroma < 24) {
+        } else if (isWhiteFabric && minC > 185 && chroma < 22) {
           // Small white logo patch on shorts hem
           const [rr, rg, rb] = shadeCloth(shAcc || shCol, luma / 220, 0.08);
+          nr = rr; ng = rg; nb = rb;
+        } else {
+          const [rr, rg, rb] = shadeCloth(shCol, Math.max(r, luma) / 132, 0.06);
           nr = rr; ng = rg; nb = rb;
         }
       } else if (zone === 3 && fCol) {
@@ -928,6 +952,127 @@ function detectJerseyCrop(img) {
   }
 }
 
+// Process a 2048x2048 flat-lay garment PNG at high resolution (1024x1024) using BFS flood-fill
+// strictly from the 4 outer borders so internal white stitching/logos on black shorts & jerseys
+// are NEVER touched, then erode/defringe 1px along the exterior outline and bleed fabric color
+// outward into the exterior background so WebGL mipmaps never produce white speckles or fringes!
+function buildDefringedFlatLayTexture(img) {
+  if (typeof document === 'undefined' || !img) return null;
+  try {
+    const S = 1024;
+    const c = document.createElement('canvas');
+    c.width = S;
+    c.height = S;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, S, S);
+    const im = g.getImageData(0, 0, S, S);
+    const d = im.data;
+    const total = S * S;
+    const bg = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let head = 0;
+    let tail = 0;
+
+    const isOuterBg = (idx) => {
+      const o = idx * 4;
+      if (d[o + 3] < 32) return true;
+      const r = d[o];
+      const gr = d[o + 1];
+      const b = d[o + 2];
+      const minC = Math.min(r, gr, b);
+      const maxC = Math.max(r, gr, b);
+      return minC > 224 && maxC - minC < 24;
+    };
+
+    const pushBg = (x, y) => {
+      const idx = y * S + x;
+      if (bg[idx] || !isOuterBg(idx)) return;
+      bg[idx] = 1;
+      queue[tail++] = idx;
+    };
+
+    for (let x = 0; x < S; x++) {
+      pushBg(x, 0);
+      pushBg(x, S - 1);
+    }
+    for (let y = 0; y < S; y++) {
+      pushBg(0, y);
+      pushBg(S - 1, y);
+    }
+
+    // 1) BFS flood-fill exterior white background only (stops cleanly at the garment outline)
+    while (head < tail) {
+      const idx = queue[head++];
+      const x = idx % S;
+      const y = (idx - x) / S;
+      if (x > 0) pushBg(x - 1, y);
+      if (x < S - 1) pushBg(x + 1, y);
+      if (y > 0) pushBg(x, y - 1);
+      if (y < S - 1) pushBg(x, y + 1);
+    }
+
+    // 2) Erode / defringe 1px inward along the exterior boundary to strip white anti-aliasing halos
+    const erodeList = [];
+    for (let y = 1; y < S - 1; y++) {
+      for (let x = 1; x < S - 1; x++) {
+        const idx = y * S + x;
+        if (bg[idx]) continue;
+        if (bg[idx - 1] || bg[idx + 1] || bg[idx - S] || bg[idx + S]) {
+          erodeList.push(idx);
+        }
+      }
+    }
+    for (let i = 0; i < erodeList.length; i++) bg[erodeList[i]] = 1;
+
+    // 3) Outward BFS color bleed: fill exterior bg pixels with nearest clean interior fabric color
+    //    so bilinear/trilinear mipmap taps near hems or between shorts legs never mix with white!
+    head = 0;
+    tail = 0;
+    const filled = new Uint8Array(total);
+    for (let y = 1; y < S - 1; y++) {
+      for (let x = 1; x < S - 1; x++) {
+        const idx = y * S + x;
+        if (bg[idx]) continue;
+        filled[idx] = 1;
+        if (bg[idx - 1] || bg[idx + 1] || bg[idx - S] || bg[idx + S]) {
+          queue[tail++] = idx;
+        }
+      }
+    }
+    while (head < tail) {
+      const srcIdx = queue[head++];
+      const so = srcIdx * 4;
+      const sr = d[so];
+      const sg = d[so + 1];
+      const sb = d[so + 2];
+      const x = srcIdx % S;
+      const y = (srcIdx - x) / S;
+      const spread = (nx, ny) => {
+        const ni = ny * S + nx;
+        if (filled[ni]) return;
+        filled[ni] = 1;
+        const no = ni * 4;
+        d[no] = sr;
+        d[no + 1] = sg;
+        d[no + 2] = sb;
+        d[no + 3] = 255;
+        queue[tail++] = ni;
+      };
+      if (x > 0) spread(x - 1, y);
+      if (x < S - 1) spread(x + 1, y);
+      if (y > 0) spread(x, y - 1);
+      if (y < S - 1) spread(x, y + 1);
+    }
+
+    g.putImageData(im, 0, 0);
+    const tex = new CanvasTexture(c);
+    tex.flipY = true;
+    return registerTexture(tex);
+  } catch {
+    return null;
+  }
+}
+
 function getVipJerseyAsset(vipKey) {
   const spec = VIP_JERSEY_SPECS[vipKey];
   if (!spec) return null;
@@ -946,12 +1091,18 @@ function getVipJerseyAsset(vipKey) {
     const tex = vipTextureLoader.load(
       spec.url,
       (loaded) => {
-        loaded.colorSpace = SRGBColorSpace;
-        loaded.anisotropy = maxAnisotropy;
-        loaded.needsUpdate = true;
         entry.crop = detectJerseyCrop(loaded.image);
+        const cleanTex = buildDefringedFlatLayTexture(loaded.image);
+        if (cleanTex) {
+          trackedTextures.delete(loaded);
+          loaded.dispose();
+          entry.texture = cleanTex;
+        } else {
+          registerTexture(loaded);
+          entry.texture = loaded;
+        }
         entry.ready = true;
-        for (const fn of entry.listeners) fn(loaded, entry.crop);
+        for (const fn of entry.listeners) fn(entry.texture, entry.crop);
         entry.listeners.clear();
       },
       undefined,
@@ -959,8 +1110,6 @@ function getVipJerseyAsset(vipKey) {
         console.warn(`Failed to load VIP jersey texture ${spec.url}:`, err);
       },
     );
-    tex.colorSpace = SRGBColorSpace;
-    tex.anisotropy = maxAnisotropy;
     registerTexture(tex);
     entry.texture = tex;
   }
@@ -986,11 +1135,17 @@ function getVipShortsAsset(shortsKey) {
     const tex = vipTextureLoader.load(
       url,
       (loaded) => {
-        loaded.colorSpace = SRGBColorSpace;
-        loaded.anisotropy = maxAnisotropy;
-        loaded.needsUpdate = true;
+        const cleanTex = buildDefringedFlatLayTexture(loaded.image);
+        if (cleanTex) {
+          trackedTextures.delete(loaded);
+          loaded.dispose();
+          entry.texture = cleanTex;
+        } else {
+          registerTexture(loaded);
+          entry.texture = loaded;
+        }
         entry.ready = true;
-        for (const fn of entry.listeners) fn(loaded);
+        for (const fn of entry.listeners) fn(entry.texture);
         entry.listeners.clear();
       },
       undefined,
@@ -998,8 +1153,6 @@ function getVipShortsAsset(shortsKey) {
         console.warn(`Failed to load VIP shorts texture ${url}:`, err);
       },
     );
-    tex.colorSpace = SRGBColorSpace;
-    tex.anisotropy = maxAnisotropy;
     registerTexture(tex);
     entry.texture = tex;
   }
@@ -1040,7 +1193,7 @@ function buildShirtMaskTexture(fbx, baseImg) {
       fill = '#FF0000'; // R = Torso cloth
     } else if (cy >= sleeveBottomY && cy <= 0.336 && ax > 0.108 && ax < 0.162) {
       fill = '#00FF00'; // G = Short sleeve cloth (angled cleanly along cuff, zero bare bicep skin)
-    } else if (cy >= -0.156 && cy < 0.015 && ax < 0.142) {
+    } else if (cy >= -0.151 && cy < 0.015 && ax < 0.142) {
       fill = '#0000FF'; // B = Shorts cloth (stops cleanly at shorts hem, zero thigh skin)
     }
     if (!fill) return;
@@ -1098,7 +1251,6 @@ function buildShirtMaskTexture(fbx, baseImg) {
         const maxC = Math.max(r, gr, b);
         const minC = Math.min(r, gr, b);
         const chroma = maxC - minC;
-        const luma = 0.299 * r + 0.587 * gr + 0.114 * b;
 
         const isSkinPixel =
           r > 52 && r < 245 &&
@@ -1107,16 +1259,14 @@ function buildShirtMaskTexture(fbx, baseImg) {
           r > gr * 1.06 && r < gr * 1.82 &&
           gr > b * 1.14 && gr < b * 1.70 &&
           chroma > 14;
-        const isNeutralCloth = !isSkinPixel && luma > 105 && chroma < 24 && r < b * 1.24;
-        const isCrimson = !isSkinPixel && r > 60 && r > gr * 1.78 && r > b * 1.82 && gr <= b * 1.22;
-        const isDarkShortsCloth = !isSkinPixel && r > 42 && r < 145 && r > gr * 1.52 && r > b * 1.56 && gr <= b * 1.22 && gr < 85 && b < 85;
-        const isOrangeGold = !isSkinPixel && r > 125 && gr > 72 && r > b * 1.42 && gr > b * 1.18 && (r - b) > 46;
 
-        if (isShirt && !(isNeutralCloth || isCrimson || isOrangeGold)) {
+        // Only exclude actual skin pixels — keep 100% of dark creases, folds, and seams inside
+        // shirt & shorts geometry so no white pinholes or dashed speckles appear on dark shorts!
+        if (isShirt && isSkinPixel) {
           dst[mi] = 0;
           dst[mi + 1] = 0;
         }
-        if (isShorts && !(isCrimson || isDarkShortsCloth || isOrangeGold || (luma > 165 && chroma < 24))) {
+        if (isShorts && isSkinPixel) {
           dst[mi + 2] = 0;
         }
       }
@@ -1245,7 +1395,7 @@ if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5) {
   if (uHasVipShorts > 0.5) {
     float shortsW = step(0.5, vipMask.b);
     // Hard cutoff at shorts hem so thigh skin is NEVER touched
-    if (vBindPos.y < -0.156 || vBindPos.y >= 0.016) shortsW = 0.0;
+    if (vBindPos.y < -0.151 || vBindPos.y >= 0.016) shortsW = 0.0;
     if (shortsW > 0.5) {
       // Trapezoid Planar Projection onto the 2048x2048 flat-lay shorts PNG (waistband -> flared hem)
       // Displays brand logo sharply on left-thigh hem (+X front) and side flames/stripes seamlessly,
@@ -1293,7 +1443,7 @@ function extractGlbTextures(glbRoot) {
       if (!out.roughnessMap && m.roughnessMap) out.roughnessMap = m.roughnessMap;
     }
   });
-  if (out.map) out.map.colorSpace = SRGBColorSpace;
+  if (out.map) registerTexture(out.map);
   return out;
 }
 
@@ -1338,7 +1488,7 @@ export function loadPlayerModel() {
             color: 0xffffff,
             map: registerTexture(glbTex.map),
             normalMap: glbTex.normalMap || null,
-            roughnessMap: glbTex.roughnessMap || null,
+            roughnessMap: null,
             roughness: 0.75,
             metalness: 0.0,
           });
@@ -1542,120 +1692,77 @@ function computeRightGripQuaternions(bones, rest) {
 
 // ------------------------------------------------------------------ Pro Tournament 3D Racket (Yonex Astrox Isometric)
 
-// Shared parametric Isometric badminton head contour matching our real 2048px studio PNG proportions
-// (total length 0.715m: butt -0.105m -> head tip +0.610m; head center y = 0.464m, width 0.238m, height 0.292m).
-const RACKET_Y_BOT = -0.105;
-const RACKET_Y_TOP = 0.6102;
-const RACKET_HEAD_Y = 0.464;
-const RACKET_HEAD_RX = 0.114;
-const RACKET_HEAD_RY = 0.141;
-const RACKET_TUBE_R = 0.0052;
-const RACKET_OUTER_RX = RACKET_HEAD_RX + RACKET_TUBE_R;
-const RACKET_U_HALF = 0.453125; // matches PAD_X = 24 / 512 in loadRacketArtworkTextures
-
+// Shared parametric Isometric badminton head contour (slightly squared-off top shoulders, sleek oval throat).
+// Center at (0, 0) in local head coordinates: width ~0.198m, height ~0.246m.
 function isoPoint(angle, scale = 1) {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   // Subtle superellipse / isometric squaring along upper shoulders (s > 0)
-  const sq = s > 0 ? 1 + 0.055 * Math.pow(s, 1.4) * Math.pow(Math.abs(c), 0.7) : 1 - 0.025 * Math.pow(-s, 1.5);
-  return [c * RACKET_HEAD_RX * sq * scale, s * RACKET_HEAD_RY * scale];
+  const sq = s > 0 ? 1 + 0.065 * Math.pow(s, 1.4) * Math.pow(Math.abs(c), 0.7) : 1 - 0.03 * Math.pow(-s, 1.5);
+  return [c * 0.098 * sq * scale, s * 0.123 * scale];
 }
 
-function applyPlanarRacketUVs(geo, yOffset = 0) {
-  const pos = geo.attributes.position;
-  const uv = geo.attributes.uv;
-  if (!pos || !uv) return;
-  const spanY = RACKET_Y_TOP - RACKET_Y_BOT;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i) + yOffset;
-    const u = MathUtils.clamp(0.5 + (x / RACKET_OUTER_RX) * RACKET_U_HALF, 0.002, 0.998);
-    const v = MathUtils.clamp((y - RACKET_Y_BOT) / spanY, 0.002, 0.998);
-    uv.setXY(i, u, v);
-  }
-  uv.needsUpdate = true;
-}
-
-export function buildProRacket(racketColor, racketAccent, racketBrand, racketId = null) {
+export function buildProRacket(racketColor, racketAccent, racketBrand) {
   const r = new Group();
-  const hasRealArt = Boolean(racketId && RACKET_ART_URLS[racketId]);
   const useDefaultAstrox = !racketColor || racketColor === '#9CA3AF' || racketColor === '#1C1F24';
   const frameHex = useDefaultAstrox ? '#14181F' : racketColor;
   const accentHex = useDefaultAstrox ? '#DC2626' : (racketAccent || '#DC2626');
   const trimHex = useDefaultAstrox ? '#EAB308' : accentHex;
 
-  const frameM = new MeshStandardMaterial({ color: frameHex, roughness: 0.3, metalness: 0.34 });
-  const accentM = hasRealArt ? frameM : new MeshStandardMaterial({ color: accentHex, roughness: 0.28, metalness: 0.38 });
-  const goldM = hasRealArt ? frameM : new MeshStandardMaterial({ color: trimHex, roughness: 0.25, metalness: 0.5 });
+  const frameM = new MeshStandardMaterial({ color: frameHex, roughness: 0.3, metalness: 0.4 });
+  const accentM = new MeshStandardMaterial({ color: accentHex, roughness: 0.28, metalness: 0.38 });
+  const goldM = new MeshStandardMaterial({ color: trimHex, roughness: 0.25, metalness: 0.5 });
   const gripTex = registerTexture(createGripWrapTexture('#F8FAFC'));
-  const gripM = new MeshStandardMaterial({ map: gripTex, roughness: 0.84, metalness: 0.0 });
-  const capM = hasRealArt ? frameM : new MeshStandardMaterial({ color: '#111827', roughness: 0.42, metalness: 0.2 });
+  const gripM = new MeshStandardMaterial({ map: gripTex, roughness: 0.82, metalness: 0.0 });
+  const capM = new MeshStandardMaterial({ color: '#111827', roughness: 0.45, metalness: 0.15 });
 
-  // 1. Overgrip handle centered strictly on pivot (0, 0, 0) + Butt Cap
-  const gripGeo = new CylinderGeometry(0.0135, 0.0148, 0.184, 16, 12);
-  if (hasRealArt) applyPlanarRacketUVs(gripGeo, -0.002);
-  const grip = new Mesh(gripGeo, gripM);
-  grip.position.y = -0.002;
+  // 1. Overgrip handle centered strictly on pivot (0, 0, 0) + Crimson/Gold Butt Cap
+  const grip = new Mesh(new CylinderGeometry(0.0135, 0.0148, 0.185, 14), gripM);
+  grip.position.y = 0.0;
   r.add(grip);
 
-  if (!hasRealArt) {
-    const gripTopBand = new Mesh(new CylinderGeometry(0.0142, 0.0142, 0.014, 14), accentM);
-    gripTopBand.position.y = 0.088;
-    r.add(gripTopBand);
-  }
+  const gripTopBand = new Mesh(new CylinderGeometry(0.0142, 0.0142, 0.014, 14), accentM);
+  gripTopBand.position.y = 0.088;
+  r.add(gripTopBand);
 
-  const buttGeo = new CylinderGeometry(0.0156, 0.0152, 0.015, 16, 2);
-  if (hasRealArt) applyPlanarRacketUVs(buttGeo, -0.0975);
-  const buttCap = new Mesh(buttGeo, accentM);
-  buttCap.position.y = -0.0975;
+  const buttCap = new Mesh(new CylinderGeometry(0.016, 0.0155, 0.016, 14), accentM);
+  buttCap.position.y = -0.097;
   r.add(buttCap);
 
-  if (!hasRealArt) {
-    const buttGoldRing = new Mesh(new CylinderGeometry(0.016, 0.016, 0.005, 14), goldM);
-    buttGoldRing.position.y = -0.090;
-    r.add(buttGoldRing);
-  }
+  const buttGoldRing = new Mesh(new CylinderGeometry(0.0164, 0.0164, 0.005, 14), goldM);
+  buttGoldRing.position.y = -0.090;
+  r.add(buttGoldRing);
 
-  // 2. Tapered Cone Cap + Ultra-Slim Carbon Shaft
-  const coneGeo = new CylinderGeometry(0.0052, 0.0138, 0.048, 16, 6);
-  if (hasRealArt) applyPlanarRacketUVs(coneGeo, 0.112);
-  const cone = new Mesh(coneGeo, capM);
-  cone.position.y = 0.112;
+  // 2. Tapered Cone Cap + Ultra-Slim Carbon Shaft with Red & Gold Metallic Bands
+  const cone = new Mesh(new CylinderGeometry(0.0055, 0.0138, 0.044, 12), capM);
+  cone.position.y = 0.115;
   r.add(cone);
 
-  const shaftGeo = new CylinderGeometry(0.0041, 0.0044, 0.194, 12, 16);
-  if (hasRealArt) applyPlanarRacketUVs(shaftGeo, 0.230);
-  const shaft = new Mesh(shaftGeo, frameM);
-  shaft.position.y = 0.230;
+  const shaft = new Mesh(new CylinderGeometry(0.0040, 0.0044, 0.232, 10), frameM);
+  shaft.position.y = 0.250;
   r.add(shaft);
 
-  if (!hasRealArt) {
-    const shaftStripe1 = new Mesh(new CylinderGeometry(0.0046, 0.0046, 0.036, 10), accentM);
-    shaftStripe1.position.y = 0.205;
-    r.add(shaftStripe1);
+  const shaftStripe1 = new Mesh(new CylinderGeometry(0.0045, 0.0045, 0.036, 10), accentM);
+  shaftStripe1.position.y = 0.215;
+  r.add(shaftStripe1);
 
-    const shaftStripe2 = new Mesh(new CylinderGeometry(0.0047, 0.0047, 0.012, 10), goldM);
-    shaftStripe2.position.y = 0.230;
-    r.add(shaftStripe2);
-  }
+  const shaftStripe2 = new Mesh(new CylinderGeometry(0.0046, 0.0046, 0.012, 10), goldM);
+  shaftStripe2.position.y = 0.240;
+  r.add(shaftStripe2);
 
   // 3. Seamless Sculpted T-Joint connecting shaft smoothly into the Isometric head throat
-  const headCenterY = RACKET_HEAD_Y;
-  const tStemGeo = new CylinderGeometry(0.0074, 0.0046, 0.028, 12, 4);
-  if (hasRealArt) applyPlanarRacketUVs(tStemGeo, 0.324);
-  const tJointStem = new Mesh(tStemGeo, frameM);
-  tJointStem.position.y = 0.324;
+  const headCenterY = 0.492;
+  const tJointStem = new Mesh(new CylinderGeometry(0.0068, 0.0046, 0.030, 10), frameM);
+  tJointStem.position.y = 0.365;
   r.add(tJointStem);
 
-  const tBridgeGeo = new CylinderGeometry(0.0062, 0.0054, 0.044, 10, 4);
-  tBridgeGeo.rotateZ(Math.PI / 2);
-  if (hasRealArt) applyPlanarRacketUVs(tBridgeGeo, 0.328);
-  const tJointBridge = new Mesh(tBridgeGeo, goldM);
-  tJointBridge.position.y = 0.328;
+  const tJointBridge = new Mesh(new CylinderGeometry(0.0062, 0.0052, 0.044, 10), goldM);
+  tJointBridge.rotation.z = Math.PI / 2;
+  tJointBridge.position.y = 0.371;
   r.add(tJointBridge);
 
   // 4. Sleek Isometric Carbon Frame (TubeGeometry along closed parametric Isometric curve)
-  const HEAD_SEGS = 56;
+  const HEAD_SEGS = 48;
   const curvePts = [];
   for (let i = 0; i < HEAD_SEGS; i++) {
     const a = (i / HEAD_SEGS) * Math.PI * 2;
@@ -1663,111 +1770,71 @@ export function buildProRacket(racketColor, racketAccent, racketBrand, racketId 
     curvePts.push(new Vector3(px, headCenterY + py, 0));
   }
   const isoCurve = new CatmullRomCurve3(curvePts, true, 'centripetal');
-  const frameGeo = new TubeGeometry(isoCurve, 72, RACKET_TUBE_R, 12, true);
+  const frameGeo = new TubeGeometry(isoCurve, 64, 0.0054, 10, true);
   // Subtle aero box-frame profile (slightly flatter front-to-back)
-  frameGeo.scale(1, 1, 0.84);
-  if (hasRealArt) applyPlanarRacketUVs(frameGeo, 0);
+  frameGeo.scale(1, 1, 0.82);
   const frameMesh = new Mesh(frameGeo, frameM);
   frameMesh.castShadow = true;
   r.add(frameMesh);
 
-  if (!hasRealArt) {
-    // Fallback procedural stripes only when no real PNG exists
-    const addFrameArc = (aStart, aEnd, mat, rad = 0.0056) => {
-      const pts = [];
-      const steps = 16;
-      for (let i = 0; i <= steps; i++) {
-        const a = MathUtils.lerp(aStart, aEnd, i / steps);
-        const [px, py] = isoPoint(a, 1.0);
-        pts.push(new Vector3(px, headCenterY + py, 0));
-      }
-      const arcGeo = new TubeGeometry(new CatmullRomCurve3(pts, false), 20, rad, 8, false);
-      arcGeo.scale(1, 1, 0.86);
-      r.add(new Mesh(arcGeo, mat));
-    };
-    addFrameArc(Math.PI * 0.34, Math.PI * 0.66, accentM, 0.0056);
-    addFrameArc(Math.PI * 0.14, Math.PI * 0.28, goldM, 0.0056);
-    addFrameArc(Math.PI * 0.72, Math.PI * 0.86, goldM, 0.0056);
-    addFrameArc(-Math.PI * 0.26, -Math.PI * 0.08, accentM, 0.0055);
-    addFrameArc(Math.PI * 1.08, Math.PI * 1.26, accentM, 0.0055);
-  }
+  // Sporty Yonex Astrox-style crimson & metallic gold stripe overlays on upper & side frame arcs
+  const addFrameArc = (aStart, aEnd, mat, rad = 0.0059) => {
+    const pts = [];
+    const steps = 16;
+    for (let i = 0; i <= steps; i++) {
+      const a = MathUtils.lerp(aStart, aEnd, i / steps);
+      const [px, py] = isoPoint(a, 1.0);
+      pts.push(new Vector3(px, headCenterY + py, 0));
+    }
+    const arcGeo = new TubeGeometry(new CatmullRomCurve3(pts, false), 20, rad, 8, false);
+    arcGeo.scale(1, 1, 0.86);
+    r.add(new Mesh(arcGeo, mat));
+  };
+  // Top 11–1 o'clock red crown stripe + gold shoulder accents + lower red flanks
+  addFrameArc(Math.PI * 0.34, Math.PI * 0.66, accentM, 0.0058);
+  addFrameArc(Math.PI * 0.14, Math.PI * 0.28, goldM, 0.0058);
+  addFrameArc(Math.PI * 0.72, Math.PI * 0.86, goldM, 0.0058);
+  addFrameArc(-Math.PI * 0.26, -Math.PI * 0.08, accentM, 0.0057);
+  addFrameArc(Math.PI * 1.08, Math.PI * 1.26, accentM, 0.0057);
 
   // 5. Flush Isometric ShapeGeometry Stringbed (fits 100% INSIDE the frame — ZERO protruding corners!)
   const shape = new Shape();
   for (let i = 0; i <= HEAD_SEGS; i++) {
     const a = (i / HEAD_SEGS) * Math.PI * 2;
-    const [px, py] = isoPoint(a, 0.96);
+    const [px, py] = isoPoint(a, 0.955);
     if (i === 0) shape.moveTo(px, py);
     else shape.lineTo(px, py);
   }
   const stringGeo = new ShapeGeometry(shape, 1);
-  if (hasRealArt) {
-    applyPlanarRacketUVs(stringGeo, headCenterY);
-  } else {
-    const sp = stringGeo.attributes.position;
-    const suv = stringGeo.attributes.uv;
-    for (let i = 0; i < sp.count; i++) {
-      suv.setXY(i, sp.getX(i) / (RACKET_HEAD_RX * 2) + 0.5, sp.getY(i) / (RACKET_HEAD_RY * 2) + 0.5);
-    }
-    suv.needsUpdate = true;
+  // Normalize UVs smoothly from [-0.098..0.098] x [-0.123..0.123] -> [0..1] x [0..1]
+  const sp = stringGeo.attributes.position;
+  const suv = stringGeo.attributes.uv;
+  for (let i = 0; i < sp.count; i++) {
+    suv.setXY(i, (sp.getX(i) / 0.196) + 0.5, (sp.getY(i) / 0.246) + 0.5);
   }
+  suv.needsUpdate = true;
 
-  const fallbackStringTex = registerTexture(createRacketStringTexture(racketBrand, accentHex, frameHex));
-  const stringMat = new MeshBasicMaterial({
-    map: hasRealArt ? null : fallbackStringTex,
-    transparent: true,
-    opacity: hasRealArt ? 0.0 : 0.78,
-    alphaTest: 0.04,
-    side: DoubleSide,
-    depthWrite: false,
-  });
-  const strings = new Mesh(stringGeo, stringMat);
+  const stringTex = registerTexture(createRacketStringTexture(racketBrand, accentHex, frameHex));
+  const strings = new Mesh(
+    stringGeo,
+    new MeshBasicMaterial({
+      map: stringTex,
+      transparent: true,
+      opacity: 0.78,
+      side: DoubleSide,
+      depthWrite: false,
+    }),
+  );
   strings.position.y = headCenterY;
   r.add(strings);
 
-  let cancelled = false;
-  if (hasRealArt) {
-    loadRacketArtworkTextures(racketId, maxAnisotropy).then((art) => {
-      if (cancelled || !art) {
-        if (!cancelled && !art) {
-          stringMat.map = fallbackStringTex;
-          stringMat.opacity = 0.78;
-          stringMat.needsUpdate = true;
-        }
-        return;
-      }
-      frameM.map = art.bodyTex;
-      frameM.color.setHex(0xffffff);
-      frameM.roughness = 0.34;
-      frameM.metalness = 0.22;
-      frameM.needsUpdate = true;
-
-      gripM.map = art.bodyTex;
-      gripM.color.setHex(0xffffff);
-      gripM.roughness = 0.85;
-      gripM.metalness = 0.0;
-      gripM.needsUpdate = true;
-
-      stringMat.map = art.stringTex;
-      stringMat.opacity = 0.98;
-      stringMat.needsUpdate = true;
-    });
-  }
-
   const tipInner = new Group();
-  tipInner.position.set(0, headCenterY - 0.095, 0);
+  tipInner.position.set(0, headCenterY - 0.09, 0);
   const tipOuter = new Group();
-  tipOuter.position.set(0, headCenterY + 0.145, 0);
+  tipOuter.position.set(0, headCenterY + 0.125, 0);
   r.add(tipInner, tipOuter);
 
-  return {
-    group: r,
-    tipInner,
-    tipOuter,
-    cancel: () => {
-      cancelled = true;
-    },
-  };
+  return { group: r, tipInner, tipOuter };
 }
 
 const TRAIL_SEGS = 12;
@@ -2284,12 +2351,12 @@ export class PlayerRig {
     shoeAccent = null,
     shoesIsStarter = true,
     racket = true,
-    racketId = null,
     racketColor = '#1C1F24',
     racketAccent = null,
     racketBrand = 'basic',
     isBot = false,
     isUmpire = false,
+    castShadow = true,
   } = {}) {
     this.root = new Group();
     this.name = name;
@@ -2297,7 +2364,8 @@ export class PlayerRig {
     this.withRacket = racket;
     this.isBot = isBot;
     this.isUmpire = isUmpire;
-    this.racketId = racketId;
+    this.castShadow = castShadow;
+    this.breathPhase = Math.random() * Math.PI * 2;
     this.racketColor = racketColor || (isBot ? '#0A3D91' : '#14181F');
     this.racketAccent = racketAccent || (isBot ? '#38BDF8' : '#DC2626');
     this.racketBrand = racketBrand || 'basic';
@@ -2420,10 +2488,7 @@ export class PlayerRig {
         cm.metalness = 0.0;
         cm.roughness = 0.75;
         if (selectedMap) cm.map = selectedMap;
-        if (cm.map) {
-          cm.map.colorSpace = SRGBColorSpace;
-          cm.map.anisotropy = maxAnisotropy;
-        }
+        if (cm.map) registerTexture(cm.map);
         if (vipKey || vipShortsKey) {
           const cleanup = applyVipPlanarShader(cm, tpl, vipKey, vipShortsKey);
           if (cleanup) this.vipCleanups.push(cleanup);
@@ -2431,7 +2496,7 @@ export class PlayerRig {
         return cm;
       };
       o.material = Array.isArray(o.material) ? o.material.map(cloneMat) : cloneMat(o.material);
-      o.castShadow = true;
+      o.castShadow = this.castShadow;
       o.receiveShadow = true;
       o.frustumCulled = false;
     });
@@ -2497,7 +2562,7 @@ export class PlayerRig {
       // Center of white overgrip (y = 0) sits strictly at racketSocket origin;
       // shaft passes naturally through the closed-fist loop angled slightly upward-forward.
       racketSocket.rotation.set(0, 0, -1.22);
-      this.racketObj = buildProRacket(this.racketColor, this.racketAccent, this.racketBrand, this.racketId);
+      this.racketObj = buildProRacket(this.racketColor, this.racketAccent, this.racketBrand);
       racketSocket.add(this.racketObj.group);
       bones.rightHand.add(racketSocket);
     }
@@ -2562,22 +2627,61 @@ export class PlayerRig {
 
   blend(dt) {
     if (this.isUmpire) {
+      this.clock += dt || 0.016;
+      const breath = Math.sin(this.clock * 1.9 + this.breathPhase);
       this.pose = clonePose(POSE_SEATED);
+      this.pose.spine1[2] -= breath * 0.014;
       this.pose.head[1] = clamp(this.tgt.headYaw || 0, -0.85, 0.85);
       this.pose.head[2] = clamp(this.tgt.headUp || 0, -0.4, 0.5);
+
       const pd = this.tgt.pointDir || 0;
+      const sig = this.tgt.officialSignal || 'none';
       if (pd < -0.5) {
-        // Point right arm cleanly toward near-court player (-X)
+        // Main Umpire: point right arm cleanly toward near-court player (-X)
         this.pose.rightShoulder = [-0.08, 0.14, 0.08];
         this.pose.rightArm = [-1.08, -0.12, 1.32];
         this.pose.rightForeArm = [0, 0.06, 0.12];
         this.pose.spine2 = [0, -0.12, 0.04];
       } else if (pd > 0.5) {
-        // Point left arm cleanly toward far-court opponent (+X)
+        // Main Umpire: point left arm cleanly toward far-court opponent (+X)
         this.pose.leftShoulder = [0.08, -0.14, 0.08];
         this.pose.leftArm = [1.08, 0.12, 1.32];
         this.pose.leftForeArm = [0, -0.06, 0.12];
         this.pose.spine2 = [0, 0.12, 0.04];
+      } else if (sig === 'out') {
+        // Line Judge BWF OUT call: stretch both arms out wide horizontally
+        this.pose.rightShoulder = [-0.08, 0.06, 0.08];
+        this.pose.rightArm = [-1.18, -0.12, 1.24];
+        this.pose.rightForeArm = [0, 0.04, 0.1];
+        this.pose.leftShoulder = [0.08, -0.06, 0.08];
+        this.pose.leftArm = [1.18, 0.12, 1.24];
+        this.pose.leftForeArm = [0, -0.04, 0.1];
+        this.pose.spine2 = [0, 0, 0.05];
+      } else if (sig === 'in') {
+        // Line Judge BWF IN call: lean slightly forward and point right arm clearly down at the line
+        this.pose.spine = [0, 0, -0.14];
+        this.pose.spine2 = [0, -0.06, -0.1];
+        this.pose.rightShoulder = [-0.05, 0.12, -0.04];
+        this.pose.rightArm = [-0.14, 0.12, 0.85];
+        this.pose.rightForeArm = [0, 0.08, 0.12];
+        this.pose.head[2] = -0.25;
+      } else if (sig === 'flip') {
+        // Scorekeeper reaching forward & upward over desk to flip the manual scoreboard card
+        const ph = clamp(this.tgt.flipPhase || 0, 0, 1);
+        const reach = Math.sin(ph * Math.PI);
+        const lift = Math.sin(clamp((ph - 0.15) / 0.85, 0, 1) * Math.PI);
+        const useLeft = (this.tgt.flipSide || 0) === 1;
+        this.pose.spine = [0, useLeft ? 0.08 : -0.08, -0.1 * reach];
+        this.pose.head[2] = -0.22 * reach;
+        if (useLeft) {
+          this.pose.leftShoulder = [0.05, -0.12 * reach, 0.06 * lift];
+          this.pose.leftArm = [-0.08 * reach, -0.22 * reach, 0.52 + 0.72 * reach + 0.35 * lift];
+          this.pose.leftForeArm = [0, -0.18 * reach, 0.75 - 0.42 * reach];
+        } else {
+          this.pose.rightShoulder = [-0.05, 0.12 * reach, 0.06 * lift];
+          this.pose.rightArm = [0.08 * reach, 0.22 * reach, 0.52 + 0.72 * reach + 0.35 * lift];
+          this.pose.rightForeArm = [0, 0.18 * reach, 0.75 - 0.42 * reach];
+        }
       }
     }
     this._lastDt = dt || 0.016;
@@ -2792,7 +2896,6 @@ export class PlayerRig {
 
   dispose() {
     this.disposed = true;
-    this.racketObj?.cancel?.();
     for (const fn of this.vipCleanups) fn();
     this.vipCleanups.length = 0;
     if (this.nameplate?.material?.map) {
