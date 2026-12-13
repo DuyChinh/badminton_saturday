@@ -18,6 +18,7 @@ export const P = {
   windowEnd: 0.26,
   sweet: 0.11,
   cooldown: 0.08,
+  aimBuffer: 0.42, // seconds a quick tap of A/D or W/S stays armed for the next stroke
   serveX: 2.9,
   baseX: 3.3,
 };
@@ -80,6 +81,10 @@ function makePlayer(idx) {
     onGround: true,
     swing: null,
     cd: 0,
+    aimLat: 0,
+    aimLatT: 0,
+    aimFwd: 0,
+    aimFwdT: 0,
     energy: 100,
     breath: 100,
     gear: null, // { power, control, speed, endurance } percent bonuses, or null
@@ -240,6 +245,10 @@ export class Engine {
       p.vy = 0;
       p.onGround = true;
       p.swing = null;
+      p.aimLat = 0;
+      p.aimLatT = 0;
+      p.aimFwd = 0;
+      p.aimFwdT = 0;
       p.celebrate = 0;
       p.slump = 0;
     }
@@ -382,8 +391,25 @@ export class Engine {
         mz /= m;
       }
     }
+    // Short tap-to-aim buffer: tapping A/D (or W/S) and releasing arms that direction for P.aimBuffer
+    // seconds so players can aim a drop/clear without holding the movement key and drifting off the shuttle.
+    if (Math.abs(inp.mz) > 0.3) {
+      p.aimLat = inp.mz;
+      p.aimLatT = P.aimBuffer;
+    } else if (p.aimLatT > 0) {
+      p.aimLatT = Math.max(0, p.aimLatT - DT);
+      if (p.aimLatT === 0) p.aimLat = 0;
+    }
+    if (Math.abs(inp.mx) > 0.3) {
+      p.aimFwd = inp.mx;
+      p.aimFwdT = P.aimBuffer;
+    } else if (p.aimFwdT > 0) {
+      p.aimFwdT = Math.max(0, p.aimFwdT - DT);
+      if (p.aimFwdT === 0) p.aimFwd = 0;
+    }
+
     let top = P.speed * this.moveMul(p) * (p.speedMul || 1);
-    if (p.swing) top *= 0.72;
+    if (p.swing) top *= 0.42;
     const a = P.accel * (p.onGround ? 1 : P.airControl) * DT;
     const dvx = mx * top - p.vx;
     const dvz = mz * top - p.vz;
@@ -491,10 +517,10 @@ export class Engine {
     }
   }
 
-  // Lateral aim from the held direction: push left/right to go down a line, else a loose middle.
+  // Lateral aim from the held direction or recent tap buffer: tap/push left/right to go down a line, else middle.
   aimFor(p, inp, s) {
     if (inp.aimZ != null) return inp.aimZ;
-    const lat = inp.mz; // world +z; the bot always passes aimZ itself
+    const lat = Math.abs(inp.mz) > 0.3 ? inp.mz : (p.aimLatT > 0 ? p.aimLat : 0); // world +z; the bot always passes aimZ itself
     if (Math.abs(lat) > 0.3) return Math.sign(lat) * AIM_SIDE * (0.8 + 0.2 * Math.min(1, Math.abs(lat)));
     return (this.rng() * 2 - 1) * 1.3 + s.z * 0.15;
   }
@@ -509,17 +535,24 @@ export class Engine {
     if (!inReachZone(p.x, p.y, p.z, p.dir, s.x, s.y, s.z)) return;
     sw.hit = true;
     let quality = Math.max(0.05, Math.min(1, 1 - Math.abs(sw.t - P.sweet) / 0.17));
-    // Off balance: hitting on the run or at full stretch costs control.
-    quality *= 1 - 0.38 * Math.min(1, Math.hypot(p.vx, p.vz) / P.speed);
+    // Off balance: hitting at full sprint costs control, but a brief directional aim-tap (<25% speed) does not.
+    const runRatio = Math.max(0, (Math.hypot(p.vx, p.vz) / P.speed - 0.25) / 0.75);
+    quality *= 1 - 0.36 * Math.min(1, runRatio);
     const horiz = Math.hypot(s.x - p.x, s.z - p.z);
     if (horiz > 1.0 && s.y < p.y + 1.3) quality *= 0.8;
     quality = Math.min(1, quality * this.controlMul(p) + (p.gear?.control || 0) / 100);
     const inp = this.inputs[p.idx];
-    const mod = sw.attack ? 1 : Math.abs(inp.mx) > 0.3 ? Math.sign(inp.mx) * p.dir : 0;
+    const fwd = Math.abs(inp.mx) > 0.3 ? inp.mx : (p.aimFwdT > 0 ? p.aimFwd : 0);
+    const mod = sw.attack ? 1 : Math.abs(fwd) > 0.3 ? Math.sign(fwd) * p.dir : 0;
     const prevTick = s.tick;
     const shot = chooseShot({ kind: sw.kind, mod, contactY: s.y, contactX: s.x, airborne: !p.onGround, serve: false });
     const big = shot === 'smash' || shot === 'jumpSmash';
     const plan = planShot({ shot, x: s.x, y: s.y, z: s.z, dir: p.dir, mod, quality, powerMul: this.powerMul(p), rng: this.rng, aimD: inp.aimD, aimZ: this.aimFor(p, inp, s) });
+    // Consume buffered aim so a single tap only shapes this stroke.
+    p.aimLat = 0;
+    p.aimLatT = 0;
+    p.aimFwd = 0;
+    p.aimFwdT = 0;
     this.launch(p, plan, false);
     this.drain(p, STAMINA.energyHit + (big ? STAMINA.energySmash : 0), big ? STAMINA.breathSmash : STAMINA.breathHit);
     if (this.mode === 'online' && p.idx === 0) {
@@ -544,10 +577,15 @@ export class Engine {
     // Serve into the diagonal court: toward the sideline or the centre line.
     let aimZ = inp.aimZ;
     if (aimZ == null) {
-      const lat = inp.mz * c.targetSign;
+      const latRaw = Math.abs(inp.mz) > 0.3 ? inp.mz : (p.aimLatT > 0 ? p.aimLat : 0);
+      const lat = latRaw * c.targetSign;
       const mag = lat > 0.3 ? 2.0 : lat < -0.3 ? 0.45 : 0.7 + this.rng() * 1.1;
       aimZ = c.targetSign * mag;
     }
+    p.aimLat = 0;
+    p.aimLatT = 0;
+    p.aimFwd = 0;
+    p.aimFwdT = 0;
     const plan = planShot({ shot, x: s.x, y: s.y, z: s.z, dir: p.dir, mod: 0, quality: 0.8, powerMul: this.powerMul(p), rng: this.rng, aimD: inp.aimD, aimZ });
     this.phase = 'rally';
     this.launch(p, plan, true);

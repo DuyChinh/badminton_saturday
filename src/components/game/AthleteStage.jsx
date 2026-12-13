@@ -4,12 +4,26 @@ import { PreviewStage } from '../../game/preview3d';
 // Box that renders one or two 3D athletes. looks/names/colors are arrays like the match renderer
 // takes; the figures are rebuilt only when their signature changes. A fresh <canvas> is created on
 // every mount because a disposed WebGL context cannot be reused (React StrictMode remounts).
-export default function AthleteStage({ count = 1, looks, names, colors, draggable = false, arena = false, pose = 'ready', className = '' }) {
+export default function AthleteStage({
+  count = 1,
+  looks,
+  names,
+  colors,
+  draggable = false,
+  zoomable = false,
+  view = null,
+  onZoomChange = null,
+  arena = false,
+  pose = 'ready',
+  className = '',
+}) {
   const box = useRef(null);
   const stage = useRef(null);
   const sig = JSON.stringify([looks, names, colors]);
   const latest = useRef([looks, names, colors]);
   latest.current = [looks, names, colors];
+  const onZoomRef = useRef(onZoomChange);
+  onZoomRef.current = onZoomChange;
 
   useEffect(() => {
     const canvas = document.createElement('canvas');
@@ -17,20 +31,27 @@ export default function AthleteStage({ count = 1, looks, names, colors, draggabl
     box.current.appendChild(canvas);
     let st = null;
     try {
-      st = new PreviewStage(canvas, { count, draggable, arena });
+      st = new PreviewStage(canvas, {
+        count,
+        draggable,
+        zoomable,
+        arena,
+        onZoomChange: (z) => onZoomRef.current?.(z),
+      });
     } catch {
       canvas.remove(); // no WebGL: the surrounding UI still works without the figure
       return undefined;
     }
     stage.current = st;
     st.setPose(pose);
+    if (view) st.setView(view.zoom, view.focusY);
     st.setLooks(...latest.current);
     return () => {
       st.dispose();
       canvas.remove();
       stage.current = null;
     };
-  }, [count, draggable, arena]);
+  }, [count, draggable, zoomable, arena]);
 
   useEffect(() => {
     stage.current?.setLooks(...latest.current);
@@ -39,6 +60,10 @@ export default function AthleteStage({ count = 1, looks, names, colors, draggabl
   useEffect(() => {
     stage.current?.setPose(pose);
   }, [pose]);
+
+  useEffect(() => {
+    if (view) stage.current?.setView(view.zoom, view.focusY);
+  }, [view?.zoom, view?.focusY, view?.seq]);
 
   return <div ref={box} className={`w-full h-full ${className}`} />;
 }

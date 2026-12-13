@@ -56,6 +56,7 @@ export function lookOf(ids, catalog) {
     shirtPattern: shirt?.look?.pattern,
     shirtKit: shirt?.look?.kit,
     shirtIsStarter: !shirt || shirt.id === 'basic-shirt',
+    shortsId: shorts?.id,
     shorts: shorts?.look?.color,
     shortsAccent: shorts?.look?.accent,
     shortsBrand: shorts?.brand,

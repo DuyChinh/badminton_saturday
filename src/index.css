@@ -1674,6 +1674,15 @@ body {
   color: #FFFFFF;
   background: #D7141A;
 }
+.shop-brand-basic.is-active {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(250, 204, 21, 0.14));
+  border-color: #10B981;
+  box-shadow: 0 6px 20px -10px rgba(16, 185, 129, 0.75);
+}
+.shop-brand-basic.is-active .shop-brand-count {
+  color: #04231A;
+  background: #34D399;
+}
 
 .shop-grid {
   display: grid;
@@ -1938,6 +1947,52 @@ body {
 }
 .shop-fitting-stage::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: 10px; height: 14px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,0.45), transparent); pointer-events: none; }
 .shop-fitting-badge { position: absolute; top: 8px; left: 8px; z-index: 2; font-size: 10px; font-weight: 800; letter-spacing: 0.12em; padding: 3px 8px; border-radius: 999px; background: #F5C542; color: #1a1300; }
+.shop-zoom-controls {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(6, 15, 13, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+}
+.shop-zoom-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  color: #E2E8F0;
+  background: rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.shop-zoom-btn:hover:not(:disabled) {
+  background: rgba(52, 211, 153, 0.28);
+  color: #FFFFFF;
+}
+.shop-zoom-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.shop-zoom-readout {
+  min-width: 34px;
+  padding: 0 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #CBD5E1;
+  cursor: pointer;
+}
+.shop-zoom-readout:hover { color: #FFFFFF; }
 .shop-fitting-list { margin-top: 8px; display: grid; gap: 4px; }
 .shop-fitting-list li { display: flex; gap: 8px; align-items: baseline; font-size: 12px; padding: 4px 8px; border-radius: 8px; }
 .shop-fitting-list li.is-try { background: color-mix(in srgb, #F5C542 18%, transparent); }

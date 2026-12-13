@@ -128,11 +128,13 @@ function makeBleacherTexture() {
 }
 
 export class PreviewStage {
-  // opts: { count: 1|2, draggable, arena }
-  constructor(canvas, { count = 1, draggable = false, arena = false } = {}) {
+  // opts: { count: 1|2, draggable, zoomable, arena, onZoomChange }
+  constructor(canvas, { count = 1, draggable = false, zoomable = false, arena = false, onZoomChange = null } = {}) {
     this.canvas = canvas;
     this.count = count;
     this.arena = arena;
+    this.zoomable = zoomable && !arena;
+    this.onZoomChange = onZoomChange;
     this.arenaDisposables = [];
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: !arena, powerPreference: 'low-power' });
     this.renderer.outputColorSpace = SRGBColorSpace;
@@ -194,26 +196,52 @@ export class PreviewStage {
     this.clock = 0;
     this.yaw = 0;
     this.dragYaw = 0;
+    this.baseDist = 5.5;
+    this.zoom = 1.0;
+    this.targetZoom = 1.0;
+    this.focusY = 1.0;
+    this.targetFocusY = 1.0;
     this.visible = true;
     this.raf = 0;
     this.last = 0;
     this.dead = false;
 
     if (draggable) {
-      let x = null;
-      canvas.style.touchAction = arena ? 'none' : 'pan-y';
+      let lx = null;
+      let ly = null;
+      canvas.style.touchAction = arena || this.zoomable ? 'none' : 'pan-y';
+      canvas.style.cursor = 'grab';
       canvas.addEventListener('pointerdown', (e) => {
-        x = e.clientX;
+        lx = e.clientX;
+        ly = e.clientY;
+        canvas.style.cursor = 'grabbing';
         canvas.setPointerCapture?.(e.pointerId);
       });
       canvas.addEventListener('pointermove', (e) => {
-        if (x == null) return;
-        this.dragYaw += (e.clientX - x) * 0.012;
-        x = e.clientX;
+        if (lx == null) return;
+        this.dragYaw += (e.clientX - lx) * 0.012;
+        if (this.zoomable && this.targetZoom > 1.04 && ly != null) {
+          this.targetFocusY = MathUtils.clamp(this.targetFocusY + (e.clientY - ly) * (0.0032 / this.targetZoom), 0.18, 1.56);
+        }
+        lx = e.clientX;
+        ly = e.clientY;
       });
-      const up = () => (x = null);
+      const up = () => {
+        lx = null;
+        ly = null;
+        canvas.style.cursor = 'grab';
+      };
       canvas.addEventListener('pointerup', up);
       canvas.addEventListener('pointercancel', up);
+    }
+
+    if (this.zoomable) {
+      this._onWheel = (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.22 : -0.22;
+        this.stepZoom(delta);
+      };
+      canvas.addEventListener('wheel', this._onWheel, { passive: false });
     }
     this.io = new IntersectionObserver(([e]) => (this.visible = e.isIntersecting), { threshold: 0 });
     this.io.observe(canvas);
@@ -440,11 +468,28 @@ export class PreviewStage {
       const halfH = 1.28;
       const halfW = this.count === 2 ? 1.75 : 0.85;
       const t = Math.tan(MathUtils.degToRad(FOV / 2));
-      const dist = Math.max(halfH / t, halfW / (t * aspect));
-      this.camera.position.set(dist, 1.0, 0);
-      this.camera.lookAt(0, 1.0, 0);
+      this.baseDist = Math.max(halfH / t, halfW / (t * aspect));
+      const dist = this.baseDist / this.zoom;
+      this.camera.position.set(dist, this.focusY, 0);
+      this.camera.lookAt(0, this.focusY, 0);
     }
     this.camera.updateProjectionMatrix();
+  }
+
+  setView(zoom, focusY) {
+    const nextZ = MathUtils.clamp(Number(zoom) || 1, 1.0, 2.6);
+    this.targetZoom = nextZ;
+    if (focusY != null && Number.isFinite(focusY)) {
+      this.targetFocusY = MathUtils.clamp(focusY, 0.18, 1.56);
+    } else if (nextZ <= 1.02) {
+      this.targetFocusY = 1.0;
+    }
+    this.onZoomChange?.(Number(this.targetZoom.toFixed(2)));
+  }
+
+  stepZoom(delta) {
+    const next = MathUtils.clamp(this.targetZoom + delta, 1.0, 2.6);
+    this.setView(next, next <= 1.02 ? 1.0 : this.targetFocusY);
   }
 
   setPose(pose) {
@@ -461,7 +506,17 @@ export class PreviewStage {
     const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016);
     this.last = now;
     this.clock += dt;
-    const sway = this.count === 1 ? Math.sin(this.clock * 0.6) * (this.arena ? 0.2 : 0.35) : Math.sin(this.clock * 0.8) * 0.06;
+
+    if (this.zoomable) {
+      const k = 1 - Math.exp(-dt * 10);
+      this.zoom = MathUtils.lerp(this.zoom, this.targetZoom, k);
+      this.focusY = MathUtils.lerp(this.focusY, this.targetFocusY, k);
+      const dist = this.baseDist / Math.max(1, this.zoom);
+      this.camera.position.set(dist, this.focusY, 0);
+      this.camera.lookAt(0, this.focusY, 0);
+    }
+
+    const sway = this.count === 1 ? Math.sin(this.clock * 0.6) * (this.arena ? 0.2 : this.zoom > 1.25 ? 0.06 : 0.35) : Math.sin(this.clock * 0.8) * 0.06;
     this.slots.forEach((a, i) => {
       a.holder.rotation.y = (a.baseYaw || 0) + sway * (i === 1 ? -1 : 1) + this.dragYaw;
       stagePose(a, this.clock + i * 0.9, dt, this.pose);
@@ -472,6 +527,7 @@ export class PreviewStage {
   dispose() {
     this.dead = true;
     cancelAnimationFrame(this.raf);
+    if (this._onWheel) this.canvas.removeEventListener('wheel', this._onWheel);
     this.io.disconnect();
     this.ro.disconnect();
     this.slots.forEach((a) => a.dispose());

@@ -8,6 +8,7 @@ import Leaderboard, { Avatar, TierBadge } from '../components/game/Leaderboard';
 import IdentityGate from '../components/game/IdentityGate';
 import ShopPanel, { GearArt } from '../components/game/ShopPanel';
 import AthleteStage from '../components/game/AthleteStage';
+import HowToPlayContent from '../components/game/HowToPlayContent';
 import { getGuest, registerGuest, clearGuest, guestHeaders } from '../game/guest';
 import { BOT_LEVELS, BOT_DAILY_CAP } from '../game/ai';
 import { FORMATS } from '../game/physics';
@@ -757,6 +758,18 @@ export default function GamePage() {
             <span className={`w-2 h-2 rounded-full shrink-0 ${conn === 'on' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
             <span className="text-xs sm:text-sm font-extrabold text-emerald-300 tabular-nums">{lobby.players.length}</span>
             <span className="hidden md:inline text-xs text-emerald-100/90 font-bold">online</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setModal('guide')}
+            className="hub-pill h-10 sm:h-11 px-2.5 sm:px-3.5 text-xs font-extrabold text-sky-100 cursor-pointer"
+            title="Xem cách chơi, phím tắt và mẹo chỉnh hướng cầu"
+          >
+            <span className="inline-flex w-5 h-5 rounded-full bg-sky-400/25 border border-sky-300/60 text-sky-200 text-xs font-black items-center justify-center leading-none shrink-0">
+              ?
+            </span>
+            <span className="hidden sm:inline">Cách chơi</span>
           </button>
 
           <button
@@ -1517,6 +1530,24 @@ export default function GamePage() {
               </div>
             </div>
           )}
+        </HubModal>
+      )}
+
+      {/* 7. HOW TO PLAY MODAL */}
+      {modal === 'guide' && (
+        <HubModal
+          title="Cách chơi & Hướng dẫn"
+          subtitle="Phím điều khiển, mẹo chỉnh hướng cầu không cần giữ phím và luật thi đấu"
+          icon={HUB_ICONS.play}
+          maxWidth="max-w-xl"
+          onClose={() => setModal(null)}
+        >
+          <HowToPlayContent
+            isTouch={isTouchDevice}
+            revivePrice={shop?.revivePrice ?? 120}
+            variant="hub"
+            onClose={() => setModal(null)}
+          />
         </HubModal>
       )}
 

@@ -19,6 +19,7 @@ const BRANDS = [
   { id: 'yonex', label: 'Yonex' },
   { id: 'lining', label: 'Li-Ning' },
   { id: 'victor', label: 'Victor' },
+  { id: 'basic', label: 'Club' },
 ];
 
 const STAT_LABEL = { power: 'Lực', control: 'Kiểm soát', speed: 'Tốc độ', endurance: 'Bền sức' };
@@ -156,10 +157,23 @@ export function BrandMark({ brand, size = 18 }) {
     );
   }
   return (
-    <svg width={(h * 34) / 20} height={h} viewBox="0 0 34 20" role="img" aria-label="CLB" className="shop-brandmark">
-      <rect x="0.5" y="0.5" width="33" height="19" rx="4" fill="#4B5563" stroke="rgba(255,255,255,0.2)" />
-      <text x="17" y="14" textAnchor="middle" fill="#E5E7EB" fontFamily="'Helvetica Neue', Arial, sans-serif" fontWeight="800" fontSize="10.5" letterSpacing="0.8">
-        CLB
+    <svg width={(h * 64) / 20} height={h} viewBox="0 0 64 20" role="img" aria-label="Club" className="shop-brandmark">
+      <rect x="0.5" y="0.5" width="63" height="19" rx="4" fill="#064E3B" stroke="rgba(52,211,153,0.55)" />
+      {/* Mini shuttlecock crest */}
+      <path d="M8.5 5.2 L12.5 5.2 L11.4 11.4 L9.6 11.4 Z" fill="#34D399" />
+      <circle cx="10.5" cy="13.2" r="2.1" fill="#FACC15" />
+      <text
+        x="17"
+        y="14.2"
+        fill="#ECFDF5"
+        fontFamily="'Arial Black', 'Helvetica Neue', Arial, sans-serif"
+        fontWeight="900"
+        fontSize="11"
+        textLength="41"
+        lengthAdjust="spacingAndGlyphs"
+        letterSpacing="0.8"
+      >
+        CLUB
       </text>
     </svg>
   );
@@ -673,13 +687,40 @@ const VIP_JERSEY_IMAGES = {
   'solar-wave': '/player_solar-wave_victor.png',
 };
 
-// Real 2048x2048 shorts artwork PNGs in /public (flood-filled transparent for dark Shop cards)
+// Real 2048x2048 shorts artwork PNGs in /public — 12/12 complete! (flood-filled transparent for dark Shop cards)
 const SHORTS_IMAGES = {
   'basic-shorts': '/shorts_basic_club.png',
   'yonex-shorts-hoa-long': '/shorts_yonex-hoa-long.png',
   'yonex-shorts-long-phuong': '/shorts_yonex-long-phuong.png',
   'yonex-shorts': '/shorts_yonex-tour-black.png',
   'yonex-shorts-white': '/shorts_yonex-tour-white.png',
+  'yonex-shorts-navy': '/shorts_yonex-pro-navy.png',
+  'lining-shorts-xich-long': '/shorts_lining-xich-long.png',
+  'lining-shorts-hac-long': '/shorts_lining-hac-long.png',
+  'lining-shorts': '/shorts_lining-white.png',
+  'lining-shorts-black': '/shorts_lining-pro-black.png',
+  'victor-shorts': '/shorts_victor-navy.png',
+  'victor-shorts-white': '/shorts_victor-crown-white.png',
+};
+
+// Real 2048x2048 shoe artwork PNGs in /public (flood-filled transparent for dark Shop cards)
+const SHOE_IMAGES = {
+  // Club Basic (1/1)
+  'basic-shoes': '/shoe_basic.png',
+  // Yonex (6/6)
+  'yonex-aerus-z2': '/shoe_yonex-aerus-z2.png',
+  'yonex-comfort-z3': '/shoe_yonex-comfort-z3.png',
+  'yonex-pc-65z3': '/shoe_yonex-pc-65z3.png',
+  'yonex-eclipsion-z3': '/shoe_yonex-eclipsion-z3.png',
+  'yonex-cascade-drive': '/shoe_yonex-cascade-drive.png',
+  'yonex-strider-flow': '/shoe_yonex-strider-flow.png',
+  // Li-Ning (6/6)
+  'lining-blade-pro': '/shoe_lining-blade-pro.png',
+  'lining-shadow-3': '/shoe_lining-shadow-3.png',
+  'lining-yunting-2': '/shoe_lining-yunting-2.png',
+  'lining-saga-2-pro': '/shoe_lining-saga-2-pro.png',
+  'lining-ultra-fly': '/shoe_lining-ultra-fly.png',
+  'lining-ranger': '/shoe_lining-ranger.png',
 };
 
 const transparentJerseyCache = new Map();
@@ -830,6 +871,12 @@ export function GearArt({ item, size = 120 }) {
     const shortsUrl = SHORTS_IMAGES[item.id];
     if (shortsUrl) {
       return <VipJerseyImage src={shortsUrl} alt={item.name} size={size} fallback={svgFallback} />;
+    }
+  }
+  if (item.type === 'shoes') {
+    const shoeUrl = SHOE_IMAGES[item.id];
+    if (shoeUrl) {
+      return <VipJerseyImage src={shoeUrl} alt={item.name} size={size} fallback={svgFallback} />;
     }
   }
   return svgFallback;
@@ -1015,11 +1062,36 @@ const POSE_OPTIONS = [
   { id: 'backhand', label: 'Trái tay' },
 ];
 
+const ZOOM_PRESETS = [
+  { id: 'full', label: 'Toàn thân', zoom: 1.0, focusY: 1.0 },
+  { id: 'shirt', label: 'Áo', zoom: 1.9, focusY: 1.24 },
+  { id: 'shorts', label: 'Quần', zoom: 2.15, focusY: 0.78 },
+  { id: 'shoes', label: 'Giày', zoom: 2.35, focusY: 0.24 },
+];
+
 export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy, onEquip, onNeedPlayer }) {
   const [tab, setTab] = useState('racket');
   const [brand, setBrand] = useState('all');
   const [pose, setPose] = useState('ready');
+  const [stageView, setStageView] = useState({ zoom: 1.0, focusY: 1.0, preset: 'full', seq: 0 });
+  const [liveZoom, setLiveZoom] = useState(1.0);
   const [busyId, setBusyId] = useState(null);
+
+  const selectZoomPreset = (p) => {
+    setStageView((prev) => ({ zoom: p.zoom, focusY: p.focusY, preset: p.id, seq: prev.seq + 1 }));
+    setLiveZoom(p.zoom);
+  };
+  const nudgeZoom = (delta) => {
+    const next = Math.max(1.0, Math.min(2.6, Number((liveZoom + delta).toFixed(2))));
+    const nextFocusY = next <= 1.02 ? 1.0 : stageView.focusY;
+    setStageView((prev) => ({
+      zoom: next,
+      focusY: nextFocusY,
+      preset: next <= 1.02 ? 'full' : prev.preset,
+      seq: prev.seq + 1,
+    }));
+    setLiveZoom(next);
+  };
   // try-on: hovering a card previews it on the figure; tapping pins it (touch has no hover)
   const [hover, setHover] = useState(null);
   const [pinned, setPinned] = useState({});
@@ -1036,7 +1108,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
   );
 
   const brandCounts = useMemo(() => {
-    const counts = { all: 0, yonex: 0, lining: 0, victor: 0 };
+    const counts = { all: 0, yonex: 0, lining: 0, victor: 0, basic: 0 };
     for (const it of items) {
       if (it.type !== tab) continue;
       counts.all += 1;
@@ -1160,10 +1232,68 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
       <div className="mt-4 grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
       <aside className="shop-fitting lg:sticky lg:top-[92px]">
         <div className="shop-fitting-stage">
-          <AthleteStage looks={looks} names={[playerName || 'Bạn']} colors={['#10B981']} pose={pose} draggable />
+          <AthleteStage
+            looks={looks}
+            names={[playerName || 'Bạn']}
+            colors={['#10B981']}
+            pose={pose}
+            view={stageView}
+            onZoomChange={(z) => setLiveZoom(z)}
+            draggable
+            zoomable
+          />
           {tryingOn.length > 0 && <span className="shop-fitting-badge">XEM THỬ</span>}
+          <div className="shop-zoom-controls" role="group" aria-label="Phóng to thu nhỏ 3D">
+            <button
+              type="button"
+              className="shop-zoom-btn"
+              onClick={() => nudgeZoom(-0.3)}
+              disabled={liveZoom <= 1.01}
+              title="Thu nhỏ"
+              aria-label="Thu nhỏ"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="shop-zoom-readout tabular-nums"
+              onClick={() => selectZoomPreset(ZOOM_PRESETS[0])}
+              title="Đưa về toàn thân (1.0×)"
+            >
+              {liveZoom.toFixed(1)}×
+            </button>
+            <button
+              type="button"
+              className="shop-zoom-btn"
+              onClick={() => nudgeZoom(0.3)}
+              disabled={liveZoom >= 2.59}
+              title="Phóng to"
+              aria-label="Phóng to"
+            >
+              +
+            </button>
+          </div>
         </div>
-        <div className="mt-2 grid grid-cols-4 gap-1" role="group" aria-label="Tư thế xem thử 3D">
+        <div className="mt-2 grid grid-cols-4 gap-1" role="group" aria-label="Góc nhìn chi tiết">
+          {ZOOM_PRESETS.map((z) => {
+            const active = stageView.preset === z.id && (z.id !== 'full' ? liveZoom > 1.15 : liveZoom <= 1.15);
+            return (
+              <button
+                key={z.id}
+                type="button"
+                onClick={() => selectZoomPreset(z)}
+                className={`rounded-lg py-1 text-[11px] font-bold transition-colors cursor-pointer border ${
+                  active
+                    ? 'bg-sky-500/20 text-sky-300 border-sky-400/50'
+                    : 'bg-surface/60 text-muted border-border-color hover:text-main'
+                }`}
+              >
+                {z.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-1.5 grid grid-cols-4 gap-1" role="group" aria-label="Tư thế xem thử 3D">
           {POSE_OPTIONS.map((p) => (
             <button
               key={p.id}

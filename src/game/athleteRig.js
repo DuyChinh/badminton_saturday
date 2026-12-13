@@ -107,6 +107,7 @@ export function gearLook(l) {
   if (l.shirtPattern) o.shirtPattern = l.shirtPattern;
   if (l.shirtKit) o.shirtKit = l.shirtKit;
   if (l.shirtIsStarter != null) o.shirtIsStarter = l.shirtIsStarter;
+  if (l.shortsId) o.shortsId = l.shortsId;
   if (l.shorts) o.shorts = l.shorts;
   if (l.shortsAccent) o.shortsAccent = l.shortsAccent;
   if (l.shortsBrand) o.shortsBrand = l.shortsBrand;
@@ -721,8 +722,25 @@ const VIP_JERSEY_SPECS = {
   },
 };
 
+// Real 2048x2048 shorts artwork PNGs in /public (12/12 complete!) for Planar Projection onto 3D athlete shorts
+const VIP_SHORTS_SPECS = {
+  'basic-shorts': '/shorts_basic_club.png',
+  'yonex-shorts-hoa-long': '/shorts_yonex-hoa-long.png',
+  'yonex-shorts-long-phuong': '/shorts_yonex-long-phuong.png',
+  'yonex-shorts': '/shorts_yonex-tour-black.png',
+  'yonex-shorts-white': '/shorts_yonex-tour-white.png',
+  'yonex-shorts-navy': '/shorts_yonex-pro-navy.png',
+  'lining-shorts-xich-long': '/shorts_lining-xich-long.png',
+  'lining-shorts-hac-long': '/shorts_lining-hac-long.png',
+  'lining-shorts': '/shorts_lining-white.png',
+  'lining-shorts-black': '/shorts_lining-pro-black.png',
+  'victor-shorts': '/shorts_victor-navy.png',
+  'victor-shorts-white': '/shorts_victor-crown-white.png',
+};
+
 const vipTextureLoader = new TextureLoader();
 const vipAssetCache = new Map();
+const vipShortsCache = new Map();
 let dummyWhiteTex = null;
 
 function getDummyWhiteTexture() {
@@ -869,9 +887,49 @@ function getVipJerseyAsset(vipKey) {
   return entry;
 }
 
+function getVipShortsAsset(shortsKey) {
+  const url = VIP_SHORTS_SPECS[shortsKey];
+  if (!url) return null;
+  let entry = vipShortsCache.get(shortsKey);
+  if (entry) return entry;
+
+  entry = {
+    url,
+    texture: null,
+    ready: false,
+    listeners: new Set(),
+  };
+
+  if (typeof window !== 'undefined') {
+    const tex = vipTextureLoader.load(
+      url,
+      (loaded) => {
+        loaded.colorSpace = SRGBColorSpace;
+        loaded.anisotropy = maxAnisotropy;
+        loaded.needsUpdate = true;
+        entry.ready = true;
+        for (const fn of entry.listeners) fn(loaded);
+        entry.listeners.clear();
+      },
+      undefined,
+      (err) => {
+        console.warn(`Failed to load VIP shorts texture ${url}:`, err);
+      },
+    );
+    tex.colorSpace = SRGBColorSpace;
+    tex.anisotropy = maxAnisotropy;
+    registerTexture(tex);
+    entry.texture = tex;
+  }
+
+  vipShortsCache.set(shortsKey, entry);
+  return entry;
+}
+
 // Build a crisp 512x512 UV cloth mask once on load:
 //   R = Torso cloth (strictly excluding neck skin, arms, shorts, shoes)
 //   G = Short-sleeve cloth (strictly excluding bare forearms/skin)
+//   B = Shorts cloth (strictly stopping at shorts hem, excluding thigh skin!)
 function buildShirtMaskTexture(fbx, baseImg) {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
@@ -899,6 +957,8 @@ function buildShirtMaskTexture(fbx, baseImg) {
       fill = '#FF0000'; // R = Torso cloth
     } else if (cy >= 0.185 && cy <= 0.336 && ax > 0.108 && ax < 0.158) {
       fill = '#00FF00'; // G = Short sleeve cloth (stops cleanly at sleeve cuff)
+    } else if (cy >= -0.156 && cy < 0.015 && ax < 0.142) {
+      fill = '#0000FF'; // B = Shorts cloth (stops cleanly at shorts hem, zero thigh skin)
     }
     if (!fill) return;
 
@@ -931,9 +991,9 @@ function buildShirtMaskTexture(fbx, baseImg) {
     }
   });
 
-  // Strict cloth-pixel WHITELIST using the base texture: ONLY keep pixels that belong to the original
-  // shirt fabric (neutral white/grey cloth, crimson trim/dragon, or orange-gold flame).
-  // Any warm-tan / shadowed skin pixel (under chin, neck throat, inner bicep below sleeve cuff) is zeroed!
+  // Strict cloth-pixel WHITELIST using the base texture:
+  //   - Shirt (R/G): keep ONLY neutral white/grey cloth, crimson trim/dragon, or orange-gold flame.
+  //   - Shorts (B): keep ONLY original crimson/maroon shorts cloth, flame trim, or white hem logo (ZERO thigh skin!).
   if (baseImg) {
     const im = g.getImageData(0, 0, MASK_SIZE, MASK_SIZE);
     const dst = im.data;
@@ -944,7 +1004,9 @@ function buildShirtMaskTexture(fbx, baseImg) {
       const sy = Math.min(sh - 1, Math.floor((y / MASK_SIZE) * sh));
       for (let x = 0; x < MASK_SIZE; x++) {
         const mi = (y * MASK_SIZE + x) * 4;
-        if (dst[mi] === 0 && dst[mi + 1] === 0) continue;
+        const isShirt = dst[mi] > 0 || dst[mi + 1] > 0;
+        const isShorts = dst[mi + 2] > 0;
+        if (!isShirt && !isShorts) continue;
         const sx = Math.min(sw - 1, Math.floor((x / MASK_SIZE) * sw));
         const si = (sy * sw + sx) * 4;
         const r = src[si];
@@ -957,11 +1019,15 @@ function buildShirtMaskTexture(fbx, baseImg) {
 
         const isNeutralCloth = luma > 105 && chroma < 24 && r < b * 1.24;
         const isCrimson = r > 78 && r > gr * 1.48 && r > b * 1.48;
+        const isDarkShortsCloth = r > 42 && r < 145 && r > gr * 1.32 && r > b * 1.32 && gr < 85 && b < 85;
         const isOrangeGold = r > 125 && gr > 72 && r > b * 1.42 && gr > b * 1.18 && (r - b) > 46;
-        const isShirtCloth = isNeutralCloth || isCrimson || isOrangeGold;
-        if (!isShirtCloth) {
+
+        if (isShirt && !(isNeutralCloth || isCrimson || isOrangeGold)) {
           dst[mi] = 0;
           dst[mi + 1] = 0;
+        }
+        if (isShorts && !(isCrimson || isDarkShortsCloth || isOrangeGold || (luma > 165 && chroma < 24))) {
+          dst[mi + 2] = 0;
         }
       }
     }
@@ -978,32 +1044,44 @@ function buildShirtMaskTexture(fbx, baseImg) {
   return tex;
 }
 
-function applyVipPlanarShader(material, tpl, vipKey) {
-  const asset = getVipJerseyAsset(vipKey);
-  if (!asset || !tpl.shirtMaskTex) return null;
-  const { spec } = asset;
+function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey) {
+  const shirtAsset = vipKey ? getVipJerseyAsset(vipKey) : null;
+  const shortsAsset = vipShortsKey ? getVipShortsAsset(vipShortsKey) : null;
+  if ((!shirtAsset && !shortsAsset) || !tpl.shirtMaskTex) return null;
+  const spec = shirtAsset?.spec || { rightSleeve: '#FFFFFF', leftSleeve: '#FFFFFF', cuff: '#111827' };
 
   const uniforms = {
-    uHasVipJersey: { value: asset.ready ? 1.0 : 0.0 },
-    uJerseyMap: { value: asset.ready && asset.texture ? asset.texture : getDummyWhiteTexture() },
-    uJerseyCrop: { value: asset.crop.clone() },
+    uHasVipJersey: { value: shirtAsset?.ready ? 1.0 : 0.0 },
+    uJerseyMap: { value: shirtAsset?.ready && shirtAsset.texture ? shirtAsset.texture : getDummyWhiteTexture() },
+    uJerseyCrop: { value: (shirtAsset?.crop || DEFAULT_JERSEY_CROP).clone() },
+    uHasVipShorts: { value: shortsAsset?.ready ? 1.0 : 0.0 },
+    uShortsMap: { value: shortsAsset?.ready && shortsAsset.texture ? shortsAsset.texture : getDummyWhiteTexture() },
     uShirtMask: { value: tpl.shirtMaskTex },
     uRightSleeveColor: { value: new Color(spec.rightSleeve) },
     uLeftSleeveColor: { value: new Color(spec.leftSleeve) },
     uSleeveCuffColor: { value: new Color(spec.cuff) },
   };
 
-  let onReadyListener = null;
-  if (!asset.ready) {
-    onReadyListener = (loadedTex, crop) => {
+  let onShirtReady = null;
+  if (shirtAsset && !shirtAsset.ready) {
+    onShirtReady = (loadedTex, crop) => {
       uniforms.uJerseyMap.value = loadedTex;
       if (crop) uniforms.uJerseyCrop.value.copy(crop);
       uniforms.uHasVipJersey.value = 1.0;
     };
-    asset.listeners.add(onReadyListener);
+    shirtAsset.listeners.add(onShirtReady);
   }
 
-  material.customProgramCacheKey = () => 'athlete-vip-planar-v3';
+  let onShortsReady = null;
+  if (shortsAsset && !shortsAsset.ready) {
+    onShortsReady = (loadedTex) => {
+      uniforms.uShortsMap.value = loadedTex;
+      uniforms.uHasVipShorts.value = 1.0;
+    };
+    shortsAsset.listeners.add(onShortsReady);
+  }
+
+  material.customProgramCacheKey = () => 'athlete-vip-planar-v4';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -1027,6 +1105,8 @@ varying vec3 vBindPos;
 uniform float uHasVipJersey;
 uniform sampler2D uJerseyMap;
 uniform vec4 uJerseyCrop;
+uniform float uHasVipShorts;
+uniform sampler2D uShortsMap;
 uniform sampler2D uShirtMask;
 uniform vec3 uRightSleeveColor;
 uniform vec3 uLeftSleeveColor;
@@ -1036,35 +1116,57 @@ uniform vec3 uSleeveCuffColor;`,
         '#include <map_fragment>',
         `#include <map_fragment>
 #ifdef USE_MAP
-if (uHasVipJersey > 0.5) {
+if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5) {
   vec4 vipMask = texture2D(uShirtMask, vMapUv);
-  float torsoW = step(0.5, vipMask.r);
-  float sleeveW = step(0.5, vipMask.g);
-  // Hard neck/throat & lower-arm spatial guards so skin is 100% crisp with zero bleed
   float ax = abs(vBindPos.x);
-  if ((ax < 0.048 && vBindPos.y > 0.312) || (ax < 0.046 && vBindPos.z > -0.005 && vBindPos.y > 0.292 + ax * 0.45)) {
-    torsoW = 0.0;
-    sleeveW = 0.0;
+
+  if (uHasVipJersey > 0.5) {
+    float torsoW = step(0.5, vipMask.r);
+    float sleeveW = step(0.5, vipMask.g);
+    // Hard neck/throat & lower-arm spatial guards so skin is 100% crisp with zero bleed
+    if ((ax < 0.048 && vBindPos.y > 0.312) || (ax < 0.046 && vBindPos.z > -0.005 && vBindPos.y > 0.292 + ax * 0.45)) {
+      torsoW = 0.0;
+      sleeveW = 0.0;
+    }
+    if (torsoW > 0.5 || sleeveW > 0.5) {
+      float uNorm = clamp((vBindPos.x + 0.106) / 0.212, 0.0, 1.0);
+      float vNorm = clamp((vBindPos.y - 0.015) / 0.318, 0.0, 1.0);
+      float uFront = mix(uJerseyCrop.x, uJerseyCrop.y, uNorm);
+      float uBack = mix(uJerseyCrop.y, uJerseyCrop.x, uNorm);
+      float frontMix = smoothstep(-0.024, 0.006, vBindPos.z);
+      float projU = mix(uBack, uFront, frontMix);
+      float projV = mix(uJerseyCrop.z, uJerseyCrop.w, vNorm);
+      vec3 torsoCol = texture2D(uJerseyMap, vec2(projU, projV)).rgb;
+
+      vec3 sleeveCol = vBindPos.x < 0.0 ? uRightSleeveColor : uLeftSleeveColor;
+      float cuffMix = smoothstep(0.142, 0.154, ax);
+      sleeveCol = mix(sleeveCol, uSleeveCuffColor, cuffMix * 0.8);
+
+      diffuseColor.rgb = torsoW > 0.5 ? torsoCol : sleeveCol;
+    }
   }
-  if (torsoW > 0.5 || sleeveW > 0.5) {
-    // Planar Projection of animation-invariant bind-pose (X, Y) onto the auto-detected VIP jersey torso crop
-    // Mapped strictly inside the shirt fabric (uJerseyCrop = [uMin, uMax, vMin, vMax]) so outer white margins never bleed
-    float uNorm = clamp((vBindPos.x + 0.106) / 0.212, 0.0, 1.0);
-    float vNorm = clamp((vBindPos.y - 0.015) / 0.318, 0.0, 1.0);
-    float uFront = mix(uJerseyCrop.x, uJerseyCrop.y, uNorm);
-    float uBack = mix(uJerseyCrop.y, uJerseyCrop.x, uNorm);
-    float frontMix = smoothstep(-0.024, 0.006, vBindPos.z);
-    float projU = mix(uBack, uFront, frontMix);
-    float projV = mix(uJerseyCrop.z, uJerseyCrop.w, vNorm);
-    vec3 torsoCol = texture2D(uJerseyMap, vec2(projU, projV)).rgb;
 
-    // Synchronized left/right sleeve color (e.g. Kim Phuong white right sleeve + navy left sleeve) + crisp cuff trim
-    vec3 sleeveCol = vBindPos.x < 0.0 ? uRightSleeveColor : uLeftSleeveColor;
-    float cuffMix = smoothstep(0.142, 0.154, ax);
-    sleeveCol = mix(sleeveCol, uSleeveCuffColor, cuffMix * 0.8);
-
-    vec3 vipCol = torsoW > 0.5 ? torsoCol : sleeveCol;
-    diffuseColor.rgb = vipCol;
+  if (uHasVipShorts > 0.5) {
+    float shortsW = step(0.5, vipMask.b);
+    // Hard cutoff at shorts hem so thigh skin is NEVER touched
+    if (vBindPos.y < -0.156 || vBindPos.y >= 0.016) shortsW = 0.0;
+    if (shortsW > 0.5) {
+      // Trapezoid Planar Projection onto the 2048x2048 flat-lay shorts PNG (waistband -> flared hem)
+      // Displays brand logo sharply on left-thigh hem (+X front) and side flames/stripes seamlessly,
+      // while avoiding the flat-lay white background gap between the legs!
+      float shVNorm = clamp((vBindPos.y + 0.155) / 0.170, 0.0, 1.0);
+      float shUSigned = clamp(vBindPos.x / 0.118, -1.0, 1.0);
+      float innerMin = mix(0.18, 0.0, smoothstep(0.0, 0.44, shVNorm));
+      float shUSafe = (shUSigned >= 0.0 ? 1.0 : -1.0) * max(abs(shUSigned), innerMin);
+      float shHalfW = mix(0.365, 0.255, shVNorm);
+      float shUFront = 0.5 + shUSafe * shHalfW;
+      // Back uses clean right-leg side mirrored so logo stays strictly on front left thigh
+      float shUBack = 0.5 - abs(shUSafe) * shHalfW;
+      float shFrontMix = smoothstep(-0.020, 0.008, vBindPos.z);
+      float shProjU = mix(shUBack, shUFront, shFrontMix);
+      float shProjV = mix(0.205, 0.785, shVNorm);
+      diffuseColor.rgb = texture2D(uShortsMap, vec2(shProjU, shProjV)).rgb;
+    }
   }
 }
 #endif`,
@@ -1073,7 +1175,8 @@ if (uHasVipJersey > 0.5) {
   material.needsUpdate = true;
 
   return () => {
-    if (onReadyListener) asset.listeners.delete(onReadyListener);
+    if (onShirtReady) shirtAsset?.listeners.delete(onShirtReady);
+    if (onShortsReady) shortsAsset?.listeners.delete(onShortsReady);
   };
 }
 
@@ -1994,6 +2097,7 @@ export class PlayerRig {
     shirtKit = null,
     shirtPattern = null,
     shirtIsStarter = false,
+    shortsId = null,
     shorts = null,
     shortsAccent = null,
     shortsIsStarter = true,
@@ -2027,6 +2131,7 @@ export class PlayerRig {
       shirtKit,
       shirtPattern,
       shirtIsStarter,
+      shortsId,
       shorts,
       shortsAccent,
       shortsIsStarter,
@@ -2122,6 +2227,7 @@ export class PlayerRig {
               ? this.kitOpts.shirtPattern
               : null)
       : null;
+    const vipShortsKey = !this.isUmpire && VIP_SHORTS_SPECS[this.kitOpts.shortsId] ? this.kitOpts.shortsId : null;
 
     clone.traverse((o) => {
       if (!o.isMesh) return;
@@ -2137,8 +2243,8 @@ export class PlayerRig {
           cm.map.colorSpace = SRGBColorSpace;
           cm.map.anisotropy = maxAnisotropy;
         }
-        if (vipKey) {
-          const cleanup = applyVipPlanarShader(cm, tpl, vipKey);
+        if (vipKey || vipShortsKey) {
+          const cleanup = applyVipPlanarShader(cm, tpl, vipKey, vipShortsKey);
           if (cleanup) this.vipCleanups.push(cleanup);
         }
         return cm;

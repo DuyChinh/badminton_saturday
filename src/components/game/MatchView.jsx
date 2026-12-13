@@ -11,6 +11,7 @@ import { tierOf } from '../../game/ranks';
 import api from '../../api/axios';
 import VictoryCelebration from './VictoryCelebration';
 import VersusIntro from './VersusIntro';
+import HowToPlayContent from './HowToPlayContent';
 import { lookOf, statsOf, pickContrastingBotGear } from '../../game/gearUtil';
 
 // Movement is relative to the screen: up = toward the net, right = screen right.
@@ -121,6 +122,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const [netLost, setNetLost] = useState(false);
   const [orphaned, setOrphaned] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [aimDir, setAimDir] = useState(0); // -1 = left, 0 = center, 1 = right (live tap-to-aim indicator)
   const guideRef = useRef(false);
   guideRef.current = showGuide;
   const reviveOpenRef = useRef(false);
@@ -475,6 +477,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     let raf = 0;
     let last = performance.now();
     const lastMove = { mx: 0, mz: 0 };
+    let lastAim = 0;
     const loop = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -509,6 +512,12 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       if (!!eng.replay !== replayShown) {
         replayShown = !!eng.replay;
         setReplayOn(replayShown);
+      }
+      const p0 = eng.players[0];
+      const nextAim = !eng.replay && p0.aimLatT > 0 && Math.abs(p0.aimLat) > 0.3 ? Math.sign(p0.aimLat) : 0;
+      if (nextAim !== lastAim) {
+        lastAim = nextAim;
+        setAimDir(nextAim);
       }
       raf = requestAnimationFrame(loop);
     };
@@ -984,6 +993,25 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         </>
       )}
 
+      {/* Live tap-to-aim direction cue (fades after 0.42s or right when the shot lands) */}
+      {aimDir !== 0 && !replayOn && !result && !showHelp && !showGuide && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 sm:bottom-5 z-20 flex justify-center">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-black/75 backdrop-blur-sm px-3 py-1 text-[11px] font-extrabold tracking-wide text-emerald-300 shadow-lg">
+            {aimDir < 0 ? (
+              <>
+                <span>◀</span>
+                <span>NHẮM TRÁI</span>
+              </>
+            ) : (
+              <>
+                <span>NHẮM PHẢI</span>
+                <span>▶</span>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* First-time help */}
       {showHelp && !result && (
         <div className="absolute inset-x-0 bottom-24 sm:bottom-8 z-30 flex justify-center px-3">
@@ -991,11 +1019,11 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             <div className="font-bold text-emerald-300 mb-1">Cách chơi</div>
             <ul className="space-y-0.5">
               <li><b>Di chuyển</b>: {isTouch ? 'kéo bên trái màn hình' : 'W A S D / mũi tên'}</li>
-              <li><b className="text-sky-300">Phông cầu</b>{isTouch ? '' : ' (J)'} · <b className="text-violet-300">Đánh nhẹ, bỏ nhỏ</b>{isTouch ? '' : ' (K)'}</li>
-              <li><b className="text-orange-300">Đập cầu</b>{isTouch ? '' : ' (L)'} khi cầu cao</li>
+              <li><b className="text-sky-300">Phông cầu</b>{isTouch ? '' : ' (J)'} · <b className="text-violet-300">Đánh nhẹ, bỏ nhỏ</b>{isTouch ? '' : ' (K)'} · <b className="text-orange-300">Đập cầu</b>{isTouch ? '' : ' (L)'}</li>
+              <li><b className="text-emerald-300">Chỉnh hướng</b>: {isTouch ? 'gạt nhanh trái/phải rồi thả và bấm đánh' : 'nhấn nhả nhanh A/D (hoặc W/S) rồi bấm đánh trong 0.4s — không cần giữ phím!'}</li>
             </ul>
             <p className="mt-1 text-white/70">Bấm đúng lúc cầu tới vợt để ra <b className="text-yellow-200">PERFECT</b>. Xem thêm ở nút <b>?</b></p>
-            <button onClick={dismissHelp} className="mt-2 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-bold text-black">
+            <button onClick={dismissHelp} className="mt-2 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-bold text-black cursor-pointer">
               Đã hiểu
             </button>
           </div>
@@ -1013,55 +1041,19 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0D1C17] text-white shadow-2xl animate-scale-up"
           >
             <div className="flex items-center justify-between px-5 pt-4 pb-2">
-              <div className="font-display text-xl font-extrabold text-emerald-300">Hướng dẫn</div>
+              <div className="font-display text-xl font-extrabold text-emerald-300">Cách chơi & Hướng dẫn</div>
               <button onClick={() => setShowGuide(false)} className="game-btn" title="Đóng (Esc)">
                 ✕
               </button>
             </div>
-            <div className="px-5 pb-5 text-[13px] text-white/85 space-y-3">
-              <div>
-                <div className="font-bold text-white mb-1">Điều khiển</div>
-                <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
-                  {[
-                    ['Di chuyển', isTouch ? 'kéo bên trái màn hình' : 'W A S D / ↑ ← ↓ →', 'text-emerald-200'],
-                    ['Phông cầu', isTouch ? 'nút PHÔNG' : 'J / Z', 'text-sky-300'],
-                    ['Đánh nhẹ, bỏ nhỏ', isTouch ? 'nút NHẸ' : 'K / X', 'text-violet-300'],
-                    ['Đập cầu', isTouch ? 'nút ĐẬP' : 'L', 'text-orange-300'],
-                    ['Nhảy', isTouch ? 'nút NHẢY' : 'Space', 'text-white'],
-                    ['Uống Revive', isTouch ? 'nút 🧃' : 'R', 'text-sky-300'],
-                    ...(isTouch ? [] : [['Tạm dừng / đóng', 'Esc', 'text-white/70']]),
-                  ].map(([what, key, color]) => (
-                    <div key={what} className="contents">
-                      <b className={color}>{what}</b>
-                      <span className="font-mono text-white/80">({key})</span>
-                    </div>
-                  ))}
-                  {!isTouch && (
-                    <span className="col-span-2 mt-1 text-white/60">
-                      Có thể bấm chuột vào các nút mũi tên (góc trái dưới) và nút đánh (góc phải dưới); nút sáng lên khi đang được bấm.
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div>
-                <div className="font-bold text-white mb-1">Mẹo chơi</div>
-                <ul className="space-y-1 list-disc pl-5 text-white/75">
-                  <li>Bấm đánh đúng lúc cầu tới vợt để ra <b className="text-yellow-200">PERFECT</b>.</li>
-                  <li><b className="text-orange-300">Đập, tạt, chặt</b>: giữ lên ({isTouch ? 'kéo lên' : 'W / ↑'}) khi đánh.</li>
-                  <li><b className="text-sky-300">Phông cao an toàn</b>: giữ xuống ({isTouch ? 'kéo xuống' : 'S / ↓'}) khi đánh.</li>
-                  <li><b>Đưa cầu dọc biên</b>: giữ trái / phải ({isTouch ? 'kéo sang bên' : 'A / D'}) khi đánh.</li>
-                  <li><b className="text-red-400">Jump smash</b>: nhảy ({isTouch ? 'NHẢY' : 'Space'}) rồi bấm Phông ({isTouch ? 'PHÔNG' : 'J'}) hoặc Đập ({isTouch ? 'ĐẬP' : 'L'}) khi cầu cao.</li>
-                  <li><b className="text-amber-300">Thể lực</b> (thanh cam dưới tên): tụt dần cả trận. Dưới một nửa là chạy chậm, đánh yếu đi.</li>
-                  <li><b className="text-sky-300">Hơi</b> (thanh xanh): tụt trong pha cầu dài, càng cạn cầu càng yếu và dễ hỏng; hồi đầy khi sang điểm mới.</li>
-                  <li><b className="text-sky-300">Revive</b>: {revivePrice} xu, hồi đầy cả hai thanh. Mỗi ván 1 chai, uống khi cầu đã chết.</li>
-                  <li>Giao cầu chéo sân vào ô sáng vàng.</li>
-                  <li>Cầu sắp ra ngoài? Cứ để rơi.</li>
-                </ul>
-              </div>
-              {mode === 'bot' && !result && <div className="text-[11px] text-white/45">Trận đấu đang tạm dừng trong lúc xem hướng dẫn.</div>}
-              <button onClick={() => setShowGuide(false)} className="btn-primary w-full">
-                Đã hiểu
-              </button>
+            <div className="px-5 pb-5">
+              <HowToPlayContent
+                isTouch={isTouch}
+                revivePrice={revivePrice}
+                variant="match"
+                pausedNote={mode === 'bot' && !result}
+                onClose={() => setShowGuide(false)}
+              />
             </div>
           </div>
         </div>
