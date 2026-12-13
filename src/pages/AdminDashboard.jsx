@@ -391,6 +391,14 @@ const AdminDashboard = () => {
     }
   };
 
+  const filteredMembers = members.filter((m) => {
+    const searchLower = memberSearch.toLowerCase();
+    return (
+      (m.name || '').toLowerCase().includes(searchLower) ||
+      (m.memberCode && m.memberCode.toLowerCase().includes(searchLower))
+    );
+  });
+
   const allFilteredSelected =
     filteredMembers.length > 0 && filteredMembers.every((m) => selectedMembers.includes(m._id));
 
@@ -418,11 +426,6 @@ const AdminDashboard = () => {
   const unpaidCount = members.filter((m) => m.paymentStatus === 'unpaid').length;
   const paidCount = members.filter((m) => m.paymentStatus === 'paid').length;
   const totalDue = members.reduce((sum, m) => sum + m.amountDue, 0);
-
-  const filteredMembers = members.filter(m => {
-    const searchLower = memberSearch.toLowerCase();
-    return m.name.toLowerCase().includes(searchLower) || (m.memberCode && m.memberCode.toLowerCase().includes(searchLower));
-  });
 
   return (
     <div className="w-full">
