@@ -677,14 +677,26 @@ function drawBrandMarkOnCanvas(g, brand, cx, cy, scale, { lightBg, overrideColor
     g.textAlign = 'center';
     g.fillText('VICTOR', 0, 24);
   } else {
+    // Crisp SDC Club Crest (Saturday Badminton Club)
     const ink = lightBg ? '#065F46' : '#FFFFFF';
+    const badgeFill = lightBg ? 'rgba(6,95,70,0.12)' : 'rgba(255,255,255,0.14)';
+    g.fillStyle = badgeFill;
     g.strokeStyle = ink;
-    g.lineWidth = 2.6;
-    g.strokeRect(-22, -14, 44, 26);
+    g.lineWidth = 2.8;
+    // Athletic shield crest
+    g.beginPath();
+    g.moveTo(-24, -18);
+    g.lineTo(24, -18);
+    g.lineTo(24, 4);
+    g.quadraticCurveTo(24, 18, 0, 24);
+    g.quadraticCurveTo(-24, 18, -24, 4);
+    g.closePath();
+    g.fill();
+    g.stroke();
     g.fillStyle = ink;
-    g.font = `900 16px ${FONT}`;
+    g.font = `900 17px ${FONT}`;
     g.textAlign = 'center';
-    g.fillText('SBC', 0, 5);
+    g.fillText('SDC', 0, 6);
   }
   g.restore();
 }
@@ -877,6 +889,51 @@ export function createJerseyTexture({
       g.fillStyle = acc;
       g.globalAlpha = 0.55;
       g.beginPath(); g.moveTo(360, 180); g.lineTo(180, 520); g.lineTo(275, 520); g.lineTo(140, 920); g.lineTo(360, 460); g.lineTo(265, 460); g.closePath(); g.fill();
+    } else {
+      // Default Pro Geometric Athletic Pattern (emerald green SDC jersey or bot colorways!)
+      const darkShard = shade(base, -0.32);
+      const midShard = shade(base, -0.16);
+      const brightShard = shade(base, 0.34);
+
+      // Layered geometric low-poly athletic facets across front chest & flanks
+      g.fillStyle = darkShard;
+      g.globalAlpha = 0.62;
+      g.beginPath(); g.moveTo(0, 640); g.lineTo(210, 460); g.lineTo(140, 1024); g.lineTo(0, 1024); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(512, 580); g.lineTo(310, 420); g.lineTo(410, 1024); g.lineTo(512, 1024); g.closePath(); g.fill();
+
+      g.fillStyle = midShard;
+      g.globalAlpha = 0.55;
+      g.beginPath(); g.moveTo(140, 1024); g.lineTo(256, 560); g.lineTo(410, 1024); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(0, 260); g.lineTo(165, 360); g.lineTo(0, 520); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(512, 240); g.lineTo(355, 360); g.lineTo(512, 510); g.closePath(); g.fill();
+
+      // Dynamic bright geometric highlight chevrons & laser lines
+      g.fillStyle = brightShard;
+      g.globalAlpha = 0.42;
+      g.beginPath(); g.moveTo(76, 460); g.lineTo(256, 610); g.lineTo(436, 460); g.lineTo(436, 515); g.lineTo(256, 665); g.lineTo(76, 515); g.closePath(); g.fill();
+
+      g.strokeStyle = brightShard;
+      g.globalAlpha = 0.72;
+      g.lineWidth = 8;
+      g.beginPath();
+      g.moveTo(40, 415); g.lineTo(256, 585); g.lineTo(472, 415);
+      g.stroke();
+
+      g.strokeStyle = '#FFFFFF';
+      g.globalAlpha = 0.32;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(64, 380); g.lineTo(256, 530); g.lineTo(448, 380);
+      g.stroke();
+
+      // Geometric accent panels on lower back so 360-degree view looks cohesive
+      g.fillStyle = darkShard;
+      g.globalAlpha = 0.48;
+      g.beginPath(); g.moveTo(512, 680); g.lineTo(768, 590); g.lineTo(1024, 680); g.lineTo(1024, 1024); g.lineTo(512, 1024); g.closePath(); g.fill();
+      g.strokeStyle = brightShard;
+      g.globalAlpha = 0.55;
+      g.lineWidth = 6;
+      g.beginPath(); g.moveTo(520, 680); g.lineTo(768, 590); g.lineTo(1016, 680); g.stroke();
     }
     // Athletic side stripe panels
     g.fillStyle = acc;
@@ -1004,6 +1061,15 @@ export function createSleeveTexture({ brand = 'basic', color = '#10B981', accent
   // Small brand detail on outer sleeve
   if (brand && brand !== 'basic') {
     drawBrandMarkOnCanvas(g, brand, 256, 220, 0.9, { lightBg: luma(base) > 0.55 });
+  } else {
+    // Subtle geometric accent on basic club sleeve
+    g.fillStyle = shade(base, -0.22);
+    g.globalAlpha = 0.45;
+    g.beginPath();
+    g.moveTo(0, 180); g.lineTo(256, 300); g.lineTo(512, 180); g.lineTo(512, 340); g.lineTo(256, 420); g.lineTo(0, 340);
+    g.closePath();
+    g.fill();
+    g.globalAlpha = 1;
   }
 
   const tex = new CanvasTexture(c);
@@ -1059,28 +1125,89 @@ export function createShortsTexture({ brand = 'basic', color = '#141B26', accent
   return tex;
 }
 
-// ------------------------------------------------------------------ racket stringbed texture (256x256)
+// ------------------------------------------------------------------ racket stringbed texture (512x512)
 
-export function createRacketStringTexture(brand = 'basic', accent = '#EF4444') {
-  const S = 256;
+export function createRacketStringTexture(brand = 'basic', accent = '#DC2626') {
+  const S = 512;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
   const g = c.getContext('2d');
   g.clearRect(0, 0, S, S);
 
-  // Fine badminton string grid
-  g.strokeStyle = 'rgba(255,255,255,0.68)';
-  g.lineWidth = 2.2;
-  for (let i = 16; i < S; i += 14) {
+  // Subtle translucent bed sheen so fine strings read crisply against any background
+  g.fillStyle = 'rgba(255,255,255,0.06)';
+  g.fillRect(0, 0, S, S);
+
+  // Ultra-fine evenly tensioned tournament badminton string grid (22 mains x 22 crosses)
+  g.strokeStyle = 'rgba(248,250,252,0.72)';
+  g.lineWidth = 2.0;
+  for (let i = 20; i < S; i += 22) {
     g.beginPath(); g.moveTo(i, 0); g.lineTo(i, S); g.stroke();
     g.beginPath(); g.moveTo(0, i); g.lineTo(S, i); g.stroke();
   }
 
-  // Painted stringbed stencil logo
+  // Subtle painted sports stencil in the center of the stringbed
+  g.save();
+  g.globalAlpha = 0.72;
   if (brand && brand !== 'basic') {
-    const ink = brand === 'lining' ? '#EF4444' : brand === 'yonex' ? '#EF4444' : accent || '#FFFFFF';
-    drawBrandMarkOnCanvas(g, brand, S / 2, S / 2 + 4, 2.2, { lightBg: false, overrideColor: ink });
+    const ink = brand === 'lining' ? '#DC2626' : brand === 'yonex' ? '#DC2626' : accent || '#FFFFFF';
+    drawBrandMarkOnCanvas(g, brand, S / 2, S / 2 + 8, 3.8, { lightBg: false, overrideColor: ink });
+  } else {
+    // Crisp subtle tournament cross/star emblem in center of default Astrox-style stringbed
+    const cx = S / 2;
+    const cy = S / 2;
+    g.strokeStyle = accent || '#DC2626';
+    g.fillStyle = accent || '#DC2626';
+    g.lineWidth = 10;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(cx, cy - 58); g.lineTo(cx, cy + 58);
+    g.moveTo(cx - 52, cy); g.lineTo(cx + 52, cy);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(cx, cy - 32);
+    g.lineTo(cx + 28, cy);
+    g.lineTo(cx, cy + 32);
+    g.lineTo(cx - 28, cy);
+    g.closePath();
+    g.globalAlpha = 0.42;
+    g.fill();
+  }
+  g.restore();
+
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}
+
+// ------------------------------------------------------------------ overgrip wrap texture (256x256)
+
+export function createGripWrapTexture(baseColor = '#F8FAFC') {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = baseColor;
+  g.fillRect(0, 0, S, S);
+
+  // Subtle diagonal spiral overgrip wrap grooves & soft perforated texture
+  g.strokeStyle = 'rgba(15,23,42,0.16)';
+  g.lineWidth = 4;
+  for (let y = -S; y < S * 2; y += 26) {
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(S, y + 64);
+    g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.45)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(0, y + 3);
+    g.lineTo(S, y + 67);
+    g.stroke();
+    g.strokeStyle = 'rgba(15,23,42,0.16)';
+    g.lineWidth = 4;
   }
 
   const tex = new CanvasTexture(c);

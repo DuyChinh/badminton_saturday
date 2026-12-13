@@ -55,7 +55,7 @@ const SPEC_BARS = {
   shorts: ['endurance'],
 };
 
-const STARTER = { racket: 'basic-racket', shoes: 'basic-shoes', shirt: 'basic-shirt', shorts: 'basic-shorts' };
+const STARTER = { racket: 'basic-racket', shoes: 'basic-shoes', shirt: 'basic-shirt', shirtAlt: 'starter-shirt-navy', shorts: 'basic-shorts' };
 
 const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
 
@@ -227,7 +227,7 @@ function BrandEmblem({ brand, x = 0, y = 0, scale = 1, ink = '#FFFFFF', accent =
     <g transform={`translate(${x} ${y}) scale(${scale})`}>
       <rect x="-6.5" y="-4" width="13" height="8" rx="2.2" fill="none" stroke={ink} strokeWidth="1.1" />
       <text x="0" y="1.6" textAnchor="middle" fill={ink} fontFamily="'Arial Black', Arial, sans-serif" fontWeight="900" fontSize="4.6">
-        SBC
+        SDC
       </text>
     </g>
   );
@@ -410,96 +410,27 @@ function ShirtArt({ color, accent, accent2, pattern, collar, brand, id }) {
       <path d={silhouette} fill={`url(#${id}-body)`} />
 
       <g clipPath={`url(#${id}-clip)`}>
-        {/* Sublimated tournament jersey graphic patterns */}
-        {pattern === 'diagonal' && (
-          <>
-            <path d="M12 88 L98 28 L112 40 L26 102 Z" fill={`url(#${id}-accent)`} opacity="0.28" />
-            <path d="M18 98 L104 38 L109 44 L23 104 Z" fill={accent} opacity="0.65" />
-            <path d="M26 105 L108 48 L111 51 L29 108 Z" fill={sec} opacity="0.7" />
-          </>
-        )}
-        {pattern === 'chevron' && (
-          <>
-            <path d="M28 50 L60 72 L92 50 L92 61 L60 83 L28 61 Z" fill={accent} opacity="0.78" />
-            <path d="M28 66 L60 88 L92 66 L92 73 L60 95 L28 73 Z" fill={sec} opacity="0.5" />
-            <path d="M28 38 L60 60 L92 38 L92 43 L60 65 L28 43 Z" fill={accent} opacity="0.3" />
-          </>
-        )}
-        {pattern === 'wave' && (
-          <>
-            <path d="M14 70 Q38 54 62 68 T108 60 L108 108 L14 108 Z" fill={accent} opacity="0.22" />
-            <path d="M14 78 Q42 62 66 76 T108 68 L108 80 Q66 88 42 74 T14 88 Z" fill={`url(#${id}-accent)`} opacity="0.72" />
-            <path d="M14 90 Q44 76 70 88 T108 82 L108 90 Q70 96 44 84 T14 96 Z" fill={sec} opacity="0.55" />
-          </>
-        )}
-        {pattern === 'geo' && (
-          <>
-            <polygon points="34,20 74,20 50,62 34,48" fill={accent} opacity="0.16" />
-            <polygon points="62,56 96,36 96,74 72,88" fill={accent} opacity="0.45" />
-            <polygon points="34,74 68,54 88,106 34,106" fill={sec} opacity="0.24" />
-            <path d="M34 74 L92 40" stroke={accent} strokeWidth="2.4" opacity="0.85" />
-            <path d="M38 80 L94 47" stroke={sec} strokeWidth="1.2" opacity="0.8" />
-          </>
-        )}
-        {pattern === 'lightning' && (
-          <>
-            <path d="M74 20 L48 56 L62 56 L42 104 L76 50 L62 50 Z" fill={`url(#${id}-accent)`} opacity="0.55" />
-            <path d="M84 26 L62 56 L72 56 L54 102" fill="none" stroke={sec} strokeWidth="1.8" opacity="0.75" />
-            <path d="M36 28 L52 46 L36 62 Z" fill={accent} opacity="0.22" />
-          </>
-        )}
-        {/* Signature Dragon kits: Hỏa Long, Thanh Long, Xích Long, Hắc Long */}
-        {(pattern === 'hoa-long' || pattern === 'thanh-long' || pattern === 'xich-long' || pattern === 'hac-long') && (
-          <>
-            <path d="M40 88 Q50 82 58 88 T78 86 L84 105 L36 105 Z" fill={accent} opacity="0.25" />
-            {/* Coiled Eastern Dragon S-curve */}
-            <path
-              d="M52 96 C74 90 76 72 58 66 C42 60 44 44 62 40 C72 38 74 29 64 26"
-              fill="none"
-              stroke={accent}
-              strokeWidth="6.2"
-              strokeLinecap="round"
-            />
-            <path
-              d="M52 96 C74 90 76 72 58 66 C42 60 44 44 62 40 C72 38 74 29 64 26"
-              fill="none"
-              stroke={sec}
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeDasharray="3 2.5"
-            />
-            {/* Dragon head + horns */}
-            <path d="M62 24 L56 26 L61 31 L69 28 Z" fill={accent} />
-            <path d="M67 24 L74 20 M69 27 L76 25" stroke={sec} strokeWidth="1.2" strokeLinecap="round" />
-            <circle cx="62" cy="26.5" r="1" fill="#FEF08A" />
-          </>
-        )}
-        {/* Signature Phoenix kits: Kim Phượng, Hỏa Phượng */}
-        {(pattern === 'kim-phuong' || pattern === 'hoa-phuong') && (
+        {/* Sublimated jersey artwork matching the 3D athlete's actual dragon/flame jersey! */}
+        {(pattern === 'kim-phuong' || pattern === 'hoa-phuong') ? (
           <>
             {pattern === 'kim-phuong' && (
               <path d="M14 18 L106 18 L106 44 Q60 54 14 44 Z" fill="#F8FAFC" />
             )}
-            {/* Sweeping Phoenix Wings & Tail Plumes */}
             <path d="M60 56 Q44 40 36 44 Q42 54 56 62 Z" fill={`url(#${id}-accent)`} opacity="0.92" />
             <path d="M60 56 Q76 40 84 44 Q78 54 64 62 Z" fill={`url(#${id}-accent)`} opacity="0.92" />
-            <path d="M60 62 Q48 52 38 56 Q46 64 58 68 Z" fill={sec} opacity="0.75" />
-            <path d="M60 62 Q72 52 82 56 Q74 64 62 68 Z" fill={sec} opacity="0.75" />
+            <path d="M60 62 Q48 52 38 56 Q46 64 58 68 Z" fill={sec} opacity="0.78" />
+            <path d="M60 62 Q72 52 82 56 Q74 64 62 68 Z" fill={sec} opacity="0.78" />
             <path d="M60 44 L57 62 L60 98 L63 62 Z" fill={accent} />
             <path d="M59 68 Q52 82 48 96 M61 68 Q68 82 72 96" stroke={sec} strokeWidth="1.6" strokeLinecap="round" fill="none" />
           </>
-        )}
-        {/* Signature Royal Dragon & Phoenix: Long Phượng */}
-        {pattern === 'long-phuong' && (
+        ) : pattern === 'long-phuong' ? (
           <>
             <path d="M46 94 C60 88 58 72 48 64 C40 58 44 46 56 44" fill="none" stroke={accent} strokeWidth="4.6" strokeLinecap="round" />
             <path d="M66 56 Q76 42 82 46 Q78 56 68 62 Z" fill={accent} opacity="0.9" />
             <path d="M68 54 Q62 44 58 46 Q62 54 66 58 Z" fill={sec} opacity="0.85" />
             <path d="M67 58 Q70 76 74 92" stroke={accent} strokeWidth="1.5" strokeLinecap="round" fill="none" />
           </>
-        )}
-        {/* Signature White Tiger: Bạch Hổ */}
-        {pattern === 'bach-ho' && (
+        ) : pattern === 'bach-ho' ? (
           <>
             <path d="M35 42 L56 50 L44 55 L35 50 Z" fill={accent} opacity="0.85" />
             <path d="M35 58 L54 67 L43 71 L35 66 Z" fill={sec} opacity="0.8" />
@@ -507,22 +438,76 @@ function ShirtArt({ color, accent, accent2, pattern, collar, brand, id }) {
             <path d="M85 56 L62 69 L75 72 L85 64 Z" fill={accent} opacity="0.72" />
             <path d="M84 74 L66 86 L77 88 L84 82 Z" fill={sec} opacity="0.75" />
           </>
+        ) : pattern === 'prism' ? (
+          <>
+            <polygon points="36,36 60,26 52,58" fill={accent} opacity="0.32" />
+            <polygon points="60,26 84,42 52,58" fill={accent} opacity="0.52" />
+            <polygon points="36,68 52,58 64,86 36,96" fill={accent} opacity="0.45" />
+            <polygon points="52,58 84,42 84,78 64,86" fill={accent} opacity="0.65" />
+            <polygon points="36,84 54,104 36,104" fill={sec} opacity="0.55" />
+            <polygon points="84,74 84,104 64,98" fill={sec} opacity="0.65" />
+          </>
+        ) : pattern === 'thunderbolt' ? (
+          <>
+            <path d="M72 22 L50 56 L63 56 L45 104 L76 50 L62 50 Z" fill={accent} opacity="0.85" />
+            <path d="M76 26 L56 56 L66 56 L50 98" fill="none" stroke={sec} strokeWidth="2.2" />
+          </>
+        ) : pattern === 'cyber-pulse' ? (
+          <>
+            <rect x="34" y="64" width="52" height="40" fill={accent} opacity="0.22" />
+            <path d="M34 62 L44 62 L48 50 L53 74 L58 42 L63 78 L68 52 L73 68 L77 62 L86 62" fill="none" stroke={sec} strokeWidth="2.2" strokeLinejoin="round" />
+            <path d="M34 66 L44 66 L48 56 L53 76 L58 48 L63 80 L68 58 L73 70 L77 66 L86 66" fill="none" stroke={accent} strokeWidth="1.5" opacity="0.85" />
+          </>
+        ) : (
+          /* Default WYSIWYG Coiled Eastern Dragon + Flame Trim matching the exact 3D athlete jersey! */
+          <>
+            {/* Lower flame sweep matching 3D jersey hem */}
+            <path d="M36 92 Q48 80 58 90 Q68 78 84 90 L84 105 L36 105 Z" fill={accent} opacity="0.34" />
+            <path d="M40 97 Q52 86 62 95 Q72 86 82 96 L82 105 L40 105 Z" fill={sec} opacity="0.42" />
+            {/* Shoulder flame wisp on viewer's right (left shoulder of athlete) */}
+            <path d="M74 22 Q86 30 98 38 L92 48 Q82 38 74 34 Z" fill={sec} opacity="0.55" />
+            {/* Coiled Eastern Dragon rising up the chest (accent2 primary body + accent spine outline) */}
+            <path
+              d="M52 97 C76 91 77 73 59 67 C43 61 45 45 63 40 C73 37 75 29 65 26"
+              fill="none"
+              stroke={accent}
+              strokeWidth="7.2"
+              strokeLinecap="round"
+              opacity="0.92"
+            />
+            <path
+              d="M52 97 C76 91 77 73 59 67 C43 61 45 45 63 40 C73 37 75 29 65 26"
+              fill="none"
+              stroke={sec}
+              strokeWidth="4.2"
+              strokeLinecap="round"
+            />
+            <path
+              d="M52 97 C76 91 77 73 59 67 C43 61 45 45 63 40 C73 37 75 29 65 26"
+              fill="none"
+              stroke="#FEF08A"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeDasharray="2.5 3"
+              opacity="0.85"
+            />
+            {/* Dragon head, horns & whiskers */}
+            <path d="M62 23.5 L55 26 L61 31.5 L70 28 Z" fill={sec} stroke={accent} strokeWidth="0.9" />
+            <path d="M67 23.5 L74 19.5 M69 27 L76 24.5" stroke="#FEF08A" strokeWidth="1.2" strokeLinecap="round" />
+            <circle cx="62" cy="26.5" r="1.1" fill="#FEF08A" />
+          </>
         )}
 
-        {/* Raglan shoulder accent panels */}
-        <path d="M14 38 L38 22 L45 25 L23 47 Z" fill={accent} opacity="0.88" />
-        <path d="M106 38 L82 22 L75 25 L97 47 Z" fill={accent} opacity="0.88" />
-
-        {/* Side athletic contour panels */}
-        <path d="M35 52 Q42 74 37 104 L33 104 L33 52 Z" fill={accent} opacity="0.92" />
-        <path d="M85 52 Q78 74 83 104 L87 104 L87 52 Z" fill={accent} opacity="0.92" />
+        {/* Side athletic panels (matching 3D model's bold crimson/accent flank strips) */}
+        <path d="M35 48 Q41 72 37 104 L33 104 L33 48 Z" fill={accent} opacity="0.95" />
+        <path d="M85 48 Q79 72 83 104 L87 104 L87 48 Z" fill={accent} opacity="0.95" />
 
         {/* Sleeve cuffs */}
         <path d="M13 39 L25 57 L29.5 54.5 L17.5 36.5 Z" fill={accent} />
         <path d="M107 39 L95 57 L90.5 54.5 L102.5 36.5 Z" fill={accent} />
 
         {/* Subtle athletic draping & highlights */}
-        <path d="M44 58 Q60 66 76 58 L76 105 L44 105 Z" fill="rgba(0,0,0,0.08)" />
+        <path d="M44 58 Q60 66 76 58 L76 105 L44 105 Z" fill="rgba(0,0,0,0.07)" />
         <path d="M41 29 Q47 32 49 44" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1.1" strokeLinecap="round" />
         <path d="M36 99 Q60 103 84 99" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="0.9" />
       </g>
@@ -684,15 +669,31 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
   if (state === 'equipped') {
     button = (
       <button type="button" className="shop-btn shop-btn-equipped" disabled>
-        ✓ Đang dùng
+        {item.type === 'shirt' ? '✓ Áo chính (Sân nhà)' : '✓ Đang dùng'}
+      </button>
+    );
+  } else if (state === 'equipped-alt') {
+    button = (
+      <button type="button" className="btn-secondary shop-btn" disabled={busy} onClick={() => onEquip(item, 'shirt')}>
+        {busy ? 'Đang đổi…' : 'Đặt làm Áo chính'}
       </button>
     );
   } else if (state === 'owned') {
-    button = (
-      <button type="button" className="btn-secondary shop-btn" disabled={busy} onClick={() => onEquip(item)}>
-        {busy ? 'Đang trang bị…' : 'Trang bị'}
-      </button>
-    );
+    button =
+      item.type === 'shirt' ? (
+        <div className="grid grid-cols-2 gap-1.5">
+          <button type="button" className="btn-secondary shop-btn !px-1.5 !text-[11.5px]" disabled={busy} onClick={() => onEquip(item, 'shirt')}>
+            {busy ? '…' : 'Áo chính'}
+          </button>
+          <button type="button" className="btn-secondary shop-btn !px-1.5 !text-[11.5px]" disabled={busy} onClick={() => onEquip(item, 'shirtAlt')}>
+            {busy ? '…' : 'Áo phụ'}
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="btn-secondary shop-btn" disabled={busy} onClick={() => onEquip(item)}>
+          {busy ? 'Đang trang bị…' : 'Trang bị'}
+        </button>
+      );
   } else if (!hasPlayer) {
     button = (
       <button type="button" className="btn-primary btn-quiet shop-btn" onClick={onNeedPlayer}>
@@ -742,7 +743,8 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
         <div className="shop-stage">
           <div className="shop-stage-top">
             <BrandMark brand={item.brand} size={16} />
-            {state === 'equipped' && <span className="shop-tag shop-tag-on">Đang dùng</span>}
+            {state === 'equipped' && <span className="shop-tag shop-tag-on">{item.type === 'shirt' ? 'Áo chính' : 'Đang dùng'}</span>}
+            {state === 'equipped-alt' && <span className="shop-tag !bg-sky-500/25 !text-sky-200 !border-sky-400/40">Áo phụ</span>}
             {state === 'owned' && <span className="shop-tag">Đã có</span>}
           </div>
           <GearArt item={item} size={120} />
@@ -787,7 +789,7 @@ const POSE_OPTIONS = [
   { id: 'backhand', label: 'Trái tay' },
 ];
 
-export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlayer }) {
+export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy, onEquip, onNeedPlayer }) {
   const [tab, setTab] = useState('racket');
   const [brand, setBrand] = useState('all');
   const [pose, setPose] = useState('ready');
@@ -820,6 +822,7 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
   const stateOf = (it) => {
     if (!hasPlayer) return 'shop';
     if (equipped[it.type] === it.id) return 'equipped';
+    if (it.type === 'shirt' && equipped.shirtAlt === it.id) return 'equipped-alt';
     if (owned.has(it.id) || !it.price) return 'owned';
     return 'shop';
   };
@@ -864,7 +867,12 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
   };
 
   const buy = (item) => (hasPlayer ? run(item, onBuy, `Đã mua ${item.name}`) : onNeedPlayer?.());
-  const equip = (item) => run(item, onEquip, `Đã trang bị ${item.name}`);
+  const equip = (item, slot) =>
+    run(
+      item,
+      (id) => onEquip?.(id, slot),
+      slot === 'shirtAlt' ? `Đã đặt ${item.name} làm Áo phụ (Sân khách)` : `Đã trang bị ${item.name}`,
+    );
 
   return (
     <section className="glass-card p-5 shop-panel">
@@ -926,7 +934,7 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
       <div className="mt-4 grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)] lg:items-start">
       <aside className="shop-fitting lg:sticky lg:top-[92px]">
         <div className="shop-fitting-stage">
-          <AthleteStage looks={looks} names={['Bạn']} colors={['#10B981']} pose={pose} draggable />
+          <AthleteStage looks={looks} names={[playerName || 'Bạn']} colors={['#10B981']} pose={pose} draggable />
           {tryingOn.length > 0 && <span className="shop-fitting-badge">XEM THỬ</span>}
         </div>
         <div className="mt-2 grid grid-cols-4 gap-1" role="group" aria-label="Tư thế xem thử 3D">
@@ -951,11 +959,24 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
             const mine = worn[s] === equipped[s];
             return (
               <li key={s} className={mine ? '' : 'is-try'}>
-                <span className="shop-fitting-slot">{TABS.find((t) => t.id === s)?.label}</span>
+                <span className="shop-fitting-slot">{s === 'shirt' ? 'Áo chính' : TABS.find((t) => t.id === s)?.label}</span>
                 <span className="shop-fitting-name">{it?.name || '—'}</span>
               </li>
             );
           })}
+          {equipped.shirtAlt && (
+            <li
+              className="cursor-pointer hover:text-main"
+              title="Nhấn để xem thử Áo phụ (dùng khi trùng màu áo đối thủ)"
+              onClick={() => {
+                const alt = catalogMap.get(equipped.shirtAlt);
+                if (alt) tryItem(alt, true);
+              }}
+            >
+              <span className="shop-fitting-slot text-sky-300">Áo phụ</span>
+              <span className="shop-fitting-name">{catalogMap.get(equipped.shirtAlt)?.name || '—'}</span>
+            </li>
+          )}
         </ul>
         {tryingOn.length > 0 ? (
           <button type="button" className="btn-secondary shop-btn mt-2" onClick={resetTry}>Bỏ xem thử</button>

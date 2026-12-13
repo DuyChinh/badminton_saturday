@@ -244,9 +244,9 @@ export default function GamePage() {
     setShop((cur) => (cur ? { ...cur, coins: r.data.coins, owned: r.data.owned, equipped: r.data.equipped } : cur));
     socketRef.current?.emit('me:refresh');
   };
-  const equipItem = async (itemId) => {
-    const r = await api.post('/game/shop/equip', { itemId }, { headers: guestHeaders(guestPlayer) });
-    setShop((cur) => (cur ? { ...cur, equipped: r.data.equipped } : cur));
+  const equipItem = async (itemId, slot) => {
+    const r = await api.post('/game/shop/equip', { itemId, slot }, { headers: guestHeaders(guestPlayer) });
+    setShop((cur) => (cur ? { ...cur, owned: r.data.owned || cur.owned, equipped: r.data.equipped } : cur));
     socketRef.current?.emit('me:refresh');
   };
 
@@ -989,6 +989,7 @@ export default function GamePage() {
         >
           <ShopPanel
             shop={shop}
+            playerName={me.name}
             hasPlayer={hasPlayer}
             onBuy={buyItem}
             onEquip={equipItem}

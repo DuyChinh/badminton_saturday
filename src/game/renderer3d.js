@@ -42,9 +42,9 @@ import {
 import { HALF, NET_H, SHORT_SERVICE, DOUBLES_LONG_SERVICE, SINGLES_Z, DOUBLES_Z } from './physics.js';
 import { SHOT_INFO } from './shots.js';
 import { P } from './engine.js';
-import { Athlete, gearLook, stagePose, WAIST } from './athleteRig.js';
+import { PlayerRig, gearLook, stagePose, setMaxAnisotropy, WAIST } from './athleteRig.js';
 
-export { Athlete, gearLook, stagePose };
+export { PlayerRig, PlayerRig as Athlete, gearLook, stagePose };
 
 const deg = Math.PI / 180;
 const FONT = '"Bricolage Grotesque", system-ui, sans-serif';
@@ -77,9 +77,10 @@ export class Renderer3D {
     this.gl = new WebGLRenderer({ antialias: !isMobile || (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance' });
     this.gl.outputColorSpace = SRGBColorSpace;
     this.gl.toneMapping = ACESFilmicToneMapping;
-    this.gl.toneMappingExposure = 1.05;
+    this.gl.toneMappingExposure = 1.18;
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = PCFSoftShadowMap;
+    setMaxAnisotropy(this.gl.capabilities.getMaxAnisotropy());
     this.gl.domElement.style.cssText = 'position:absolute;inset:0;display:block;';
     container.appendChild(this.gl.domElement);
     this.overlay = document.createElement('canvas');
@@ -125,8 +126,8 @@ export class Renderer3D {
       a.dispose();
     }
     this.athletes = [
-      new Athlete({ name: names[0], color: this.colors[0], skin: '#E2AE88', hair: '#18110C', ...gearLook(L[0]) }),
-      new Athlete({ name: names[1], color: this.colors[1], skin: '#D29C74', hair: '#2B1B12', shorts: '#F2F2F2', shoe: '#1E2430', ...gearLook(L[1]) }),
+      new PlayerRig({ name: names[0], color: this.colors[0], ...gearLook(L[0]) }),
+      new PlayerRig({ name: names[1], color: this.colors[1], isBot: true, ...gearLook(L[1]) }),
     ];
     for (const a of this.athletes) this.scene.add(a.root);
     for (const r of this.playerRings || []) r.material.color.set(this.colors[this.playerRings.indexOf(r)]);
@@ -178,9 +179,10 @@ export class Renderer3D {
     S.background = new Color('#08101C');
     S.fog = new Fog('#08101C', 26, 52);
 
-    S.add(new HemisphereLight('#E8EEFF', '#1A2A24', 1.15));
-    const sun = new DirectionalLight('#FFFFFF', 2.1);
-    sun.position.set(-5, 15, 5);
+    // Balanced stadium lighting illuminating BOTH near-court Player and far-court Opponent sharply
+    S.add(new HemisphereLight('#FFFFFF', '#355E4E', 1.55));
+    const sun = new DirectionalLight('#FFFFFF', 2.25);
+    sun.position.set(-5, 16, 5);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
     const sm = isMobile ? 1024 : 2048;
@@ -189,9 +191,14 @@ export class Renderer3D {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.02;
     S.add(sun, sun.target);
-    const fill = new DirectionalLight('#9FC6FF', 0.45);
-    fill.position.set(8, 6, -6);
+    // Counter directional light illuminating far-side opponent & front of players evenly
+    const fill = new DirectionalLight('#F8FAFC', 1.15);
+    fill.position.set(9, 12, -5);
     S.add(fill);
+    // Soft rear camera fill so foreground player's jersey back & umpire remain crisp and readable
+    const backFill = new DirectionalLight('#E0F2FE', 0.65);
+    backFill.position.set(-10, 8, -4);
+    S.add(backFill);
 
     // arena floor
     const floorTex = textTexture(512, 512, (g, w, h) => {
@@ -435,7 +442,7 @@ export class Renderer3D {
     chair.add(rest);
     chair.position.set(0, 0, -DOUBLES_Z - 1.0);
     S.add(chair);
-    this.umpire = new Athlete({ name: 'UMPIRE', color: '#1F3B63', skin: '#D8A27C', hair: '#3a3a3a', shorts: '#1A2230', racket: false });
+    this.umpire = new PlayerRig({ name: 'UMPIRE', color: '#1F3B63', racket: false, isUmpire: true });
     this.umpire.root.position.set(0, 1.35 - WAIST + 0.45, -DOUBLES_Z - 1.0);
     this.umpire.root.rotation.y = -Math.PI / 2;
     const ut = this.umpire.tgt;

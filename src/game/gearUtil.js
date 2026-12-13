@@ -1,5 +1,43 @@
-// Helpers shared by the shop preview and the versus screen.
+// Helpers shared by the shop preview, versus screen, and match renderer.
 export const SLOTS = ['racket', 'shoes', 'shirt', 'shorts'];
+
+function hexToRgb(hex) {
+  let h = String(hex || '#FFFFFF').replace('#', '');
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  const n = parseInt(h, 16);
+  if (Number.isNaN(n)) return [255, 255, 255];
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+export function colorDistance(hexA, hexB) {
+  const [r1, g1, b1] = hexToRgb(hexA);
+  const [r2, g2, b2] = hexToRgb(hexB);
+  const dr = r1 - r2;
+  const dg = g1 - g2;
+  const db = b1 - b2;
+  return Math.sqrt(2 * dr * dr + 4 * dg * dg + 3 * db * db) * 0.55;
+}
+
+// Pick a non-clashing shirt + matching kit for Bot matches (Home player keeps their chosen shirt).
+export function pickContrastingBotGear(playerIds, catalog, seed = 1) {
+  if (!catalog) return null;
+  const myShirt = catalog.get(playerIds?.shirt);
+  const myColor = myShirt?.look?.color || '#F8FAFC';
+  const shirts = [];
+  for (const it of catalog.values()) {
+    if (it.type === 'shirt' && it.id !== playerIds?.shirt) shirts.push(it);
+  }
+  const contrasting = shirts.filter((s) => colorDistance(myColor, s.look?.color) >= 145);
+  const pool = contrasting.length ? contrasting : shirts;
+  if (!pool.length) return null;
+  const chosen = pool[Math.abs(Math.floor(seed)) % pool.length];
+  return {
+    racket: 'basic-racket',
+    shoes: 'basic-shoes',
+    shirt: chosen.id,
+    shorts: 'basic-shorts',
+  };
+}
 
 // slot -> item id map  =>  colours, kit textures, and brand marks the 3D athlete wears.
 export function lookOf(ids, catalog) {
@@ -16,6 +54,7 @@ export function lookOf(ids, catalog) {
     shirtBrand: shirt?.brand,
     shirtPattern: shirt?.look?.pattern,
     shirtKit: shirt?.look?.kit,
+    shirtIsStarter: !shirt || shirt.id === 'basic-shirt',
     shorts: shorts?.look?.color,
     shortsAccent: shorts?.look?.accent,
     shortsBrand: shorts?.brand,

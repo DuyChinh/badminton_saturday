@@ -23,8 +23,10 @@ import {
   RepeatWrapping,
   AdditiveBlending,
   DoubleSide,
+  ACESFilmicToneMapping,
+  SRGBColorSpace,
 } from 'three';
-import { Athlete, gearLook, stagePose } from './renderer3d.js';
+import { PlayerRig, gearLook, stagePose, setMaxAnisotropy } from './athleteRig.js';
 
 const SKINS = [
   { skin: '#E2AE88', hair: '#18110C' },
@@ -133,40 +135,58 @@ export class PreviewStage {
     this.arena = arena;
     this.arenaDisposables = [];
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: !arena, powerPreference: 'low-power' });
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.25;
     if (arena) {
       this.renderer.setClearColor(0x0a1b34, 1);
     } else {
       this.renderer.setClearColor(0x000000, 0);
     }
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    setMaxAnisotropy(this.renderer.capabilities.getMaxAnisotropy());
     this.scene = new Scene();
     this.camera = new PerspectiveCamera(arena ? ARENA_FOV : FOV, 1, 0.1, 90);
 
+    // Studio 3-Point Lighting Rig dedicated to the athlete standing at (0, 1.0, 0):
+    //   1) Key Light (bright pure white DirectionalLight, front-top ~30° into face & chest jersey)
+    //   2) Fill Light (HemisphereLight softening shadows on shorts & legs)
+    //   3) Rim Light (DirectionalLight from behind-above carving a clean studio outline)
     if (arena) {
       this.scene.background = new Color('#0A1B34');
       this.scene.fog = new Fog('#0B1D38', 11, 32);
-      this.scene.add(new HemisphereLight(0xe0f2fe, 0x102840, 1.45));
-      const key = new DirectionalLight(0xfffbeb, 2.25);
-      key.position.set(4.2, 7.2, 2.8);
-      this.scene.add(key);
-      const fill = new DirectionalLight(0x7dd3fc, 1.15);
-      fill.position.set(3.2, 4.5, -4.5);
-      this.scene.add(fill);
-      const rim = new DirectionalLight(0x93c5fd, 1.25);
-      rim.position.set(-4.5, 4.2, 0);
-      this.scene.add(rim);
-      const spot = new PointLight(0xd1fae5, 1.1, 14, 1.5);
-      spot.position.set(1.5, 3.6, 0);
+      this.scene.add(new HemisphereLight(0xf0f9ff, 0x356150, 1.6));
+      const key = new DirectionalLight(0xffffff, 2.65);
+      key.position.set(4.4, 4.8, 2.4);
+      key.target.position.set(0, 1.0, 0);
+      this.scene.add(key, key.target);
+      const rim = new DirectionalLight(0xe0f2fe, 2.15);
+      rim.position.set(-4.2, 3.8, -1.8);
+      rim.target.position.set(0, 1.1, 0);
+      this.scene.add(rim, rim.target);
+      // Dedicated back-side studio fill so rotating 360° shows bright bold jersey back + name/number!
+      const backStudio = new DirectionalLight(0xffffff, 1.45);
+      backStudio.position.set(-4.0, 2.6, 2.2);
+      backStudio.target.position.set(0, 1.0, 0);
+      this.scene.add(backStudio, backStudio.target);
+      const spot = new PointLight(0xe0f2fe, 0.85, 14, 1.5);
+      spot.position.set(2.2, 3.4, -2.2);
       this.scene.add(spot);
       this.buildArenaBackdrop();
     } else {
-      this.scene.add(new HemisphereLight(0xffffff, 0x445566, 1.5));
-      const key = new DirectionalLight(0xffffff, 2.2);
-      key.position.set(3, 4, 2.5);
-      this.scene.add(key);
-      const rim = new DirectionalLight(0x9fd8ff, 1.1);
-      rim.position.set(-3, 2.5, -3);
-      this.scene.add(rim);
+      this.scene.add(new HemisphereLight(0xf0f9ff, 0x3b4d5e, 1.6));
+      const key = new DirectionalLight(0xffffff, 2.6);
+      key.position.set(4.0, 4.6, 2.2);
+      key.target.position.set(0, 1.0, 0);
+      this.scene.add(key, key.target);
+      const rim = new DirectionalLight(0xe0f2fe, 2.0);
+      rim.position.set(-3.8, 3.4, -2.0);
+      rim.target.position.set(0, 1.0, 0);
+      this.scene.add(rim, rim.target);
+      const backStudio = new DirectionalLight(0xffffff, 1.35);
+      backStudio.position.set(-3.6, 2.4, 2.0);
+      backStudio.target.position.set(0, 1.0, 0);
+      this.scene.add(backStudio, backStudio.target);
     }
 
     this.slots = [];
@@ -383,7 +403,7 @@ export class PreviewStage {
     });
     this.slots = [];
     for (let i = 0; i < this.count; i++) {
-      const a = new Athlete({ name: names[i] || '', color: colors[i] || '#10B981', ...SKINS[i % 2], ...gearLook(looks?.[i]) });
+      const a = new PlayerRig({ name: names[i] || '', color: colors[i] || '#10B981', isBot: i === 1, ...gearLook(looks?.[i]) });
       a.holder = new Group();
       a.holder.add(a.root);
       this.scene.add(a.holder);

@@ -11,7 +11,7 @@ import { tierOf } from '../../game/ranks';
 import api from '../../api/axios';
 import VictoryCelebration from './VictoryCelebration';
 import VersusIntro from './VersusIntro';
-import { lookOf, statsOf } from '../../game/gearUtil';
+import { lookOf, statsOf, pickContrastingBotGear } from '../../game/gearUtil';
 
 // Movement is relative to the screen: up = toward the net, right = screen right.
 const KEYMAP = {
@@ -156,10 +156,18 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const fmt = FORMATS[online?.start?.format || format] || FORMATS.quick;
   const botInfo = mode === 'bot' ? BOT_LEVELS.find((l) => l.id === level) : null;
   const colors = ['#10B981', botInfo?.color || '#FF7A45'];
+  const botGearRef = useRef(null);
+  if (mode === 'bot' && !botGearRef.current && catalog) {
+    botGearRef.current = pickContrastingBotGear(gear?.ids, catalog, (level || 1) + (opponent?.name?.length || 0));
+  }
+
   // Data for the versus splash: gear looks, a stat comparison and what the win pays.
+  // Home player always keeps their chosen jersey; Away player / Bot automatically switches if colors clash!
   const [introData] = useState(() => {
     const ranked = mode === 'online' && !!online?.start?.ranked;
-    const oppIds = online?.start ? online.start.players[1 - (online.start.you ?? 0)]?.gear : null;
+    const youIdx = online?.start?.you ?? 0;
+    const myIds = online?.start ? online.start.players[youIdx]?.gear || gear?.ids : gear?.ids;
+    const oppIds = online?.start ? online.start.players[1 - youIdx]?.gear : botGearRef.current;
     const base = (v) => ({ power: v, control: v, speed: v, endurance: v });
     const withGear = (ids) => {
       if (ranked || !ids) return base(50);
@@ -183,8 +191,8 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     return {
       me,
       opp: { name: opponent?.name || 'Đối thủ', avatarUrl: opponent?.avatarUrl, rating: mode === 'online' ? opponent?.rating : null },
-      looks: [lookOf(gear?.ids, catalog), mode === 'online' ? lookOf(oppIds, catalog) : null],
-      stats: [withGear(gear?.ids), oppStats],
+      looks: [lookOf(myIds, catalog), lookOf(oppIds, catalog)],
+      stats: [withGear(myIds), oppStats],
       subtitle: mode === 'bot' ? `Đấu máy · ${botInfo?.name}` : ranked ? 'Xếp hạng' : 'Giao hữu',
       prize,
     };
@@ -215,8 +223,10 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       return undefined;
     }
     rendererRef.current = renderer;
-    const oppGear = online?.start ? online.start.players[1 - (online.start.you ?? 0)]?.gear : null;
-    renderer.setPlayers(namesRef.current, colors, [lookOf(gear?.ids, catalog), lookOf(oppGear, catalog)]);
+    const youIdx = online?.start?.you ?? 0;
+    const myGear = online?.start ? online.start.players[youIdx]?.gear || gear?.ids : gear?.ids;
+    const oppGear = online?.start ? online.start.players[1 - youIdx]?.gear : botGearRef.current;
+    renderer.setPlayers(namesRef.current, colors, [lookOf(myGear, catalog), lookOf(oppGear, catalog)]);
     const socket = online?.socket;
     const you = youRef.current;
     const mir = you === 0 ? 1 : -1;

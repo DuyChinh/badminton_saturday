@@ -1,105 +1,90 @@
-// Stylized Athletic 3D Badminton Athlete, Hierarchical Joint Rig, Real-Time Animation State Machine,
-// and Smash Motion Trail.
-//
-// Coordinate convention (matches physics & Renderer3D):
-//   +X = forward (toward net)
-//   +Y = up
-//   +Z = athlete's RIGHT side (racket side for right-handed player)
-//   -Z = athlete's LEFT side (non-racket balance arm)
-//
-// Hierarchy Rig:
-//   root
-//    └── hips
-//         ├── spine -> chest
-//         │     ├── neck -> head (hair, headband, facial features)
-//         │     ├── shoulderR -> upperArmR (sleeve) -> forearmR (wristband) -> wristR -> racketPivot -> racket
-//         │     └── shoulderL -> upperArmL (sleeve) -> forearmL -> wristL (hand)
-//         ├── hipR -> thighR (shorts leg) -> shinR (sock) -> footR (3D badminton shoe)
-//         └── hipL -> thighL (shorts leg) -> shinL (sock, optional knee brace) -> footL (3D badminton shoe)
+// Unified Mixamo-Rigged 3D Badminton Player (`PlayerRig`)
+// Loads `/models/player_rigged.fbx` via FBXLoader once, automatically recovers missing textures from
+// `/models/player.glb` via GLTFLoader, generates a crisp distinct Royal Navy jersey texture for the
+// Opponent/Bot (recoloring ONLY cloth pixels while keeping skin/face/hair 100% natural), enforces max
+// anisotropic filtering + sRGB + matte athletic cloth (metalness = 0, roughness = 0.8), attaches the
+// 3D racket centered on the grip at `mixamorigRightHand`, and drives smooth 3-phase eased biomechanics
+// (Spine -> RightArm -> RightForeArm -> RightHand) across Lobby, Shop, Versus, and Live Match.
 
 import {
   Group,
   Mesh,
   MeshStandardMaterial,
   MeshBasicMaterial,
-  LatheGeometry,
   CylinderGeometry,
-  SphereGeometry,
   TorusGeometry,
-  PlaneGeometry,
+  TubeGeometry,
+  Shape,
+  ShapeGeometry,
+  CatmullRomCurve3,
+  RingGeometry,
   BufferGeometry,
   BufferAttribute,
-  Vector2,
+  CanvasTexture,
+  Box3,
   Vector3,
   Quaternion,
   Euler,
-  Matrix4,
   Color,
+  SRGBColorSpace,
   DoubleSide,
   AdditiveBlending,
+  MathUtils,
 } from 'three';
-import { P } from './engine.js';
-import {
-  SIGNATURE_KITS,
-  createJerseyTexture,
-  createSleeveTexture,
-  createShortsTexture,
-  createRacketStringTexture,
-} from './jerseyTextures.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { SIGNATURE_KITS, createRacketStringTexture, createGripWrapTexture } from './jerseyTextures.js';
 
 export const WAIST = 0.92;
-export const ARM_U = 0.285;
-export const ARM_F = 0.265;
-export const THIGH = 0.445;
-export const SHIN = 0.445;
-export const ANKLE = 0.085;
+const TARGET_HEIGHT = 1.75;
+const FBX_URL = '/models/player_rigged.fbx';
+const GLB_URL = '/models/player.glb';
 
-// Local offsets inside chest / hips
-export const SHOULDER_R = new Vector3(0, 0.415, 0.205);
-export const SHOULDER_L = new Vector3(0, 0.415, -0.205);
-const HIP_OFFSET_R = new Vector3(0, -0.055, 0.105);
-const HIP_OFFSET_L = new Vector3(0, -0.055, -0.105);
+// 3-phase swing durations (seconds): 120ms prep -> 100ms contact whip -> 250ms follow-through recovery
+const SWING_PREP_S = 0.12;
+const SWING_HIT_S = 0.10;
+const SWING_RECOVER_S = 0.25;
+const SWING_TOTAL_S = SWING_PREP_S + SWING_HIT_S + SWING_RECOVER_S; // 0.47s
 
-// IK pole hints in chest / root space
-const POLE_R_LOW = new Vector3(-0.35, -0.55, 0.72);
-const POLE_R_HIGH = new Vector3(-0.3, 0.24, 1.0);
-const POLE_R_BACKHAND = new Vector3(0.55, -0.1, -0.8);
-const POLE_L_LOW = new Vector3(-0.35, -0.55, -0.72);
-const POLE_L_HIGH = new Vector3(-0.3, 0.24, -1.0);
-
-const DOWN = new Vector3(0, -1, 0);
-const UP = new Vector3(0, 1, 0);
-const FWD = new Vector3(1, 0, 0);
-
-// Reusable scratch math objects (zero GC churn per frame)
-const tA = new Vector3();
-const tB = new Vector3();
-const tC = new Vector3();
-const tD = new Vector3();
-const tE = new Vector3();
-const MID = new Vector3();
-const END = new Vector3();
-const POLE = new Vector3();
-const bX = new Vector3();
-const bY = new Vector3();
-const bZ = new Vector3();
-const bM = new Matrix4();
-const qTmp = new Quaternion();
-const qUpper = new Quaternion();
-const qUpperInv = new Quaternion();
-const qLower = new Quaternion();
-const qChain = new Quaternion();
-const qChainInv = new Quaternion();
-const qWorld = new Quaternion();
-const qTarget = new Quaternion();
-const eTmp = new Euler(0, 0, 0, 'YXZ');
+// Reusable scratch math objects (zero per-frame allocations)
+const vTmp = new Vector3();
+const vTmp2 = new Vector3();
+const qDelta = new Quaternion();
+const qLocal = new Quaternion();
+const eDelta = new Euler(0, 0, 0, 'YXZ');
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const smooth = (t) => t * t * (3 - 2 * t);
 const damp = (dt, rate) => 1 - Math.exp(-Math.max(0, dt) * rate);
 
-// ------------------------------------------------------------------ gear look mapper
+// Easing curves for natural 3-phase badminton biomechanics
+const easeInOutQuad = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+// ------------------------------------------------------------------ Max Anisotropy Registry
+
+let maxAnisotropy = 16;
+const trackedTextures = new Set();
+
+export function setMaxAnisotropy(n) {
+  const val = Math.max(1, Math.floor(Number(n) || 1));
+  maxAnisotropy = val;
+  for (const tex of trackedTextures) {
+    tex.anisotropy = val;
+    tex.needsUpdate = true;
+  }
+}
+
+function registerTexture(tex) {
+  if (!tex) return tex;
+  tex.colorSpace = SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  trackedTextures.add(tex);
+  return tex;
+}
+
+// ------------------------------------------------------------------ Gear Look Mapper
 
 export function gearLook(l) {
   if (!l) return {};
@@ -110,6 +95,7 @@ export function gearLook(l) {
   if (l.shirtBrand) o.shirtBrand = l.shirtBrand;
   if (l.shirtPattern) o.shirtPattern = l.shirtPattern;
   if (l.shirtKit) o.shirtKit = l.shirtKit;
+  if (l.shirtIsStarter != null) o.shirtIsStarter = l.shirtIsStarter;
   if (l.shorts) o.shorts = l.shorts;
   if (l.shortsAccent) o.shortsAccent = l.shortsAccent;
   if (l.shortsBrand) o.shortsBrand = l.shortsBrand;
@@ -124,367 +110,770 @@ export function gearLook(l) {
   return o;
 }
 
-// ------------------------------------------------------------------ sculpted anatomical geometries
+// ------------------------------------------------------------------ UV Region Mask & Dynamic Kit Recolorer
+// Rasterizes the FBX mesh's own 3D vertex heights onto a 512x512 UV mask once on load so we know
+// EXACTLY which pixels belong to:
+//   1 = SHIRT (torso + short sleeves, excluding bare forearms & neck)
+//   2 = SHORTS (pelvis + shorts legs, excluding lower thighs)
+//   3 = SHOES (feet, excluding socks & gum outsole)
+//   4 = HEADBAND / WRISTBAND
+//   0 = SKIN / FACE / EYES / HAIR / SOCKS (NEVER recolored!)
 
-function makeLathe(profile, segs = 18) {
-  const pts = profile.map(([r, y]) => new Vector2(Math.max(0.0005, r), y));
-  const geo = new LatheGeometry(pts, segs);
-  geo.computeVertexNormals();
-  return geo;
+const MASK_SIZE = 512;
+const FONT = '"Bricolage Grotesque", system-ui, -apple-system, sans-serif';
+
+function parseHexRGB(hex) {
+  let h = String(hex || '#FFFFFF').replace('#', '');
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  const n = parseInt(h, 16);
+  if (Number.isNaN(n)) return [255, 255, 255];
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-// Athletic V-tapered torso (chest + lat contour + narrow athletic waist, y from 0 to 0.48)
-// LatheGeometry naturally maps u in [0..0.5] to front (+X) and [0.5..1] to back (-X), v=0 bottom -> v=1 top.
-function makeTorsoGeo() {
-  const profile = [
-    [0.145, 0.0],
-    [0.142, 0.07],
-    [0.138, 0.14], // lean athletic waist
-    [0.150, 0.23], // ribcage flare
-    [0.168, 0.33], // broad chest / lats
-    [0.175, 0.40], // upper chest & deltoid shelf
-    [0.140, 0.455], // trapezius slope
-    [0.068, 0.478], // collar rim
-  ];
-  const geo = makeLathe(profile, 28);
-  // Flatten front-to-back (X) slightly and widen shoulders (Z) for athletic proportions
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const t = clamp(y / 0.478, 0, 1);
-    const sx = lerp(0.76, 0.68, smooth(t));
-    const sz = lerp(1.06, 1.24, Math.sin(t * Math.PI * 0.85));
-    // Slight chest projection in front (+X) at mid-upper torso
-    const chestBump = x > 0 ? Math.sin(clamp((t - 0.35) / 0.55, 0, 1) * Math.PI) * 0.016 : 0;
-    pos.setXYZ(i, x * sx + chestBump, y, z * sz);
-  }
-  geo.computeVertexNormals();
-  return geo;
+function colorLuma(rgb) {
+  return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
 }
 
-// Smooth tapered upper arm (deltoid -> bicep -> clean elbow taper, NO sphere joint!)
-function makeUpperArmGeo(len) {
-  return makeLathe([
-    [0.036, -len - 0.014], // smooth overlap inside elbow
-    [0.039, -len * 0.86],
-    [0.044, -len * 0.52],  // toned bicep peak
-    [0.049, -len * 0.20],  // deltoid fullness
-    [0.052, -0.012],
-    [0.036, 0.016],        // shoulder socket cap
-  ], 16);
+function numberFor(name) {
+  let h = 0;
+  for (const ch of String(name || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return 1 + (h % 23);
 }
 
-// Fitted athletic short sleeve wrapping seamlessly over upper arm
-function makeSleeveGeo() {
-  return makeLathe([
-    [0.056, -0.155], // crisp sleeve hem
-    [0.057, -0.145],
-    [0.060, -0.08],
-    [0.063, -0.015],
-    [0.052, 0.02],
-  ], 18);
-}
+function buildRegionMask(fbx) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = MASK_SIZE;
+  c.height = MASK_SIZE;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#000000';
+  g.fillRect(0, 0, MASK_SIZE, MASK_SIZE);
 
-// Smooth tapered forearm (muscular upper forearm tapering cleanly to slender wrist)
-function makeForearmGeo(len) {
-  return makeLathe([
-    [0.025, -len - 0.005], // wrist
-    [0.029, -len * 0.72],
-    [0.039, -len * 0.25],  // brachioradialis fullness
-    [0.040, -0.012],
-    [0.034, 0.014],        // seamless elbow transition
-  ], 16);
-}
+  // Use raw mesh coordinates (FBX bind pose: height ~ [-0.50 .. +0.50], center waist ~ 0)
+  const drawZone = (pos, uv, idx, i0, i1, i2) => {
+    const a = idx ? idx.getX(i0) : i0;
+    const b = idx ? idx.getX(i1) : i1;
+    const d = idx ? idx.getX(i2) : i2;
+    const cx = (pos.getX(a) + pos.getX(b) + pos.getX(d)) / 3;
+    const cy = (pos.getY(a) + pos.getY(b) + pos.getY(d)) / 3;
 
-// Sculpted athletic thigh (toned quad/hamstring tapering cleanly to knee — NO sphere!)
-function makeThighGeo(len) {
-  return makeLathe([
-    [0.051, -len - 0.016], // continuous knee cap overlap
-    [0.054, -len * 0.84],
-    [0.069, -len * 0.52],  // athletic quadricep curve
-    [0.079, -len * 0.20],
-    [0.082, -0.01],
-    [0.062, 0.025],
-  ], 18);
-}
+    let fill = null;
+    if (cy >= 0.015 && cy <= 0.345 && Math.abs(cx) < 0.168) {
+      fill = '#FF0000'; // 1 = SHIRT (torso + short sleeves)
+    } else if (cy >= -0.195 && cy < 0.015 && Math.abs(cx) < 0.175) {
+      fill = '#00FF00'; // 2 = SHORTS
+    } else if (cy < -0.422) {
+      fill = '#0000FF'; // 3 = SHOES
+    } else if ((cy >= 0.428 && cy <= 0.482) || (cy >= 0.030 && cy <= 0.115 && cx < -0.165)) {
+      fill = '#FFFF00'; // 4 = HEADBAND / WRISTBAND
+    }
+    if (!fill) return;
 
-// Tailored badminton shorts leg (slightly flared athletic cut)
-function makeShortsLegGeo() {
-  return makeLathe([
-    [0.084, -0.235], // hem just above knee
-    [0.086, -0.17],
-    [0.090, -0.06],
-    [0.093, 0.02],
-  ], 18);
-}
+    const u0 = uv.getX(a) * MASK_SIZE;
+    const v0 = uv.getY(a) * MASK_SIZE;
+    const u1 = uv.getX(b) * MASK_SIZE;
+    const v1 = uv.getY(b) * MASK_SIZE;
+    const u2 = uv.getX(d) * MASK_SIZE;
+    const v2 = uv.getY(d) * MASK_SIZE;
 
-// Sculpted athletic calf (gastrocnemius contour tapering smoothly to slender Achilles ankle)
-function makeShinGeo(len) {
-  return makeLathe([
-    [0.033, -len - 0.008], // slender ankle
-    [0.037, -len * 0.78],
-    [0.056, -len * 0.36],  // athletic calf muscle curve
-    [0.053, -len * 0.14],
-    [0.052, -0.01],
-    [0.044, 0.018],        // seamless knee socket overlap
-  ], 16);
-}
-
-// Sculpted athletic head (oval cranium tapering to defined chin & jawline)
-function makeHeadGeo() {
-  const geo = makeLathe([
-    [0.001, 0.004], // chin tip
-    [0.044, 0.022], // jawline
-    [0.072, 0.056], // cheeks
-    [0.088, 0.105], // temples
-    [0.093, 0.155], // upper cranium
-    [0.082, 0.198],
-    [0.048, 0.224],
-    [0.001, 0.232], // crown
-  ], 22);
-  // Subtle front-back oval elongation
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const jawForward = y < 0.07 ? (0.07 - y) * 0.18 : 0;
-    pos.setXYZ(i, x * 1.06 + jawForward, y, z * 0.92);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-// Multi-part sculpted 3D badminton court shoe (replaces crude BoxGeometry!)
-function buildBadmintonShoe(shoeM, soleM, accentM, sockM) {
-  const foot = new Group();
-  const cast = (m) => {
-    m.castShadow = true;
-    return m;
+    g.fillStyle = fill;
+    g.strokeStyle = fill;
+    g.lineWidth = 2; // tiny dilation prevents UV seam fringes
+    g.beginPath();
+    g.moveTo(u0, v0);
+    g.lineTo(u1, v1);
+    g.lineTo(u2, v2);
+    g.closePath();
+    g.fill();
+    g.stroke();
   };
 
-  // Non-marking court outsole (contoured heel-to-toe)
-  const outsole = new Mesh(
-    makeLathe([
-      [0.042, 0.0],
-      [0.056, 0.022],
-      [0.052, 0.025],
-    ], 14),
-    soleM
+  fbx.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const pos = o.geometry.attributes?.position;
+    const uv = o.geometry.attributes?.uv;
+    if (!pos || !uv) return;
+    const idx = o.geometry.index;
+    const triCount = idx ? idx.count / 3 : pos.count / 3;
+    for (let t = 0; t < triCount; t++) {
+      drawZone(pos, uv, idx, t * 3, t * 3 + 1, t * 3 + 2);
+    }
+  });
+
+  const data = g.getImageData(0, 0, MASK_SIZE, MASK_SIZE).data;
+  const mask = new Uint8Array(MASK_SIZE * MASK_SIZE);
+  for (let i = 0; i < mask.length; i++) {
+    const r = data[i * 4];
+    const gr = data[i * 4 + 1];
+    const b = data[i * 4 + 2];
+    if (r > 128 && gr > 128) mask[i] = 4; // bands
+    else if (r > 128) mask[i] = 1;        // shirt
+    else if (gr > 128) mask[i] = 2;       // shorts
+    else if (b > 128) mask[i] = 3;        // shoes
+  }
+  return mask;
+}
+
+function captureBaseImageData(srcTex) {
+  if (!srcTex || !srcTex.image || typeof document === 'undefined') return null;
+  const img = srcTex.image;
+  const w = img.width || 1024;
+  const h = img.height || 1024;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, w, h);
+  return { w, h, data: g.getImageData(0, 0, w, h).data };
+}
+
+// LRU cache for dynamic kit textures so hovering items in the Shop is instant (<1ms) and memory-safe
+const kitTexCache = new Map();
+const MAX_KIT_CACHE = 28;
+
+function getDynamicKitTexture(tpl, opts) {
+  if (!tpl.baseImg || typeof document === 'undefined') return tpl.fallbackMap || null;
+
+  const sig = SIGNATURE_KITS[opts.shirtKit || opts.shirtPattern];
+  // Only `basic-shirt` / `yonex-hoa-long` (pure white + crimson dragon) preserves the raw Hỏa Long base texture;
+  // every other starter/shop/bot shirt cleanly recolors the shirt fabric, trim, and dragon motif to its exact colorway!
+  const useDefaultHoaLong = !opts.isUmpire && (
+    opts.shirtKit === 'hoa-long' || (opts.shirtIsStarter && (!opts.shirt || opts.shirt.toLowerCase() === '#f8fafc'))
   );
-  outsole.scale.set(2.45, 1, 1.02);
-  outsole.position.set(0.058, -ANKLE, 0);
-  foot.add(outsole);
 
-  // Cushioned midsole (white EVA/Power Cushion rim)
-  const midM = new MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.55 });
-  const midsole = cast(new Mesh(new CylinderGeometry(0.054, 0.058, 0.026, 16), midM));
-  midsole.scale.set(2.35, 1, 0.98);
-  midsole.position.set(0.056, -ANKLE + 0.032, 0);
-  foot.add(midsole);
+  const shirtHex = opts.isUmpire
+    ? '#1E2D47'
+    : opts.isBot
+      ? (opts.shirt || '#14357A')
+      : useDefaultHoaLong
+        ? null // keep vivid original Hỏa Long white+crimson dragon
+        : (sig?.base || opts.shirt || null);
 
-  // Sculpted shoe upper (aerodynamic low-cut court silhouette)
-  const upper = cast(new Mesh(new SphereGeometry(0.058, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), shoeM));
-  upper.scale.set(2.25, 1.18, 0.94);
-  upper.position.set(0.052, -ANKLE + 0.036, 0);
-  foot.add(upper);
+  const shirtAccHex = opts.isUmpire
+    ? '#38BDF8'
+    : opts.isBot
+      ? (opts.shirtAccent || '#38BDF8')
+      : useDefaultHoaLong
+        ? null
+        : (sig?.accent || opts.shirtAccent || '#E11D48');
 
-  // Heel counter collar
-  const collar = cast(new Mesh(new CylinderGeometry(0.044, 0.052, 0.052, 14), shoeM));
-  collar.scale.set(1.25, 1, 0.94);
-  collar.position.set(-0.01, -ANKLE + 0.068, 0);
-  foot.add(collar);
+  const shirtAcc2Hex = opts.isUmpire
+    ? '#94A3B8'
+    : opts.isBot
+      ? (opts.shirtAccent2 || '#FACC15')
+      : useDefaultHoaLong
+        ? null
+        : (sig?.accent2 || opts.shirtAccent2 || shirtAccHex);
 
-  // Dynamic side accent swoosh bar on both flanks
-  for (const s of [-1, 1]) {
-    const stripe = new Mesh(new PlaneGeometry(0.115, 0.018), accentM);
-    stripe.position.set(0.052, -ANKLE + 0.062, s * 0.054);
-    stripe.rotation.y = s > 0 ? 0 : Math.PI;
-    stripe.rotation.z = s > 0 ? -0.16 : 0.16;
-    foot.add(stripe);
+  const shortsHex = opts.isUmpire
+    ? '#131C2B'
+    : opts.isBot
+      ? (opts.shorts && !opts.shortsIsStarter ? opts.shorts : '#0F2248')
+      : opts.shortsIsStarter
+        ? (sig?.shorts || (useDefaultHoaLong ? null : '#141B26'))
+        : opts.shorts;
+
+  const shortsAccHex = opts.isBot
+    ? '#38BDF8'
+    : (opts.shortsAccent || sig?.shortsAccent || shirtAccHex || '#F59E0B');
+
+  const shoeHex = opts.isUmpire
+    ? '#1E293B'
+    : opts.isBot
+      ? (opts.shoe && !opts.shoesIsStarter ? opts.shoe : '#1D4ED8')
+      : opts.shoesIsStarter
+        ? (sig?.shoe || null)
+        : opts.shoe;
+
+  const shoeAccHex = opts.isBot
+    ? '#38BDF8'
+    : (opts.shoeAccent || sig?.shoeAccent || shirtAccHex || '#DC2626');
+
+  const key = [
+    opts.isUmpire ? 'U' : opts.isBot ? 'B' : 'P',
+    shirtHex || '-',
+    shirtAccHex || '-',
+    shirtAcc2Hex || '-',
+    shortsHex || '-',
+    shortsAccHex || '-',
+    shoeHex || '-',
+    shoeAccHex || '-',
+  ].join('|');
+
+  if (kitTexCache.has(key)) {
+    const existing = kitTexCache.get(key);
+    kitTexCache.delete(key);
+    kitTexCache.set(key, existing);
+    return existing;
   }
 
-  // Tongue & crisp laces on instep
-  const tongue = new Mesh(new CylinderGeometry(0.026, 0.032, 0.065, 10), accentM);
-  tongue.rotation.z = -0.68;
-  tongue.position.set(0.065, -ANKLE + 0.088, 0);
-  foot.add(tongue);
+  const { w, h, data: src } = tpl.baseImg;
+  const mask = tpl.regionMask;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  const outImg = g.createImageData(w, h);
+  const dst = outImg.data;
 
-  // Ankle sock cuff inside collar
-  const ankleCuff = new Mesh(new CylinderGeometry(0.038, 0.037, 0.035, 12), sockM);
-  ankleCuff.position.set(0, -ANKLE + 0.095, 0);
-  foot.add(ankleCuff);
+  const sCol = shirtHex ? parseHexRGB(shirtHex) : null;
+  const sAcc = shirtAccHex ? parseHexRGB(shirtAccHex) : null;
+  const sAcc2 = shirtAcc2Hex ? parseHexRGB(shirtAcc2Hex) : null;
+  const shCol = shortsHex ? parseHexRGB(shortsHex) : null;
+  const shAcc = shortsAccHex ? parseHexRGB(shortsAccHex) : null;
+  const fCol = shoeHex ? parseHexRGB(shoeHex) : null;
+  const fAcc = shoeAccHex ? parseHexRGB(shoeAccHex) : null;
+  const bandCol = sAcc || (sCol && colorLuma(sCol) < 0.7 ? sCol : null);
 
-  return foot;
-}
-
-// Sculpted stylized athletic hair + sport headband + expressive face
-function buildHeadFeatures(head, skinM, hairM, bandM) {
-  const cast = (m) => {
-    m.castShadow = true;
-    return m;
+  // Recolor a cloth pixel cleanly by tinting target RGB with the original fabric's luminance fold shading
+  const shadeCloth = (targetRGB, shadeFactor, boostFloor = 0.08) => {
+    const f = clamp(shadeFactor, 0.22, 1.18);
+    return [
+      clamp(Math.round(targetRGB[0] * f + targetRGB[0] * boostFloor), 0, 255),
+      clamp(Math.round(targetRGB[1] * f + targetRGB[1] * boostFloor), 0, 255),
+      clamp(Math.round(targetRGB[2] * f + targetRGB[2] * boostFloor), 0, 255),
+    ];
   };
 
-  // Sculpted head base
-  const skull = cast(new Mesh(makeHeadGeo(), skinM));
-  head.add(skull);
+  for (let y = 0; y < h; y++) {
+    const my = Math.min(MASK_SIZE - 1, Math.floor((y * MASK_SIZE) / h)) * MASK_SIZE;
+    const rowOff = y * w;
+    for (let x = 0; x < w; x++) {
+      const i = (rowOff + x) * 4;
+      const r = src[i];
+      const gr = src[i + 1];
+      const b = src[i + 2];
+      const a = src[i + 3];
 
-  // Subtle nose bridge
-  const nose = new Mesh(new CylinderGeometry(0.007, 0.011, 0.032, 6), skinM);
-  nose.position.set(0.092, 0.095, 0);
-  nose.rotation.z = -0.22;
-  head.add(nose);
+      // Vivid baseline enhancement (+18% contrast, +24% saturation) so cloth & dragon look super sharp!
+      const luma = 0.299 * r + 0.587 * gr + 0.114 * b;
+      let nr = (r - 128) * 1.18 + 132;
+      let ng = (gr - 128) * 1.18 + 132;
+      let nb = (b - 128) * 1.18 + 132;
+      const nl = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+      nr = clamp(nl + (nr - nl) * 1.24, 0, 255);
+      ng = clamp(nl + (ng - nl) * 1.24, 0, 255);
+      nb = clamp(nl + (nb - nl) * 1.24, 0, 255);
 
-  // Ears
-  for (const s of [-1, 1]) {
-    const ear = new Mesh(new SphereGeometry(0.018, 8, 8), skinM);
-    ear.scale.set(0.55, 1.25, 0.65);
-    ear.position.set(-0.005, 0.105, s * 0.082);
-    head.add(ear);
+      const zone = mask ? mask[my + Math.min(MASK_SIZE - 1, Math.floor((x * MASK_SIZE) / w))] : 0;
+      const maxC = Math.max(r, gr, b);
+      const minC = Math.min(r, gr, b);
+      const chroma = maxC - minC;
+
+      // Skin guard: warm tan skin pixels near neck/sleeve hem stay untouched
+      const isSkin = r > 110 && r < 238 && gr > 72 && gr < 192 && b > 52 && b < 155 && r > gr * 1.12 && r < gr * 1.56 && gr > b * 1.08 && chroma > 24;
+      const isCrimson = r > 65 && r > gr * 1.48 && r > b * 1.58 && chroma > 32;
+      const isOrangeGold = r > 135 && gr > 58 && b < 95 && r > gr * 1.08 && chroma > 65;
+      const isWhiteFabric = !isSkin && !isCrimson && !isOrangeGold && minC > 105 && chroma < 48;
+
+      if (zone === 1 && sCol && !isSkin) {
+        // SHIRT REGION: recolor base fabric, crimson collar/trim, and dragon motif!
+        if (isOrangeGold && sAcc2) {
+          const [rr, rg, rb] = shadeCloth(sAcc2, luma / 155, 0.12);
+          nr = rr; ng = rg; nb = rb;
+        } else if (isCrimson && sAcc) {
+          const [rr, rg, rb] = shadeCloth(sAcc, r / 145, 0.10);
+          nr = rr; ng = rg; nb = rb;
+        } else if (isWhiteFabric || chroma < 62) {
+          const [rr, rg, rb] = shadeCloth(sCol, luma / 225, 0.06);
+          nr = rr; ng = rg; nb = rb;
+        }
+      } else if (zone === 2 && shCol && !isSkin) {
+        // SHORTS REGION: recolor crimson shorts cloth + flame trim
+        if (isOrangeGold && shAcc) {
+          const [rr, rg, rb] = shadeCloth(shAcc, luma / 150, 0.12);
+          nr = rr; ng = rg; nb = rb;
+        } else if (isCrimson || isWhiteFabric || luma < 155) {
+          const norm = isCrimson ? r / 135 : luma / 170;
+          const [rr, rg, rb] = shadeCloth(shCol, norm, 0.08);
+          nr = rr; ng = rg; nb = rb;
+        }
+      } else if (zone === 3 && fCol) {
+        // SHOES REGION: recolor upper & stripes, preserve honey-gum brown sole!
+        const isGumSole = r > 90 && r < 185 && gr > 60 && gr < 140 && b < 85 && r > b * 1.45 && !isCrimson;
+        if (!isGumSole) {
+          if (isCrimson && fAcc) {
+            const [rr, rg, rb] = shadeCloth(fAcc, r / 140, 0.1);
+            nr = rr; ng = rg; nb = rb;
+          } else if (isWhiteFabric) {
+            const [rr, rg, rb] = shadeCloth(fCol, luma / 220, 0.06);
+            nr = rr; ng = rg; nb = rb;
+          }
+        }
+      } else if (zone === 4 && bandCol && isCrimson) {
+        // HEADBAND & WRISTBAND: coordinate with jersey accent!
+        const [rr, rg, rb] = shadeCloth(bandCol, r / 145, 0.1);
+        nr = rr; ng = rg; nb = rb;
+      }
+
+      dst[i] = Math.round(nr);
+      dst[i + 1] = Math.round(ng);
+      dst[i + 2] = Math.round(nb);
+      dst[i + 3] = a;
+    }
   }
 
-  // Expressive athletic eyes + determined eyebrows
-  const scleraM = new MeshBasicMaterial({ color: '#F8FAFC' });
-  const irisM = new MeshBasicMaterial({ color: '#18110C' });
-  const browM = new MeshStandardMaterial({ color: hairM.color, roughness: 0.9 });
-  for (const s of [-1, 1]) {
-    const eyeWhite = new Mesh(new SphereGeometry(0.013, 8, 8), scleraM);
-    eyeWhite.scale.set(0.5, 0.72, 1.05);
-    eyeWhite.position.set(0.086, 0.118, s * 0.031);
-    head.add(eyeWhite);
-    const pupil = new Mesh(new SphereGeometry(0.0075, 8, 8), irisM);
-    pupil.position.set(0.092, 0.118, s * 0.031);
-    head.add(pupil);
-    const brow = new Mesh(new CylinderGeometry(0.004, 0.0035, 0.030, 6), browM);
-    brow.rotation.x = Math.PI / 2;
-    brow.rotation.z = s * 0.12;
-    brow.position.set(0.090, 0.136, s * 0.032);
-    head.add(brow);
+  g.putImageData(outImg, 0, 0);
+  const tex = new CanvasTexture(c);
+  tex.flipY = false;
+  registerTexture(tex);
+
+  kitTexCache.set(key, tex);
+  if (kitTexCache.size > MAX_KIT_CACHE) {
+    const oldestKey = kitTexCache.keys().next().value;
+    const oldestTex = kitTexCache.get(oldestKey);
+    kitTexCache.delete(oldestKey);
+    trackedTextures.delete(oldestTex);
+    oldestTex?.dispose();
   }
-
-  // Layered Athletic Swept Hair (volumetric crown + textured side-swept quiff + clean nape taper)
-  const hairCrown = cast(new Mesh(new SphereGeometry(0.098, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), hairM));
-  hairCrown.position.set(-0.012, 0.145, 0);
-  hairCrown.scale.set(1.08, 0.96, 0.98);
-  head.add(hairCrown);
-
-  // Back & side tapered fade hair
-  const hairBack = cast(new Mesh(new SphereGeometry(0.094, 16, 12, Math.PI * 0.55, Math.PI * 0.9, Math.PI * 0.2, Math.PI * 0.55), hairM));
-  hairBack.position.set(-0.018, 0.125, 0);
-  hairBack.scale.set(1.04, 1.02, 0.96);
-  head.add(hairBack);
-
-  // Athletic swept front quiff tufts (distinct stylized sports anime / pro-athlete silhouette!)
-  const tufts = [
-    { pos: [0.052, 0.212, -0.022], rot: [0.18, 0.2, -0.45], scale: [0.056, 0.032, 0.034] },
-    { pos: [0.062, 0.202, 0.015], rot: [-0.15, -0.15, -0.52], scale: [0.052, 0.028, 0.032] },
-    { pos: [0.024, 0.228, 0.004], rot: [0.08, 0.05, -0.28], scale: [0.062, 0.030, 0.044] },
-    { pos: [-0.025, 0.222, 0.032], rot: [-0.2, 0.1, 0.15], scale: [0.052, 0.026, 0.036] },
-    { pos: [-0.025, 0.222, -0.032], rot: [0.2, -0.1, 0.15], scale: [0.052, 0.026, 0.036] },
-  ];
-  const tuftGeo = new SphereGeometry(1, 10, 8);
-  for (const tf of tufts) {
-    const m = cast(new Mesh(tuftGeo, hairM));
-    m.position.set(...tf.pos);
-    m.rotation.set(...tf.rot);
-    m.scale.set(...tf.scale);
-    head.add(m);
-  }
-
-  // Sleek sport headband resting just below front quiff
-  const band = new Mesh(new TorusGeometry(0.091, 0.012, 8, 28), bandM);
-  band.rotation.x = Math.PI / 2;
-  band.rotation.y = 0.09;
-  band.position.set(-0.004, 0.168, 0);
-  band.scale.set(1.06, 0.94, 1.35);
-  head.add(band);
+  return tex;
 }
 
-// Detailed Isometric Badminton Racket
+// ------------------------------------------------------------------ 3D Curved Back Jersey Nameplate & Number
+
+function buildBackNameplate({ name = '', shirtColor = '#F8FAFC', accentColor = '#C8102E', brand = 'basic', isBot = false }) {
+  const bare = String(name || '').replace(/\s+bot$/i, '').trim();
+  const label = (bare.length > 14 ? bare.split(/\s+/).pop() : bare).toUpperCase().slice(0, 14);
+  if (!label) return null;
+
+  const num = numberFor(name);
+  const bgRgb = parseHexRGB(isBot ? (shirtColor || '#14357A') : (shirtColor || '#F8FAFC'));
+  const isLightJersey = colorLuma(bgRgb) > 0.56;
+  const ink = isLightJersey ? '#111827' : '#FFFFFF';
+  const outline = isLightJersey ? 'rgba(255,255,255,0.92)' : 'rgba(9,13,22,0.88)';
+  const numFill = isLightJersey ? (accentColor && colorLuma(parseHexRGB(accentColor)) < 0.55 ? accentColor : '#B91C1C') : '#FACC15';
+
+  const W = 512;
+  const H = 320;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+
+  // Subtle clean backing pill across the smudged upper-back area of the original texture
+  const patchRgb = bgRgb;
+  const grad = g.createRadialGradient(W / 2, H * 0.42, 30, W / 2, H * 0.42, W * 0.52);
+  grad.addColorStop(0, `rgba(${patchRgb[0]},${patchRgb[1]},${patchRgb[2]},0.92)`);
+  grad.addColorStop(0.7, `rgba(${patchRgb[0]},${patchRgb[1]},${patchRgb[2]},0.65)`);
+  grad.addColorStop(1, `rgba(${patchRgb[0]},${patchRgb[1]},${patchRgb[2]},0)`);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+
+  // Small brand tag at nape
+  const brandLabel = brand === 'yonex' ? 'YONEX' : brand === 'lining' ? 'LI-NING' : brand === 'victor' ? 'VICTOR' : 'SDC';
+  g.font = `italic 900 22px ${FONT}`;
+  g.lineWidth = 4;
+  g.strokeStyle = outline;
+  g.strokeText(brandLabel, W / 2, 34);
+  g.fillStyle = numFill;
+  g.fillText(brandLabel, W / 2, 34);
+
+  // Bold Player Name across shoulder blades
+  let size = 66;
+  g.font = `900 ${size}px ${FONT}`;
+  while (g.measureText(label).width > W - 44 && size > 28) {
+    size -= 2;
+    g.font = `900 ${size}px ${FONT}`;
+  }
+  g.lineJoin = 'round';
+  g.lineWidth = 10;
+  g.strokeStyle = outline;
+  g.strokeText(label, W / 2, 102);
+  g.fillStyle = ink;
+  g.fillText(label, W / 2, 102);
+
+  // Bold Athletic Jersey Number below name
+  g.font = `900 156px ${FONT}`;
+  g.lineWidth = 14;
+  g.strokeStyle = outline;
+  g.strokeText(String(num), W / 2, 224);
+  g.fillStyle = numFill;
+  g.fillText(String(num), W / 2, 224);
+
+  const tex = new CanvasTexture(c);
+  registerTexture(tex);
+
+  // Gently curved cylinder arc hugging the back of the jersey (raw FBX coordinates inside mixamorigSpine2!)
+  const radius = 0.142;
+  const arcLen = 1.05; // ~60 degrees across shoulder blades
+  const height = 0.145;
+  const geo = new CylinderGeometry(radius, radius, height, 18, 1, true, Math.PI - arcLen / 2, arcLen);
+  // Flip X UV so text reads naturally left-to-right when viewed from behind (-Z)
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+  uv.needsUpdate = true;
+
+  const mat = new MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+  const mesh = new Mesh(geo, mat);
+  // Spine2 sits at z=-0.021, back jersey surface at z=-0.091 -> cylinder center at z = +0.070 puts arc at z = -0.072!
+  mesh.position.set(0, 0.012, 0.068);
+  return mesh;
+}
+
+// ------------------------------------------------------------------ Shared FBX + GLB Asset Loader & Cache
+
+let cachedTemplate = null;
+let loadPromise = null;
+
+function extractGlbTextures(glbRoot) {
+  const out = { map: null, normalMap: null, roughnessMap: null };
+  if (!glbRoot) return out;
+  glbRoot.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!out.map && m.map) out.map = m.map;
+      if (!out.normalMap && m.normalMap) out.normalMap = m.normalMap;
+      if (!out.roughnessMap && m.roughnessMap) out.roughnessMap = m.roughnessMap;
+    }
+  });
+  if (out.map) out.map.colorSpace = SRGBColorSpace;
+  return out;
+}
+
+export function loadPlayerModel() {
+  if (cachedTemplate) return Promise.resolve(cachedTemplate);
+  if (loadPromise) return loadPromise;
+
+  const fbxLoader = new FBXLoader();
+  const gltfLoader = new GLTFLoader();
+
+  const loadFbx = new Promise((resolve, reject) => {
+    fbxLoader.load(FBX_URL, resolve, undefined, reject);
+  });
+  const loadGlb = new Promise((resolve) => {
+    gltfLoader.load(
+      GLB_URL,
+      (gltf) => resolve(gltf?.scene || null),
+      undefined,
+      () => resolve(null),
+    );
+  });
+
+  loadPromise = Promise.all([loadFbx, loadGlb])
+    .then(([fbx, glbScene]) => {
+      const glbTex = extractGlbTextures(glbScene);
+      let baseImg = null;
+      let fallbackMap = glbTex.map || null;
+
+      fbx.traverse((o) => {
+        if (!o.isMesh) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        const missingMap = mats.every((m) => !m || !m.map);
+        if (missingMap && glbTex.map) {
+          // Flip FBX V once to match glTF flipY=false UV space cleanly across all browsers
+          const uv = o.geometry?.attributes?.uv;
+          if (uv) {
+            for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+            uv.needsUpdate = true;
+          }
+          if (!baseImg) baseImg = captureBaseImageData(glbTex.map);
+          o.material = new MeshStandardMaterial({
+            color: 0xffffff,
+            map: registerTexture(glbTex.map),
+            normalMap: glbTex.normalMap || null,
+            roughnessMap: glbTex.roughnessMap || null,
+            roughness: 0.75,
+            metalness: 0.0,
+          });
+        } else {
+          o.material = mats.map((m) => {
+            if (m?.map) {
+              registerTexture(m.map);
+              if (!baseImg) baseImg = captureBaseImageData(m.map);
+              fallbackMap = m.map;
+            }
+            return new MeshStandardMaterial({
+              color: 0xffffff,
+              map: m?.map || null,
+              normalMap: m?.normalMap || null,
+              roughness: 0.75,
+              metalness: 0.0,
+            });
+          });
+          if (o.material.length === 1) o.material = o.material[0];
+        }
+        o.castShadow = true;
+        o.receiveShadow = true;
+        o.frustumCulled = false;
+      });
+
+      // Build exact UV region mask from the flipped UVs & raw 3D vertex heights
+      const regionMask = buildRegionMask(fbx);
+
+      fbx.updateMatrixWorld(true);
+      const rawBox = new Box3().setFromObject(fbx);
+      const rawSize = rawBox.getSize(new Vector3());
+      const scale = rawSize.y > 1e-4 ? TARGET_HEIGHT / rawSize.y : 1;
+      const baseY = -rawBox.min.y * scale;
+
+      let minBoneY = Infinity;
+      fbx.traverse((o) => {
+        if (o.isBone && /(foot|toebase|toe_end)$/i.test(o.name.replace(/^mixamorig[:_]?/i, ''))) {
+          o.getWorldPosition(vTmp);
+          if (vTmp.y < minBoneY) minBoneY = vTmp.y;
+        }
+      });
+      const footSoleOffset = Number.isFinite(minBoneY) ? Math.max(0.005, (minBoneY - rawBox.min.y) * scale) : 0.02;
+
+      cachedTemplate = {
+        scene: fbx,
+        scale,
+        baseY,
+        footSoleOffset,
+        baseImg,
+        regionMask,
+        fallbackMap,
+      };
+      return cachedTemplate;
+    })
+    .catch((err) => {
+      loadPromise = null;
+      console.error('Failed to load Mixamo player FBX:', err);
+      throw err;
+    });
+
+  return loadPromise;
+}
+
+if (typeof window !== 'undefined') {
+  loadPlayerModel().catch(() => {});
+}
+
+// ------------------------------------------------------------------ Bone Finder & Bind-Pose Capture
+
+function normalizeBoneKey(name) {
+  return String(name || '')
+    .replace(/^mixamorig\d*[:_]?/i, '')
+    .replace(/[^a-z0-9]/gi, '')
+    .toLowerCase();
+}
+
+const BONE_ALIASES = {
+  hips: ['hips'],
+  spine: ['spine'],
+  spine1: ['spine1'],
+  spine2: ['spine2'],
+  neck: ['neck'],
+  head: ['head'],
+  rightShoulder: ['rightshoulder'],
+  rightArm: ['rightarm'],
+  rightForeArm: ['rightforearm'],
+  rightHand: ['righthand'],
+  leftShoulder: ['leftshoulder'],
+  leftArm: ['leftarm'],
+  leftForeArm: ['leftforearm'],
+  leftHand: ['lefthand'],
+  rightUpLeg: ['rightupleg'],
+  rightLeg: ['rightleg'],
+  rightFoot: ['rightfoot'],
+  rightToeBase: ['righttoebase'],
+  leftUpLeg: ['leftupleg'],
+  leftLeg: ['leftleg'],
+  leftFoot: ['leftfoot'],
+  leftToeBase: ['lefttoebase'],
+};
+
+function bindSkeletonData(model) {
+  model.updateMatrixWorld(true);
+  const byNorm = new Map();
+  model.traverse((o) => {
+    if (o.isBone) byNorm.set(normalizeBoneKey(o.name), o);
+  });
+
+  const bones = {};
+  const rest = {};
+  for (const [key, aliases] of Object.entries(BONE_ALIASES)) {
+    let found = null;
+    for (const a of aliases) {
+      if (byNorm.has(a)) {
+        found = byNorm.get(a);
+        break;
+      }
+    }
+    if (!found) {
+      for (const [norm, bone] of byNorm) {
+        if (aliases.some((a) => norm.endsWith(a))) {
+          found = bone;
+          break;
+        }
+      }
+    }
+    if (found) {
+      bones[key] = found;
+      const worldQ = found.getWorldQuaternion(new Quaternion());
+      rest[key] = {
+        localQ: found.quaternion.clone(),
+        localPos: found.position.clone(),
+        worldQ,
+        worldQInv: worldQ.clone().invert(),
+      };
+    }
+  }
+  return { bones, rest };
+}
+
+// ------------------------------------------------------------------ Pro Tournament 3D Racket (Yonex Astrox Isometric)
+
+// Shared parametric Isometric badminton head contour (slightly squared-off top shoulders, sleek oval throat).
+// Center at (0, 0) in local head coordinates: width ~0.198m, height ~0.246m.
+function isoPoint(angle, scale = 1) {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  // Subtle superellipse / isometric squaring along upper shoulders (s > 0)
+  const sq = s > 0 ? 1 + 0.065 * Math.pow(s, 1.4) * Math.pow(Math.abs(c), 0.7) : 1 - 0.03 * Math.pow(-s, 1.5);
+  return [c * 0.098 * sq * scale, s * 0.123 * scale];
+}
+
 function buildProRacket(racketColor, racketAccent, racketBrand) {
   const r = new Group();
-  const frameM = new MeshStandardMaterial({ color: racketColor, roughness: 0.28, metalness: 0.45 });
-  const gripM = new MeshStandardMaterial({ color: '#F1F5F9', roughness: 0.85 });
-  const accM = new MeshStandardMaterial({ color: racketAccent, roughness: 0.3, metalness: 0.2 });
-  const capM = new MeshStandardMaterial({ color: '#111827', roughness: 0.5 });
+  const useDefaultAstrox = !racketColor || racketColor === '#9CA3AF' || racketColor === '#1C1F24';
+  const frameHex = useDefaultAstrox ? '#14181F' : racketColor;
+  const accentHex = useDefaultAstrox ? '#DC2626' : (racketAccent || '#DC2626');
+  const goldHex = '#EAB308';
 
-  // Overgrip handle + butt cap
-  const grip = new Mesh(new CylinderGeometry(0.0145, 0.016, 0.195, 10), gripM);
-  grip.position.y = -0.04;
+  const frameM = new MeshStandardMaterial({ color: frameHex, roughness: 0.3, metalness: 0.4 });
+  const accentM = new MeshStandardMaterial({ color: accentHex, roughness: 0.28, metalness: 0.38 });
+  const goldM = new MeshStandardMaterial({ color: goldHex, roughness: 0.25, metalness: 0.55 });
+  const gripTex = registerTexture(createGripWrapTexture('#F8FAFC'));
+  const gripM = new MeshStandardMaterial({ map: gripTex, roughness: 0.82, metalness: 0.0 });
+  const capM = new MeshStandardMaterial({ color: '#111827', roughness: 0.45, metalness: 0.15 });
+
+  // 1. Overgrip handle centered strictly on pivot (0, 0, 0) + Crimson/Gold Butt Cap
+  const grip = new Mesh(new CylinderGeometry(0.0135, 0.0148, 0.185, 14), gripM);
+  grip.position.y = 0.0;
   r.add(grip);
-  const butt = new Mesh(new CylinderGeometry(0.017, 0.016, 0.016, 10), accM);
-  butt.position.y = 0.058;
-  r.add(butt);
-  // Cone cap
-  const cone = new Mesh(new CylinderGeometry(0.006, 0.0145, 0.042, 10), capM);
-  cone.position.y = -0.155;
+
+  const gripTopBand = new Mesh(new CylinderGeometry(0.0142, 0.0142, 0.014, 14), accentM);
+  gripTopBand.position.y = 0.088;
+  r.add(gripTopBand);
+
+  const buttCap = new Mesh(new CylinderGeometry(0.016, 0.0155, 0.016, 14), accentM);
+  buttCap.position.y = -0.097;
+  r.add(buttCap);
+
+  const buttGoldRing = new Mesh(new CylinderGeometry(0.0164, 0.0164, 0.005, 14), goldM);
+  buttGoldRing.position.y = -0.090;
+  r.add(buttGoldRing);
+
+  // 2. Tapered Cone Cap + Ultra-Slim Carbon Shaft with Red & Gold Metallic Bands
+  const cone = new Mesh(new CylinderGeometry(0.0055, 0.0138, 0.044, 12), capM);
+  cone.position.y = 0.115;
   r.add(cone);
-  // Ultra-slim carbon shaft with accent band
-  const shaft = new Mesh(new CylinderGeometry(0.0048, 0.0052, 0.225, 8), frameM);
-  shaft.position.y = -0.28;
+
+  const shaft = new Mesh(new CylinderGeometry(0.0040, 0.0044, 0.232, 10), frameM);
+  shaft.position.y = 0.250;
   r.add(shaft);
-  const shaftBand = new Mesh(new CylinderGeometry(0.0056, 0.0056, 0.045, 8), accM);
-  shaftBand.position.y = -0.26;
-  r.add(shaftBand);
-  // T-joint throat
-  const throat = new Mesh(new CylinderGeometry(0.009, 0.006, 0.036, 8), accM);
-  throat.position.y = -0.39;
-  r.add(throat);
 
-  // Isometric racket head frame (subtle isometric squared-top oval!)
-  const headGeo = new TorusGeometry(0.102, 0.0072, 8, 36);
-  const hp = headGeo.attributes.position;
-  for (let i = 0; i < hp.count; i++) {
-    let x = hp.getX(i);
-    let y = hp.getY(i);
-    const z = hp.getZ(i);
-    // Stretch vertically + slightly widen upper shoulders for authentic isometric Yonex/Li-Ning silhouette
-    y *= 1.25;
-    if (y < -0.02) x *= 1.045;
-    hp.setXYZ(i, x, y, z);
+  const shaftStripe1 = new Mesh(new CylinderGeometry(0.0045, 0.0045, 0.036, 10), accentM);
+  shaftStripe1.position.y = 0.215;
+  r.add(shaftStripe1);
+
+  const shaftStripe2 = new Mesh(new CylinderGeometry(0.0046, 0.0046, 0.012, 10), goldM);
+  shaftStripe2.position.y = 0.240;
+  r.add(shaftStripe2);
+
+  // 3. Seamless Sculpted T-Joint connecting shaft smoothly into the Isometric head throat
+  const headCenterY = 0.492;
+  const tJointStem = new Mesh(new CylinderGeometry(0.0068, 0.0046, 0.030, 10), frameM);
+  tJointStem.position.y = 0.365;
+  r.add(tJointStem);
+
+  const tJointBridge = new Mesh(new CylinderGeometry(0.0062, 0.0052, 0.044, 10), goldM);
+  tJointBridge.rotation.z = Math.PI / 2;
+  tJointBridge.position.y = 0.371;
+  r.add(tJointBridge);
+
+  // 4. Sleek Isometric Carbon Frame (TubeGeometry along closed parametric Isometric curve)
+  const HEAD_SEGS = 48;
+  const curvePts = [];
+  for (let i = 0; i < HEAD_SEGS; i++) {
+    const a = (i / HEAD_SEGS) * Math.PI * 2;
+    const [px, py] = isoPoint(a, 1.0);
+    curvePts.push(new Vector3(px, headCenterY + py, 0));
   }
-  headGeo.computeVertexNormals();
-  const head = new Mesh(headGeo, frameM);
-  head.position.y = -0.52;
-  head.castShadow = true;
-  r.add(head);
+  const isoCurve = new CatmullRomCurve3(curvePts, true, 'centripetal');
+  const frameGeo = new TubeGeometry(isoCurve, 64, 0.0054, 10, true);
+  // Subtle aero box-frame profile (slightly flatter front-to-back)
+  frameGeo.scale(1, 1, 0.82);
+  const frameMesh = new Mesh(frameGeo, frameM);
+  frameMesh.castShadow = true;
+  r.add(frameMesh);
 
-  // Accent crown strip at 12 o'clock on frame
-  const crown = new Mesh(new TorusGeometry(0.104, 0.0078, 6, 16, Math.PI * 0.45), accM);
-  crown.rotation.z = Math.PI * 1.275;
-  crown.position.y = -0.52;
-  crown.scale.set(1.03, 1.25, 1.02);
-  r.add(crown);
+  // Sporty Yonex Astrox-style crimson & metallic gold stripe overlays on upper & side frame arcs
+  const addFrameArc = (aStart, aEnd, mat, rad = 0.0059) => {
+    const pts = [];
+    const steps = 16;
+    for (let i = 0; i <= steps; i++) {
+      const a = MathUtils.lerp(aStart, aEnd, i / steps);
+      const [px, py] = isoPoint(a, 1.0);
+      pts.push(new Vector3(px, headCenterY + py, 0));
+    }
+    const arcGeo = new TubeGeometry(new CatmullRomCurve3(pts, false), 20, rad, 8, false);
+    arcGeo.scale(1, 1, 0.86);
+    r.add(new Mesh(arcGeo, mat));
+  };
+  // Top 11–1 o'clock red crown stripe + gold shoulder accents + lower red flanks
+  addFrameArc(Math.PI * 0.34, Math.PI * 0.66, accentM, 0.0058);
+  addFrameArc(Math.PI * 0.14, Math.PI * 0.28, goldM, 0.0058);
+  addFrameArc(Math.PI * 0.72, Math.PI * 0.86, goldM, 0.0058);
+  addFrameArc(-Math.PI * 0.26, -Math.PI * 0.08, accentM, 0.0057);
+  addFrameArc(Math.PI * 1.08, Math.PI * 1.26, accentM, 0.0057);
 
-  // Stringbed with fine string grid + brand stencil CanvasTexture
-  const stringTex = createRacketStringTexture(racketBrand, racketAccent);
+  // 5. Flush Isometric ShapeGeometry Stringbed (fits 100% INSIDE the frame — ZERO protruding corners!)
+  const shape = new Shape();
+  for (let i = 0; i <= HEAD_SEGS; i++) {
+    const a = (i / HEAD_SEGS) * Math.PI * 2;
+    const [px, py] = isoPoint(a, 0.955);
+    if (i === 0) shape.moveTo(px, py);
+    else shape.lineTo(px, py);
+  }
+  const stringGeo = new ShapeGeometry(shape, 1);
+  // Normalize UVs smoothly from [-0.098..0.098] x [-0.123..0.123] -> [0..1] x [0..1]
+  const sp = stringGeo.attributes.position;
+  const suv = stringGeo.attributes.uv;
+  for (let i = 0; i < sp.count; i++) {
+    suv.setXY(i, (sp.getX(i) / 0.196) + 0.5, (sp.getY(i) / 0.246) + 0.5);
+  }
+  suv.needsUpdate = true;
+
+  const stringTex = registerTexture(createRacketStringTexture(racketBrand, accentHex));
   const strings = new Mesh(
-    new PlaneGeometry(0.196, 0.246),
-    new MeshBasicMaterial({ map: stringTex, transparent: true, opacity: 0.72, side: DoubleSide, depthWrite: false })
+    stringGeo,
+    new MeshBasicMaterial({
+      map: stringTex,
+      transparent: true,
+      opacity: 0.78,
+      side: DoubleSide,
+      depthWrite: false,
+    }),
   );
-  strings.position.y = -0.52;
+  strings.position.y = headCenterY;
   r.add(strings);
 
-  // Anchor markers for Smash Motion Trail (inner and outer edges of racket head)
   const tipInner = new Group();
-  tipInner.position.set(0, -0.43, 0);
+  tipInner.position.set(0, headCenterY - 0.09, 0);
   const tipOuter = new Group();
-  tipOuter.position.set(0, -0.65, 0);
+  tipOuter.position.set(0, headCenterY + 0.125, 0);
   r.add(tipInner, tipOuter);
 
   return { group: r, tipInner, tipOuter };
 }
-
-// ------------------------------------------------------------------ Smash Motion Trail Ribbon
 
 const TRAIL_SEGS = 12;
 
 class RacketTrail {
   constructor(colorHex = '#FACC15') {
     this.count = TRAIL_SEGS;
-    this.head = 0;
     this.activePts = 0;
     this.innerPts = Array.from({ length: TRAIL_SEGS }, () => new Vector3());
     this.outerPts = Array.from({ length: TRAIL_SEGS }, () => new Vector3());
@@ -495,10 +884,7 @@ class RacketTrail {
     const indices = [];
     for (let i = 0; i < TRAIL_SEGS - 1; i++) {
       const a = i * 2;
-      const b = a + 1;
-      const c = a + 2;
-      const d = a + 3;
-      indices.push(a, b, c, b, d, c);
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
 
     this.geo = new BufferGeometry();
@@ -523,7 +909,6 @@ class RacketTrail {
   }
 
   push(pInner, pOuter, intensity) {
-    // Shift history back by 1 slot (only 12 slots -> ultra fast, zero allocs)
     for (let i = this.count - 1; i > 0; i--) {
       this.innerPts[i].copy(this.innerPts[i - 1]);
       this.outerPts[i].copy(this.outerPts[i - 1]);
@@ -552,8 +937,6 @@ class RacketTrail {
       const v0 = i * 6;
       pos[v0] = pi.x; pos[v0 + 1] = pi.y; pos[v0 + 2] = pi.z;
       pos[v0 + 3] = po.x; pos[v0 + 4] = po.y; pos[v0 + 5] = po.z;
-
-      // Outer edge brighter hot core, inner edge tinted accent
       col[v0] = this.baseColor.r * fade * 0.55;
       col[v0 + 1] = this.baseColor.g * fade * 0.55;
       col[v0 + 2] = this.baseColor.b * fade * 0.55;
@@ -564,545 +947,628 @@ class RacketTrail {
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.color.needsUpdate = true;
   }
-
-  clear() {
-    this.activePts = 0;
-    this.strengths.fill(0);
-    this.mesh.visible = false;
-  }
 }
 
-// ------------------------------------------------------------------ Biomechanical Swing Keyframes
+// ------------------------------------------------------------------ Procedural Mixamo Pose Library
+// All bone deltas in COURT SPACE (+X = Forward, +Y = Up, +Z = Right), Euler(rollX, yawY, pitchZ, 'YXZ'):
+// Verified with racketPivot position (0, 0.048, 0.016) & rotation (-0.708, 0.275, -0.717).
 
-export const READY = {
-  hand: new Vector3(0.33, 0.34, 0.29),
-  dir: new Vector3(0.34, 0.91, 0.22).normalize(),
-  handL: new Vector3(0.28, 0.22, -0.27),
-  hipYaw: -0.06,
-  spineYaw: -0.04,
-  lean: 0.14,
-  wristSnap: 0.0,
+const ZERO_POSE = {
+  hips: [0, 0, 0],
+  spine: [0, 0, 0],
+  spine1: [0, 0, 0],
+  spine2: [0, 0, 0],
+  neck: [0, 0, 0],
+  head: [0, 0, 0],
+  rightShoulder: [0, 0, 0],
+  rightArm: [0, 0, 0],
+  rightForeArm: [0, 0, 0],
+  rightHand: [0, 0, 0],
+  leftShoulder: [0, 0, 0],
+  leftArm: [0, 0, 0],
+  leftForeArm: [0, 0, 0],
+  leftHand: [0, 0, 0],
+  rightUpLeg: [0, 0, 0],
+  rightLeg: [0, 0, 0],
+  rightFoot: [0, 0, 0],
+  leftUpLeg: [0, 0, 0],
+  leftLeg: [0, 0, 0],
+  leftFoot: [0, 0, 0],
+  trail: 0,
 };
 
-// 3-Phase Overhead Smash & Clear (Preparation Trophy Pose -> Explosive Whip + Wrist Snap -> Follow-through)
-const SMASH_KEYS = [
-  // Phase 1: Sideways coil, left hand points at shuttle, right elbow back, wrist cocked back
-  { t: 0.0, hand: new Vector3(-0.14, 0.52, 0.34), dir: new Vector3(-0.32, -0.84, 0.44).normalize(), handL: new Vector3(0.32, 0.78, -0.08), hipYaw: -0.34, spineYaw: -0.58, lean: -0.14, wristSnap: -0.78, trail: 0.0 },
-  { t: 0.055, hand: new Vector3(-0.12, 0.62, 0.29), dir: new Vector3(-0.20, -0.95, 0.24).normalize(), handL: new Vector3(0.34, 0.85, -0.06), hipYaw: -0.15, spineYaw: -0.45, lean: -0.18, wristSnap: -0.85, trail: 0.45 },
-  // Phase 2: Kinetic chain whip — hips lead, chest whips, arm extends, explosive wrist snap at sweet spot!
-  { t: P.sweet, contact: true, handL: new Vector3(0.08, 0.16, -0.30), hipYaw: 0.24, spineYaw: 0.14, lean: 0.14, wristSnap: 0.68, trail: 1.0 },
-  // Phase 3: Cross-body follow-through & deceleration
-  { t: 0.20, hand: new Vector3(0.30, 0.02, -0.22), dir: new Vector3(0.28, -0.82, -0.50).normalize(), handL: new Vector3(-0.04, 0.08, -0.32), hipYaw: 0.36, spineYaw: 0.24, lean: 0.28, wristSnap: 0.35, trail: 0.55 },
-  { t: P.swingTime, ...READY, trail: 0.0 },
-];
+// Ready Stance (In-Match): knees bent, torso forward, right hand neatly in front of right chest,
+// racket pointing forward & diagonally upward (+0.74, 1.55, +0.33 — never blocking face or pointing down!)
+const POSE_READY = {
+  ...ZERO_POSE,
+  hips: [0, -0.08, -0.06],
+  spine: [0, -0.04, -0.08],
+  spine1: [0, 0, -0.06],
+  spine2: [0, 0.04, -0.05],
+  head: [0, 0.06, 0.14],
+  rightShoulder: [-0.06, 0.10, 0.06],
+  rightArm: [-0.22, 0.16, 0.62],
+  rightForeArm: [0.14, 0.18, 0.85],
+  rightHand: [0, 0, 0],
+  leftShoulder: [0.06, -0.08, 0.06],
+  leftArm: [0.18, -0.18, 0.54],
+  leftForeArm: [-0.14, -0.20, 0.72],
+  rightUpLeg: [-0.14, -0.06, 0.36],
+  rightLeg: [0, 0, -0.58],
+  rightFoot: [0, 0, 0.22],
+  leftUpLeg: [0.16, 0.08, 0.24],
+  leftLeg: [0, 0, -0.48],
+  leftFoot: [0, 0, 0.24],
+};
 
-// Overhead Clear / Soft Drop (slightly less violent arch & wrist snap than full Smash)
-const CLEAR_KEYS = [
-  { t: 0.0, hand: new Vector3(-0.10, 0.54, 0.33), dir: new Vector3(-0.28, -0.88, 0.38).normalize(), handL: new Vector3(0.30, 0.74, -0.10), hipYaw: -0.26, spineYaw: -0.46, lean: -0.08, wristSnap: -0.55, trail: 0.0 },
-  { t: 0.06, hand: new Vector3(-0.08, 0.62, 0.28), dir: new Vector3(-0.16, -0.96, 0.22).normalize(), handL: new Vector3(0.32, 0.80, -0.08), hipYaw: -0.12, spineYaw: -0.36, lean: -0.10, wristSnap: -0.60, trail: 0.2 },
-  { t: P.sweet, contact: true, handL: new Vector3(0.12, 0.20, -0.28), hipYaw: 0.18, spineYaw: 0.10, lean: 0.10, wristSnap: 0.38, trail: 0.5 },
-  { t: 0.21, hand: new Vector3(0.28, 0.10, -0.14), dir: new Vector3(0.32, -0.75, -0.45).normalize(), handL: new Vector3(0.02, 0.12, -0.30), hipYaw: 0.24, spineYaw: 0.16, lean: 0.20, wristSnap: 0.18, trail: 0.15 },
-  { t: P.swingTime, ...READY, trail: 0.0 },
-];
+// Lobby Hero Stance: confident athletic stance with racket held angled ~35-42° out to the right chest,
+// completely clear of the athlete's face and showcasing the full Yonex dragon chest!
+const POSE_LOBBY = {
+  ...ZERO_POSE,
+  hips: [0, -0.10, -0.05],
+  spine: [0, -0.04, -0.06],
+  spine1: [0, 0, -0.05],
+  spine2: [0, 0.04, -0.04],
+  head: [0, 0.08, 0.10],
+  rightShoulder: [-0.12, 0.04, 0.04],
+  rightArm: [-0.38, -0.06, 0.42],
+  rightForeArm: [-0.12, 0.08, 0.66],
+  rightHand: [-0.38, -0.14, -0.16],
+  leftShoulder: [0.06, -0.08, 0.04],
+  leftArm: [0.18, -0.14, 0.44],
+  leftForeArm: [-0.14, -0.18, 0.62],
+  rightUpLeg: [-0.14, -0.06, 0.30],
+  rightLeg: [0, 0, -0.50],
+  rightFoot: [0, 0, 0.20],
+  leftUpLeg: [0.16, 0.08, 0.20],
+  leftLeg: [0, 0, -0.40],
+  leftFoot: [0, 0, 0.20],
+};
 
-// Backhand Clear / Defense (Flexible back/shoulder turn + crisp wrist flick!)
-const BACKHAND_KEYS = [
-  // Phase 1: Turn back/shoulder toward net, racket elbow tucks across chest, wrist cocked
-  { t: 0.0, hand: new Vector3(0.10, 0.32, -0.16), dir: new Vector3(-0.42, 0.52, -0.74).normalize(), handL: new Vector3(-0.14, 0.18, -0.34), hipYaw: 0.42, spineYaw: 0.52, lean: 0.18, wristSnap: -0.68, trail: 0.0 },
-  { t: 0.055, hand: new Vector3(0.18, 0.42, -0.22), dir: new Vector3(-0.15, 0.68, -0.72).normalize(), handL: new Vector3(-0.22, 0.16, -0.36), hipYaw: 0.50, spineYaw: 0.58, lean: 0.16, wristSnap: -0.75, trail: 0.3 },
-  // Phase 2: Crisp backhand elbow extension & supinating wrist flick!
-  { t: P.sweet, contact: true, handL: new Vector3(-0.28, 0.20, -0.32), hipYaw: 0.34, spineYaw: 0.32, lean: 0.14, wristSnap: 0.72, trail: 0.85 },
-  // Phase 3: Whip recovery back to net
-  { t: 0.21, hand: new Vector3(0.32, 0.50, -0.06), dir: new Vector3(0.45, 0.76, -0.46).normalize(), handL: new Vector3(-0.08, 0.18, -0.30), hipYaw: 0.12, spineYaw: 0.08, lean: 0.16, wristSnap: 0.25, trail: 0.35 },
-  { t: P.swingTime, ...READY, trail: 0.0 },
-];
+// ---- 3-Phase Overhead Smash / Clear Chain (Spine -> RightArm -> RightForeArm -> RightHand) ----
+const SMASH_PREP = {
+  ...POSE_READY,
+  hips: [0.05, -0.42, 0.05],
+  spine: [0.04, -0.26, 0.07],
+  spine1: [0.03, -0.20, 0.07],
+  spine2: [0.03, -0.16, 0.07],
+  head: [-0.04, 0.68, 0.26],
+  rightShoulder: [-0.28, -0.28, 0.18],
+  rightArm: [-1.25, -0.55, 0.48],
+  rightForeArm: [0.38, -0.08, 1.25],
+  rightHand: [0.15, 0, -0.48], // wrist cocked back
+  leftShoulder: [0.22, 0.12, 0.18],
+  leftArm: [0.22, -0.10, 2.05], // left arm points high toward shuttle
+  leftForeArm: [0, -0.08, 0.25],
+  rightUpLeg: [-0.16, -0.10, 0.22],
+  rightLeg: [0, 0, -0.52],
+  leftUpLeg: [0.16, 0.10, 0.40],
+  leftLeg: [0, 0, -0.52],
+  trail: 0.25,
+};
 
-// Underhand Lift / Net Drive / Forehand Lunge Recovery
-const UNDER_KEYS = [
-  { t: 0.0, hand: new Vector3(-0.16, 0.04, 0.38), dir: new Vector3(-0.56, -0.34, 0.75).normalize(), handL: new Vector3(-0.18, 0.18, -0.34), hipYaw: -0.24, spineYaw: -0.28, lean: 0.18, wristSnap: -0.48, trail: 0.0 },
-  { t: P.sweet, contact: true, handL: new Vector3(-0.34, 0.18, -0.36), hipYaw: 0.06, spineYaw: 0.08, lean: 0.26, wristSnap: 0.45, trail: 0.35 },
-  { t: 0.21, hand: new Vector3(0.34, 0.56, 0.08), dir: new Vector3(0.42, 0.88, -0.18).normalize(), handL: new Vector3(-0.12, 0.20, -0.34), hipYaw: 0.16, spineYaw: 0.14, lean: 0.16, wristSnap: 0.15, trail: 0.15 },
-  { t: P.swingTime, ...READY, trail: 0.0 },
-];
+const SMASH_CONTACT = {
+  ...POSE_READY,
+  hips: [-0.04, 0.22, -0.06],
+  spine: [-0.04, 0.18, -0.06],
+  spine1: [-0.03, 0.14, -0.05],
+  spine2: [-0.03, 0.12, -0.05],
+  head: [0.02, -0.26, 0.24],
+  rightShoulder: [-0.36, 0.14, 0.20],
+  rightArm: [-0.42, 0.08, 2.40],
+  rightForeArm: [0.02, 0.05, 0.16],
+  rightHand: [0.0, -0.25, 0.35], // decisive wrist snap at overhead contact (y ~ 2.22m)!
+  leftShoulder: [0.06, -0.15, -0.08],
+  leftArm: [0.12, -0.25, 0.38],
+  leftForeArm: [0, -0.20, 1.15],
+  rightUpLeg: [-0.12, 0, 0.38],
+  rightLeg: [0, 0, -0.44],
+  leftUpLeg: [0.14, 0, 0.10],
+  leftLeg: [0, 0, -0.34],
+  trail: 1.0,
+};
 
-const DEF_OVER = new Vector3(0.3, 0.95, 0.05).normalize();
-const DEF_UNDER = new Vector3(0.85, -0.3, 0.35).normalize();
-const DEF_BACKHAND = new Vector3(0.55, 0.45, -0.70).normalize();
+const SMASH_FOLLOW = {
+  ...POSE_READY,
+  hips: [-0.06, 0.38, -0.15],
+  spine: [-0.05, 0.24, -0.13],
+  spine1: [-0.04, 0.16, -0.10],
+  spine2: [-0.04, 0.12, -0.09],
+  head: [0.04, -0.44, 0.14],
+  rightShoulder: [0.10, 0.42, -0.08],
+  rightArm: [0.40, 0.88, 0.62],
+  rightForeArm: [0.20, 0.30, 0.48],
+  rightHand: [0.12, 0.18, 0.45],
+  leftArm: [0.32, -0.25, -0.42],
+  leftForeArm: [0, 0, 0.42],
+  rightUpLeg: [-0.14, 0, 0.42],
+  rightLeg: [0, 0, -0.58],
+  leftUpLeg: [0.16, 0, -0.10],
+  leftLeg: [0, 0, -0.35],
+  trail: 0.42,
+};
 
-function sampleSwing(keys, t, cHand, cDir, out) {
-  let i = 0;
-  while (i < keys.length - 2 && t >= keys[i + 1].t) i++;
-  const k0 = keys[i];
-  const k1 = keys[i + 1];
-  const u = smooth(clamp((t - k0.t) / Math.max(1e-4, k1.t - k0.t), 0, 1));
-  out.hand.lerpVectors(k0.contact ? cHand : k0.hand, k1.contact ? cHand : k1.hand, u);
-  out.dir.lerpVectors(k0.contact ? cDir : k0.dir, k1.contact ? cDir : k1.dir, u).normalize();
-  out.handL.lerpVectors(k0.handL, k1.handL, u);
-  out.hipYaw = lerp(k0.hipYaw, k1.hipYaw, u);
-  out.spineYaw = lerp(k0.spineYaw, k1.spineYaw, u);
-  out.lean = lerp(k0.lean, k1.lean, u);
-  out.wristSnap = lerp(k0.wristSnap || 0, k1.wristSnap || 0, u);
-  out.trail = lerp(k0.trail || 0, k1.trail || 0, u);
+// ---- 3-Phase Forehand Underhand / Net Lunge ----
+const LUNGE_PREP = {
+  ...POSE_READY,
+  hips: [0.02, -0.26, -0.12],
+  spine: [0.02, -0.18, -0.14],
+  spine1: [0.01, -0.12, -0.10],
+  spine2: [0.01, -0.10, -0.08],
+  head: [0, 0.24, 0.24],
+  rightShoulder: [-0.14, -0.22, 0.04],
+  rightArm: [-0.36, -0.42, 0.22], // draw elbow & racket open back
+  rightForeArm: [0.18, 0.14, 0.72],
+  rightHand: [0.12, 0, -0.35],
+  leftArm: [0.32, -0.20, -0.38],
+  leftForeArm: [-0.10, 0, 0.36],
+  rightUpLeg: [-0.14, -0.06, 0.75],
+  rightLeg: [0, 0, -0.95],
+  leftUpLeg: [0.18, 0.08, -0.18],
+  leftLeg: [0, 0, -0.38],
+  trail: 0.1,
+};
+
+const LUNGE_CONTACT = {
+  ...POSE_READY,
+  hips: [0.03, 0.10, -0.22],
+  spine: [0.03, 0.10, -0.22],
+  spine1: [0.02, 0.06, -0.16],
+  spine2: [0.02, 0.06, -0.12],
+  head: [0, -0.14, 0.42],
+  rightShoulder: [-0.10, 0.26, 0.08],
+  rightArm: [-0.18, 0.08, 1.22],
+  rightForeArm: [0.08, 0.08, 0.24],
+  rightHand: [0.05, 0.0, -0.18],
+  leftShoulder: [0.18, -0.32, -0.10],
+  leftArm: [0.52, -0.22, -0.88],
+  leftForeArm: [-0.12, 0, 0.22],
+  rightUpLeg: [-0.15, -0.06, 1.24],
+  rightLeg: [0, 0, -1.40],
+  rightFoot: [0, 0, 0.22],
+  leftUpLeg: [0.20, 0.10, -0.54],
+  leftLeg: [0, 0, -0.34],
+  leftFoot: [0, 0, -0.45],
+  trail: 0.45,
+};
+
+const LUNGE_FOLLOW = {
+  ...LUNGE_CONTACT,
+  hips: [0.02, 0.18, -0.16],
+  spine: [0.02, 0.14, -0.14],
+  rightArm: [-0.12, 0.26, 1.62], // natural upward lift follow-through
+  rightForeArm: [0.12, 0.18, 0.48],
+  rightHand: [0.08, 0.12, 0.35],
+  rightUpLeg: [-0.15, -0.06, 0.88],
+  rightLeg: [0, 0, -1.05],
+  leftUpLeg: [0.18, 0.08, -0.24],
+  trail: 0.18,
+};
+
+// ---- 3-Phase Backhand Whip ----
+const BACKHAND_PREP = {
+  ...POSE_READY,
+  hips: [-0.04, 0.48, -0.12],
+  spine: [-0.04, 0.34, -0.10],
+  spine1: [-0.03, 0.24, -0.08],
+  spine2: [-0.03, 0.22, -0.06],
+  head: [0, -0.72, 0.14],
+  rightShoulder: [0.12, 0.50, -0.08],
+  rightArm: [0.42, 0.92, 0.80],
+  rightForeArm: [0.25, 0.35, 1.12],
+  rightHand: [-0.20, -0.25, -0.52],
+  leftArm: [0.38, -0.22, -0.35],
+  leftForeArm: [0, 0, 0.55],
+  rightUpLeg: [-0.10, 0.12, 0.42],
+  rightLeg: [0, 0, -0.68],
+  leftUpLeg: [0.22, -0.10, 0.24],
+  leftLeg: [0, 0, -0.48],
+  trail: 0.2,
+};
+
+const BACKHAND_CONTACT = {
+  ...POSE_READY,
+  hips: [-0.04, 0.42, -0.10],
+  spine: [-0.04, 0.28, -0.08],
+  spine1: [-0.03, 0.18, -0.06],
+  spine2: [-0.03, 0.16, -0.06],
+  head: [0, -0.58, 0.16],
+  rightShoulder: [-0.15, 0.40, 0.08],
+  rightArm: [0.28, 0.65, 1.38],
+  rightForeArm: [-0.12, 0.10, 0.26],
+  rightHand: [0.15, 0.25, 0.45],
+  leftArm: [0.45, -0.25, -0.58],
+  leftForeArm: [0, 0, 0.28],
+  rightUpLeg: [-0.08, 0.12, 0.56],
+  rightLeg: [0, 0, -0.78],
+  leftUpLeg: [0.24, -0.08, -0.06],
+  leftLeg: [0, 0, -0.38],
+  trail: 0.85,
+};
+
+const BACKHAND_FOLLOW = {
+  ...POSE_READY,
+  hips: [-0.02, 0.18, -0.08],
+  spine: [-0.02, 0.12, -0.08],
+  rightArm: [-0.10, 0.36, 1.25],
+  rightForeArm: [0.06, 0.20, 0.55],
+  rightHand: [0.08, 0.12, 0.22],
+  leftArm: [0.28, -0.20, 0.10],
+  trail: 0.25,
+};
+
+const POSE_SERVE = {
+  ...POSE_READY,
+  hips: [0, -0.18, -0.08],
+  spine: [0, -0.10, -0.10],
+  spine1: [0, -0.05, -0.07],
+  spine2: [0, 0, -0.04],
+  head: [0, 0.14, -0.14],
+  rightArm: [-0.16, -0.15, 0.18],
+  rightForeArm: [0.12, 0.18, 0.65],
+  rightHand: [0, 0, -0.25],
+  leftArm: [0.08, -0.12, 0.88],
+  leftForeArm: [0, -0.15, 0.42],
+  rightUpLeg: [-0.12, -0.06, -0.14],
+  rightLeg: [0, 0, -0.22],
+  leftUpLeg: [0.10, 0.08, 0.26],
+  leftLeg: [0, 0, -0.30],
+};
+
+const POSE_CELEBRATE = {
+  ...ZERO_POSE,
+  hips: [0, 0, 0.04],
+  spine: [0, 0, 0.06],
+  spine1: [0, 0, 0.06],
+  spine2: [0, 0, 0.06],
+  head: [0, 0, 0.22],
+  rightArm: [-0.35, 0.15, 2.45],
+  rightForeArm: [0, 0.1, 0.25],
+  leftArm: [0.28, -0.15, 1.15],
+  leftForeArm: [0, -0.2, 1.45],
+  rightUpLeg: [-0.12, 0, 0.12],
+  rightLeg: [0, 0, -0.22],
+  leftUpLeg: [0.12, 0, 0.12],
+  leftLeg: [0, 0, -0.22],
+};
+
+const POSE_SLUMP = {
+  ...ZERO_POSE,
+  hips: [0, 0, -0.16],
+  spine: [0, 0, -0.18],
+  spine1: [0, 0, -0.16],
+  spine2: [0, 0, -0.14],
+  head: [0, 0, -0.42],
+  rightArm: [0.06, 0.1, 0.12],
+  rightForeArm: [0, 0, 0.18],
+  leftArm: [-0.06, -0.1, 0.12],
+  leftForeArm: [0, 0, 0.18],
+  rightUpLeg: [-0.10, 0, 0.16],
+  rightLeg: [0, 0, -0.28],
+  leftUpLeg: [0.10, 0, 0.16],
+  leftLeg: [0, 0, -0.28],
+};
+
+const POSE_SEATED = {
+  ...ZERO_POSE,
+  hips: [0, 0, -0.06],
+  spine: [0, 0, -0.04],
+  rightArm: [0.18, 0.28, 0.52],
+  rightForeArm: [0, 0.35, 0.75],
+  leftArm: [-0.18, -0.28, 0.52],
+  leftForeArm: [0, -0.35, 0.75],
+  rightUpLeg: [-0.08, 0, 1.45],
+  rightLeg: [0, 0, -1.45],
+  leftUpLeg: [0.08, 0, 1.45],
+  leftLeg: [0, 0, -1.45],
+};
+
+const BONE_KEYS = Object.keys(ZERO_POSE).filter((k) => k !== 'trail');
+
+function clonePose(src = POSE_READY) {
+  const p = { trail: src.trail || 0 };
+  for (const k of BONE_KEYS) p[k] = [...(src[k] || [0, 0, 0])];
+  return p;
 }
 
-// ------------------------------------------------------------------ Two-bone IK & Orientation
-
-function solveIK(S, T, a, b, pole, mid, end) {
-  tB.subVectors(T, S);
-  let d = tB.length();
-  if (d < 1e-5) {
-    tB.set(0, -1, 0);
-    d = 0.1;
-  } else tB.divideScalar(d);
-  d = clamp(d, Math.abs(a - b) + 0.02, (a + b) * 0.996);
-  end.copy(S).addScaledVector(tB, d);
-  const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
-  const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-  tC.copy(pole).addScaledVector(tB, -pole.dot(tB));
-  if (tC.lengthSq() < 1e-6) tC.set(1, 0, 0);
-  tC.normalize();
-  mid.copy(S).addScaledVector(tB, a * cosA).addScaledVector(tC, a * sinA);
+function lerpPoseInto(out, a, b, u) {
+  for (const k of BONE_KEYS) {
+    const va = a[k] || [0, 0, 0];
+    const vb = b[k] || [0, 0, 0];
+    const vo = out[k];
+    vo[0] = MathUtils.lerp(va[0], vb[0], u);
+    vo[1] = MathUtils.lerp(va[1], vb[1], u);
+    vo[2] = MathUtils.lerp(va[2], vb[2], u);
+  }
+  out.trail = MathUtils.lerp(a.trail || 0, b.trail || 0, u);
 }
 
-// Build orientation quaternion whose -Y points along dir and +Z aligns cleanly with normalHint.
-function basisQuat(dir, normalHint, outQ) {
-  bY.copy(dir).normalize().negate();
-  bZ.copy(normalHint).addScaledVector(bY, -normalHint.dot(bY));
-  if (bZ.lengthSq() < 1e-4) bZ.set(0, 0, 1).addScaledVector(bY, -bY.z);
-  bZ.normalize();
-  bX.crossVectors(bY, bZ);
-  bM.makeBasis(bX, bY, bZ);
-  outQ.setFromRotationMatrix(bM);
-  return outQ;
+// Evaluate smooth 3-phase badminton swing (120ms prep -> 100ms whip -> 250ms follow-through + recovery)
+function evaluateThreePhaseSwing(out, elapsed, { prep, contact, follow }, trailScale = 1) {
+  const t1 = SWING_PREP_S; // 0.12s
+  const t2 = SWING_PREP_S + SWING_HIT_S; // 0.22s
+  const tFollowPeak = t2 + SWING_RECOVER_S * 0.36; // ~0.31s
+  const tEnd = SWING_TOTAL_S; // 0.47s
+
+  if (elapsed < t1) {
+    // Phase 1: Preparation (easeInOutQuad) — open elbow & racket back, coil Spine
+    const u = easeInOutQuad(clamp(elapsed / t1, 0, 1));
+    lerpPoseInto(out, POSE_READY, prep, u);
+  } else if (elapsed < t2) {
+    // Phase 2: Whip & Contact (easeOutCubic) — fast explosive forward swing + wrist snap!
+    const u = easeOutCubic(clamp((elapsed - t1) / SWING_HIT_S, 0, 1));
+    lerpPoseInto(out, prep, contact, u);
+  } else if (elapsed < tFollowPeak) {
+    // Phase 3a: Inertia Follow-Through Arc (easeOutCubic)
+    const u = easeOutCubic(clamp((elapsed - t2) / (tFollowPeak - t2), 0, 1));
+    lerpPoseInto(out, contact, follow, u);
+  } else {
+    // Phase 3b: Smooth Recovery back into Ready Stance (easeInOutQuad)
+    const u = easeInOutQuad(clamp((elapsed - tFollowPeak) / Math.max(0.01, tEnd - tFollowPeak), 0, 1));
+    lerpPoseInto(out, follow, POSE_READY, u);
+  }
+  out.trail *= trailScale;
 }
 
-// ------------------------------------------------------------------ Athlete Class
+// ------------------------------------------------------------------ Unified PlayerRig Class
 
-export class Athlete {
+export class PlayerRig {
   constructor({
     name = '',
     color = '#10B981',
-    skin = '#E2AE88',
-    hair = '#18110C',
     shirt = null,
     shirtAccent = null,
     shirtAccent2 = null,
     shirtBrand = 'basic',
-    shirtPattern = null,
     shirtKit = null,
-    shorts = '#141B26',
+    shirtPattern = null,
+    shirtIsStarter = false,
+    shorts = null,
     shortsAccent = null,
-    shortsBrand = null,
-    shortsPattern = null,
     shortsIsStarter = true,
-    racket = true,
-    shoe = '#F4F6F8',
+    shoe = null,
     shoeAccent = null,
     shoesIsStarter = true,
+    racket = true,
     racketColor = '#1C1F24',
     racketAccent = null,
     racketBrand = 'basic',
+    isBot = false,
+    isUmpire = false,
   } = {}) {
     this.root = new Group();
-    this.racketColor = racketColor;
-    this.racketAccent = racketAccent || color;
+    this.name = name;
+    this.color = color;
+    this.withRacket = racket;
+    this.isBot = isBot;
+    this.isUmpire = isUmpire;
+    this.racketColor = racketColor || (isBot ? '#0A3D91' : '#14181F');
+    this.racketAccent = racketAccent || (isBot ? '#38BDF8' : '#DC2626');
     this.racketBrand = racketBrand || 'basic';
-
-    const kitKey = shirtKit || (SIGNATURE_KITS[shirtPattern] ? shirtPattern : null);
-    const sig = kitKey ? SIGNATURE_KITS[kitKey] : null;
-
-    // Coordinate matching shorts/shoes automatically if player wears a signature kit with starter shorts/shoes
-    const resolvedShorts = sig && shortsIsStarter ? sig.shorts : shorts;
-    const resolvedShortsAccent = sig && shortsIsStarter ? sig.shortsAccent : (shortsAccent || shirtAccent || color);
-    const resolvedShortsBrand = sig && shortsIsStarter ? sig.brand : (shortsBrand || shirtBrand);
-    const resolvedShoe = sig && shoesIsStarter ? sig.shoe : shoe;
-    const resolvedShoeAccent = sig && shoesIsStarter ? sig.shoeAccent : (shoeAccent || color);
-    const bandColor = sig ? sig.headband : color;
-    const wristColor = sig ? sig.wristband : (shirtAccent || color);
-
-    const shirtColor = shirt || color;
-    const jerseyTex = createJerseyTexture({
-      name,
-      brand: shirtBrand,
-      color: shirtColor,
-      accent: shirtAccent || '#FFFFFF',
-      accent2: shirtAccent2,
-      pattern: shirtPattern,
-      kit: kitKey,
-    });
-    const sleeveTex = createSleeveTexture({
-      brand: shirtBrand,
-      color: shirtColor,
-      accent: shirtAccent || '#FFFFFF',
-      accent2: shirtAccent2,
-      pattern: shirtPattern,
-      kit: kitKey,
-    });
-    const shortsTex = createShortsTexture({
-      brand: resolvedShortsBrand,
-      color: resolvedShorts,
-      accent: resolvedShortsAccent,
-      pattern: shortsPattern,
-      kit: sig && shortsIsStarter ? kitKey : null,
-    });
-
-    const torsoM = new MeshStandardMaterial({ map: jerseyTex, roughness: 0.56, metalness: 0.04 });
-    const sleeveM = new MeshStandardMaterial({ map: sleeveTex, roughness: 0.56, metalness: 0.04 });
-    const shortsM = new MeshStandardMaterial({ map: shortsTex, roughness: 0.72 });
-    const skinM = new MeshStandardMaterial({ color: skin, roughness: 0.62 });
-    const hairM = new MeshStandardMaterial({ color: hair, roughness: 0.88 });
-    const sockM = new MeshStandardMaterial({ color: '#F1F5F9', roughness: 0.88 });
-    const shoeM = new MeshStandardMaterial({ color: resolvedShoe, roughness: 0.44 });
-    const soleM = new MeshStandardMaterial({ color: '#8C5A2B', roughness: 0.65 }); // classic gum rubber court outsole
-    const shoeAccM = new MeshStandardMaterial({ color: resolvedShoeAccent, roughness: 0.4 });
-    const bandM = new MeshStandardMaterial({ color: bandColor, roughness: 0.52 });
-    const wristM = new MeshStandardMaterial({ color: wristColor, roughness: 0.52 });
-    const braceM = new MeshStandardMaterial({ color: '#18181B', roughness: 0.75 });
-
-    const cast = (m) => {
-      m.castShadow = true;
-      return m;
+    this.kitOpts = {
+      isBot,
+      isUmpire,
+      shirt,
+      shirtAccent,
+      shirtAccent2,
+      shirtBrand,
+      shirtKit,
+      shirtPattern,
+      shirtIsStarter,
+      shorts,
+      shortsAccent,
+      shortsIsStarter,
+      shoe,
+      shoeAccent,
+      shoesIsStarter,
     };
 
-    // ---- 1. HIPS (Root of lower & upper body hierarchy) ----
-    this.hips = new Group();
-    this.hips.position.y = WAIST;
-    this.root.add(this.hips);
-    // Keep alias `pelvis` for any external readers
-    this.pelvis = this.hips;
+    const sig = SIGNATURE_KITS[shirtKit || shirtPattern];
+    this.trailColor = sig?.trailColor || this.racketAccent || '#FACC15';
 
-    const pelvisMesh = cast(new Mesh(makeLathe([
-      [0.148, -0.135],
-      [0.158, -0.055],
-      [0.149, 0.045],
-      [0.142, 0.075],
-    ], 22), shortsM));
-    pelvisMesh.scale.set(0.76, 1, 1.08);
-    this.hips.add(pelvisMesh);
+    this.modelWrap = new Group();
+    this.root.add(this.modelWrap);
 
-    // ---- 2. SPINE -> CHEST (Torso) ----
-    this.spine = new Group();
-    this.spine.position.y = 0.045;
-    this.hips.add(this.spine);
+    // Distinct crisp ground ring for Opponent/Bot (no yellow tint on body!)
+    if (isBot) {
+      const ringM = new MeshBasicMaterial({
+        color: '#EF4444',
+        transparent: true,
+        opacity: 0.85,
+        side: DoubleSide,
+        depthWrite: false,
+      });
+      this.botRing = new Mesh(new RingGeometry(0.32, 0.40, 40), ringM);
+      this.botRing.rotation.x = -Math.PI / 2;
+      this.botRing.position.y = 0.015;
+      this.root.add(this.botRing);
+    }
 
-    this.chest = new Group();
-    this.spine.add(this.chest);
-    // Keep alias `torso`
-    this.torso = this.chest;
-
-    const torsoMesh = cast(new Mesh(makeTorsoGeo(), torsoM));
-    this.chest.add(torsoMesh);
-
-    // ---- 3. NECK -> HEAD ----
-    this.neck = new Group();
-    this.neck.position.set(0, 0.465, 0);
-    this.chest.add(this.neck);
-
-    const neckMesh = cast(new Mesh(new CylinderGeometry(0.046, 0.056, 0.095, 14), skinM));
-    neckMesh.position.y = 0.036;
-    this.neck.add(neckMesh);
-
-    this.head = new Group();
-    this.head.position.set(0, 0.072, 0);
-    this.neck.add(this.head);
-    buildHeadFeatures(this.head, skinM, hairM, bandM);
-
-    // ---- 4. ARMS: Shoulder -> UpperArm -> Forearm -> Wrist -> Racket ----
-    const makeArm = (side, withRacket) => {
-      const shoulder = new Group();
-      shoulder.position.copy(side > 0 ? SHOULDER_R : SHOULDER_L);
-      this.chest.add(shoulder);
-
-      const upperArm = new Group();
-      shoulder.add(upperArm);
-      upperArm.add(cast(new Mesh(makeUpperArmGeo(ARM_U), skinM)));
-      const sleeve = cast(new Mesh(makeSleeveGeo(), sleeveM));
-      upperArm.add(sleeve);
-
-      const forearm = new Group();
-      forearm.position.set(0, -ARM_U, 0);
-      upperArm.add(forearm);
-      forearm.add(cast(new Mesh(makeForearmGeo(ARM_F), skinM)));
-
-      if (withRacket) {
-        const wristband = new Mesh(new CylinderGeometry(0.0305, 0.0285, 0.055, 14), wristM);
-        wristband.position.y = -ARM_F + 0.045;
-        forearm.add(wristband);
-      }
-
-      const wrist = new Group();
-      wrist.position.set(0, -ARM_F, 0);
-      forearm.add(wrist);
-
-      // Sculpted athletic hand (palm + fingers instead of a raw ball)
-      const palm = cast(new Mesh(new SphereGeometry(0.034, 12, 10), skinM));
-      palm.scale.set(0.85, 1.18, 0.65);
-      palm.position.y = -0.024;
-      wrist.add(palm);
-
-      let racketObj = null;
-      if (withRacket) {
-        const racketPivot = new Group();
-        racketPivot.position.set(0, -0.028, 0);
-        wrist.add(racketPivot);
-        racketObj = buildProRacket(this.racketColor, this.racketAccent, this.racketBrand);
-        racketPivot.add(racketObj.group);
-        return { shoulder, upperArm, forearm, wrist, racketPivot, ...racketObj };
-      }
-      return { shoulder, upperArm, forearm, wrist };
-    };
-
-    this.armR = makeArm(1, racket);
-    this.armL = makeArm(-1, false);
-
-    // ---- 5. LEGS: Hip -> Thigh -> Shin -> Foot ----
-    const makeLeg = (side) => {
-      const hip = new Group();
-      hip.position.copy(side > 0 ? HIP_OFFSET_R : HIP_OFFSET_L);
-      this.hips.add(hip);
-
-      const thigh = new Group();
-      hip.add(thigh);
-      thigh.add(cast(new Mesh(makeThighGeo(THIGH), skinM)));
-      const shortsLeg = cast(new Mesh(makeShortsLegGeo(), shortsM));
-      thigh.add(shortsLeg);
-
-      const shin = new Group();
-      shin.position.set(0, -THIGH, 0);
-      thigh.add(shin);
-      shin.add(cast(new Mesh(makeShinGeo(SHIN), skinM)));
-
-      // Athletic knee compression sleeve on non-dominant left knee for Hỏa Long / Xích Long kits
-      if (side < 0 && sig?.kneeBrace) {
-        const brace = new Mesh(new CylinderGeometry(0.055, 0.051, 0.115, 14), braceM);
-        brace.position.y = -0.025;
-        shin.add(brace);
-      }
-
-      // Ribbed badminton crew sock
-      const sock = new Mesh(new CylinderGeometry(0.044, 0.036, 0.145, 14), sockM);
-      sock.position.y = -SHIN + 0.085;
-      shin.add(sock);
-      const sockRing = new Mesh(new CylinderGeometry(0.045, 0.0445, 0.014, 14), shoeAccM);
-      sockRing.position.y = -SHIN + 0.142;
-      shin.add(sockRing);
-
-      const foot = new Group();
-      foot.position.set(0, -SHIN, 0);
-      shin.add(foot);
-      foot.add(buildBadmintonShoe(shoeM, soleM, shoeAccM, sockM));
-
-      return { hip, thigh, shin, foot };
-    };
-
-    this.legR = makeLeg(1);
-    this.legL = makeLeg(-1);
-
-    // ---- 6. SMASH MOTION TRAIL (lives in root space so it arcs cleanly around athlete) ----
-    this.trail = racket ? new RacketTrail(sig?.trailColor || this.racketAccent) : null;
+    this.trail = racket ? new RacketTrail(this.trailColor) : null;
     if (this.trail) this.root.add(this.trail.mesh);
 
-    // ---- 7. ANIMATION STATE MACHINE STATE ----
-    this.state = 'READY';
+    this.model = null;
+    this.bones = null;
+    this.rest = null;
+    this.racketObj = null;
+    this.baseY = 0.875;
+    this.footSoleOffset = 0.02;
+    this.groundY = 0;
+    this.modelScale = 1.75;
+    this.disposed = false;
+
+    // Animation State Machine + 3-Phase Swing Tracker
+    this.state = isUmpire ? 'SEATED' : 'READY';
     this.clock = 0;
-    this.cur = null;
-    this.tgt = this.blankPose();
-    this.cHand = READY.hand.clone();
-    this.cDir = READY.dir.clone();
     this.hasContact = false;
-    this.cDist = 0;
-    this.cLx = 1;
-    this.cLz = 0;
-    this.cBackhand = false;
-  }
+    this.swingAnim = null; // { type: 'smash'|'clear'|'lunge'|'backhand', elapsed, trailScale }
+    this.lastSwT = Infinity;
+    this.pose = clonePose(isUmpire ? POSE_SEATED : POSE_READY);
+    this.isAirborne = false;
 
-  blankPose() {
-    return {
-      state: 'READY',
-      hand: READY.hand.clone(),
-      dir: READY.dir.clone(),
-      handL: READY.handL.clone(),
-      hipYaw: 0,
-      spineYaw: 0,
-      yaw: 0, // legacy compatibility alias (combined yaw if set directly by umpire/external)
-      lean: READY.lean,
-      side: 0,
-      pelvisH: WAIST - 0.045,
-      offX: 0,
-      offZ: 0,
-      headUp: 0,
+    this.tgt = {
       headYaw: 0,
-      wristSnap: 0,
-      trail: 0,
-      backhand: false,
-      breath: 0,
-      footR: new Vector3(0.11, 0, 0.21),
-      footL: new Vector3(-0.13, 0, -0.21),
-      footPitchR: 0,
-      footPitchL: 0,
-      kneeX: 0,
-      kneeZ: 0,
+      headUp: 0,
+      lean: 0,
+      pelvisH: WAIST,
+      hand: new Vector3(),
+      handL: new Vector3(),
+      dir: new Vector3(1, 0, 0),
+      footR: new Vector3(),
+      footL: new Vector3(),
     };
-  }
 
-  // Smooth exponential damping + state transition interpolation
-  blend(dt, fast = false) {
-    const T = this.tgt;
-    this.state = T.state || 'READY';
-    if (!this.cur) {
-      this.cur = this.blankPose();
-      Object.assign(this.cur, {
-        ...T,
-        hand: T.hand.clone(),
-        dir: T.dir.clone(),
-        handL: T.handL.clone(),
-        footR: T.footR.clone(),
-        footL: T.footL.clone(),
-      });
-      return;
-    }
-    const C = this.cur;
-    const ka = damp(dt, fast ? 42 : 13);
-    const kb = damp(dt, fast ? 24 : 14);
-    const kf = damp(dt, fast ? 28 : 18);
-
-    C.hand.lerp(T.hand, ka);
-    C.dir.lerp(T.dir, ka).normalize();
-    C.handL.lerp(T.handL, ka);
-    C.hipYaw = lerp(C.hipYaw, T.hipYaw, kb);
-    C.spineYaw = lerp(C.spineYaw, T.spineYaw, ka);
-    C.yaw = lerp(C.yaw, T.yaw, kb);
-    C.lean = lerp(C.lean, T.lean, kb);
-    C.side = lerp(C.side, T.side, kb);
-    C.pelvisH = lerp(C.pelvisH, T.pelvisH, kb);
-    C.offX = lerp(C.offX, T.offX, kb);
-    C.offZ = lerp(C.offZ, T.offZ, kb);
-    C.headUp = lerp(C.headUp, T.headUp, kb);
-    C.headYaw = lerp(C.headYaw, T.headYaw, kb);
-    C.wristSnap = lerp(C.wristSnap, T.wristSnap, ka);
-    C.trail = lerp(C.trail, T.trail, damp(dt, 28));
-    C.breath = lerp(C.breath, T.breath, damp(dt, 10));
-    C.backhand = T.backhand;
-    C.kneeX = lerp(C.kneeX, T.kneeX, kb);
-    C.kneeZ = lerp(C.kneeZ, T.kneeZ, kb);
-    C.footR.lerp(T.footR, kf);
-    C.footL.lerp(T.footL, kf);
-    C.footPitchR = lerp(C.footPitchR, T.footPitchR, kf);
-    C.footPitchL = lerp(C.footPitchL, T.footPitchL, kf);
-  }
-
-  // Apply blended pose to the TRUE hierarchical joint tree with smooth quaternion slerp
-  apply(dt = 0.016, fast = false) {
-    const c = this.cur;
-    const qs = damp(dt, fast ? 45 : 22);
-
-    // 1. HIPS position & independent hip twist
-    const totalHipYaw = c.hipYaw + c.yaw * 0.4;
-    const totalSpineYaw = c.spineYaw + c.yaw * 0.6;
-    this.hips.position.set(c.offX, c.pelvisH, c.offZ);
-    eTmp.set(0, totalHipYaw, 0, 'YXZ');
-    qTarget.setFromEuler(eTmp);
-    this.hips.quaternion.slerp(qTarget, qs);
-
-    // 2. SPINE -> CHEST (independent torso coil, forward lean, lateral tilt, subtle breathing lift)
-    this.spine.position.y = 0.045 + c.breath * 0.006;
-    eTmp.set(c.side, totalSpineYaw, -c.lean, 'YZX');
-    qTarget.setFromEuler(eTmp);
-    this.spine.quaternion.slerp(qTarget, qs);
-    const chestScale = 1 + c.breath * 0.014;
-    this.chest.scale.set(chestScale, 1, 1 + c.breath * 0.008);
-
-    // 3. NECK -> HEAD tracking
-    eTmp.set(0, c.headYaw, c.headUp, 'YXZ');
-    qTarget.setFromEuler(eTmp);
-    this.head.quaternion.slerp(qTarget, qs);
-
-    // 4. RIGHT ARM (Hierarchical IK in chest space: shoulderR -> upperArmR -> forearmR -> wristR)
-    const hiR = smooth(clamp((c.hand.y - 0.28) / 0.36, 0, 1));
-    if (c.backhand) {
-      POLE.copy(POLE_R_BACKHAND);
+    if (cachedTemplate) {
+      this.attachFromTemplate(cachedTemplate);
     } else {
-      POLE.lerpVectors(POLE_R_LOW, POLE_R_HIGH, hiR);
-    }
-    solveIK(SHOULDER_R, c.hand, ARM_U, ARM_F, POLE, MID, END);
-    tD.subVectors(MID, SHOULDER_R).normalize();
-    basisQuat(tD, POLE, qUpper);
-    this.armR.upperArm.quaternion.slerp(qUpper, qs);
-
-    // Forearm local rotation relative to upperArm
-    qUpperInv.copy(this.armR.upperArm.quaternion).invert();
-    tE.subVectors(END, MID).normalize().applyQuaternion(qUpperInv);
-    qLower.setFromUnitVectors(DOWN, tE);
-    this.armR.forearm.quaternion.slerp(qLower, qs);
-
-    // Wrist & Racket orientation (including realistic wrist cocking & smash snap!)
-    qChain.copy(this.armR.upperArm.quaternion).multiply(this.armR.forearm.quaternion);
-    qChainInv.copy(qChain).invert();
-    basisQuat(c.dir, FWD, qWorld);
-    if (Math.abs(c.wristSnap) > 0.001) {
-      // Snap rotates racket face sharply forward/down in racket plane
-      eTmp.set(0, c.backhand ? c.wristSnap * 0.4 : 0, -c.wristSnap * 0.65, 'XYZ');
-      qTmp.setFromEuler(eTmp);
-      qWorld.multiply(qTmp);
-    }
-    qTarget.copy(qChainInv).multiply(qWorld);
-    this.armR.wrist.quaternion.slerp(qTarget, qs);
-
-    // 5. LEFT ARM (Hierarchical IK in chest space: shoulderL -> upperArmL -> forearmL)
-    const hiL = smooth(clamp((c.handL.y - 0.28) / 0.36, 0, 1));
-    POLE.lerpVectors(POLE_L_LOW, POLE_L_HIGH, hiL);
-    solveIK(SHOULDER_L, c.handL, ARM_U, ARM_F, POLE, MID, END);
-    tD.subVectors(MID, SHOULDER_L).normalize();
-    basisQuat(tD, POLE, qUpper);
-    this.armL.upperArm.quaternion.slerp(qUpper, qs);
-
-    qUpperInv.copy(this.armL.upperArm.quaternion).invert();
-    tE.subVectors(END, MID).normalize().applyQuaternion(qUpperInv);
-    qLower.setFromUnitVectors(DOWN, tE);
-    this.armL.forearm.quaternion.slerp(qLower, qs);
-
-    // 6. LEGS (Hierarchical IK in hips space: hip -> thigh -> shin -> foot)
-    // Convert root-space foot target into hips local space so hips yaw/height moves legs cleanly!
-    const hipsQuatInv = qChainInv.copy(this.hips.quaternion).invert();
-    for (const [leg, footRoot, footPitch, hipOff, s] of [
-      [this.legR, c.footR, c.footPitchR, HIP_OFFSET_R, 1],
-      [this.legL, c.footL, c.footPitchL, HIP_OFFSET_L, -1],
-    ]) {
-      // Ankle target in hips-local space
-      tA.set(footRoot.x - c.offX, footRoot.y + ANKLE - c.pelvisH, footRoot.z - c.offZ).applyQuaternion(hipsQuatInv);
-      POLE.set(1 + c.kneeX, 0.05, 0.24 * s + c.kneeZ).applyQuaternion(hipsQuatInv);
-      solveIK(hipOff, tA, THIGH, SHIN, POLE, MID, END);
-
-      tD.subVectors(MID, hipOff).normalize();
-      basisQuat(tD, POLE, qUpper);
-      leg.thigh.quaternion.slerp(qUpper, qs);
-
-      qUpperInv.copy(leg.thigh.quaternion).invert();
-      tE.subVectors(END, MID).normalize().applyQuaternion(qUpperInv);
-      qLower.setFromUnitVectors(DOWN, tE);
-      leg.shin.quaternion.slerp(qLower, qs);
-
-      // Keep court shoe flat on ground (or angled during lunge/jump toe-off)
-      qChain.copy(this.hips.quaternion).multiply(leg.thigh.quaternion).multiply(leg.shin.quaternion);
-      qChain.invert();
-      eTmp.set(0, s * 0.1, footPitch, 'YXZ');
-      qWorld.setFromEuler(eTmp);
-      qTarget.copy(qChain).multiply(qWorld);
-      leg.foot.quaternion.slerp(qTarget, qs);
-    }
-
-    // 7. Update Smash Motion Trail Ribbon in athlete root space
-    if (this.trail && this.armR.tipInner) {
-      this.root.updateMatrixWorld(true);
-      this.armR.tipInner.getWorldPosition(tA);
-      this.armR.tipOuter.getWorldPosition(tB);
-      this.root.worldToLocal(tA);
-      this.root.worldToLocal(tB);
-      this.trail.push(tA, tB, c.trail);
+      loadPlayerModel()
+        .then((tpl) => {
+          if (!this.disposed) this.attachFromTemplate(tpl);
+        })
+        .catch(() => {});
     }
   }
 
-  // ---- Real-Time Badminton State Machine Driver (called by Renderer3D each frame) ----
+  attachFromTemplate(tpl) {
+    if (this.model || this.disposed) return;
+
+    const clone = SkeletonUtils.clone(tpl.scene);
+    clone.scale.setScalar(tpl.scale);
+    clone.rotation.set(0, Math.PI / 2, 0);
+    clone.position.set(0, tpl.baseY, 0);
+
+    // Generate / retrieve exact dynamic kit texture (instant try-on for any shirt, shorts, or shoes!)
+    const selectedMap = getDynamicKitTexture(tpl, this.kitOpts);
+
+    clone.traverse((o) => {
+      if (!o.isMesh) return;
+      const cloneMat = (m) => {
+        const cm = m.clone();
+        cm.color.setHex(0xffffff); // NEVER tint/muddy skin or jersey!
+        cm.emissive?.setHex(0x000000);
+        cm.emissiveIntensity = 0;
+        cm.metalness = 0.0;
+        cm.roughness = 0.75;
+        if (selectedMap) cm.map = selectedMap;
+        if (cm.map) {
+          cm.map.colorSpace = SRGBColorSpace;
+          cm.map.anisotropy = maxAnisotropy;
+        }
+        return cm;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(cloneMat) : cloneMat(o.material);
+      o.castShadow = true;
+      o.receiveShadow = true;
+      o.frustumCulled = false;
+    });
+
+    this.modelWrap.add(clone);
+    this.model = clone;
+    this.baseY = tpl.baseY;
+    this.footSoleOffset = tpl.footSoleOffset;
+    this.modelScale = tpl.scale;
+
+    const { bones, rest } = bindSkeletonData(clone);
+    this.bones = bones;
+    this.rest = rest;
+
+    // Attach crisp 3D curved back nameplate + jersey number to mixamorigSpine2 (visible on 360° back view!)
+    if (bones.spine2 && this.name && !this.isUmpire) {
+      const sig = SIGNATURE_KITS[this.kitOpts.shirtKit || this.kitOpts.shirtPattern];
+      const backColor = this.isBot
+        ? (this.kitOpts.shirt || '#14357A')
+        : (sig?.base || (this.kitOpts.shirtIsStarter ? '#F8FAFC' : this.kitOpts.shirt) || '#F8FAFC');
+      const backAccent = this.isBot
+        ? (this.kitOpts.shirtAccent || '#38BDF8')
+        : (sig?.accent || this.kitOpts.shirtAccent || '#C8102E');
+      this.nameplate = buildBackNameplate({
+        name: this.name,
+        shirtColor: backColor,
+        accentColor: backAccent,
+        brand: this.kitOpts.shirtBrand,
+        isBot: this.isBot,
+      });
+      if (this.nameplate) bones.spine2.add(this.nameplate);
+    }
+
+    // Attach 3D badminton racket centered precisely on the grip at mixamorigRightHand
+    // Verified orientation: in Ready Stance, shaft extends forward & diagonally up (+0.74, 1.55, +0.33)
+    if (this.withRacket && bones.rightHand) {
+      const racketPivot = new Group();
+      const invS = 1 / Math.max(0.01, tpl.scale);
+      racketPivot.scale.setScalar(invS);
+      racketPivot.position.set(0.0, 0.048, 0.016);
+      racketPivot.rotation.set(-0.708, 0.275, -0.717);
+      this.racketObj = buildProRacket(this.racketColor, this.racketAccent, this.racketBrand);
+      racketPivot.add(this.racketObj.group);
+      bones.rightHand.add(racketPivot);
+    }
+
+    this.applyBones(1.0);
+  }
+
+  applyBones(alpha) {
+    if (!this.bones || !this.rest || !this.model) return;
+    const p = this.pose;
+
+    for (const key of BONE_KEYS) {
+      const bone = this.bones[key];
+      const r = this.rest[key];
+      if (!bone || !r) continue;
+      const rot = p[key];
+      eDelta.set(rot[0], rot[1], rot[2], 'YXZ');
+      qDelta.setFromEuler(eDelta);
+      qLocal.copy(r.localQ).multiply(r.worldQInv).multiply(qDelta).multiply(r.worldQ);
+      if (alpha >= 0.999) bone.quaternion.copy(qLocal);
+      else bone.quaternion.slerp(qLocal, alpha);
+    }
+
+    // Auto-grounding: keep lowest foot/toe planted strictly on y = 0
+    if (!this.isAirborne && !this.isUmpire) {
+      this.modelWrap.position.y = 0;
+      this.model.position.y = this.baseY;
+      this.modelWrap.updateMatrixWorld(true);
+      let minFootY = Infinity;
+      for (const fk of ['rightToeBase', 'leftToeBase', 'rightFoot', 'leftFoot']) {
+        const fb = this.bones[fk];
+        if (!fb) continue;
+        fb.getWorldPosition(vTmp);
+        this.root.worldToLocal(vTmp);
+        if (vTmp.y < minFootY) minFootY = vTmp.y;
+      }
+      if (Number.isFinite(minFootY)) {
+        const targetOffset = this.footSoleOffset - minFootY;
+        this.groundY = alpha >= 0.999 ? targetOffset : MathUtils.lerp(this.groundY, targetOffset, Math.min(1, alpha * 1.4));
+        this.modelWrap.position.y = this.groundY;
+      }
+    } else if (this.isUmpire) {
+      this.modelWrap.position.y = -0.35;
+    }
+
+    if (this.trail && this.racketObj?.tipInner) {
+      this.root.updateMatrixWorld(true);
+      this.racketObj.tipInner.getWorldPosition(vTmp);
+      this.racketObj.tipOuter.getWorldPosition(vTmp2);
+      this.root.worldToLocal(vTmp);
+      this.root.worldToLocal(vTmp2);
+      this.trail.push(vTmp, vTmp2, p.trail || 0);
+    }
+  }
+
+  blend(dt) {
+    if (this.isUmpire) {
+      this.pose = clonePose(POSE_SEATED);
+      this.pose.head[1] = clamp(this.tgt.headYaw || 0, -0.85, 0.85);
+      this.pose.head[2] = clamp(this.tgt.headUp || 0, -0.4, 0.5);
+    }
+    this._lastDt = dt || 0.016;
+  }
+
+  apply(dt = this._lastDt || 0.016, fast = false) {
+    this.applyBones(damp(dt, fast ? 28 : 14));
+  }
+
+  // ---- Real-Time Badminton Match Animation State Machine (3-Phase Eased Swings) ----
   updateMatchPose(p, sh, engine, isFrame, dt, time) {
     this.clock += dt;
     const dir = p.dir;
@@ -1113,339 +1579,233 @@ export class Athlete {
     const lvz = (p.vz || 0) * dir;
     const speed = Math.hypot(lvx, lvz);
     const air = p.y > 0.03;
+    this.isAirborne = air;
+
     const shActive = sh.active || engine.phase === 'serve';
     const slx = (sh.x - p.x) * dir;
     const slz = ((sh.z ?? 0) - (p.z ?? 0)) * dir;
     const sly = sh.y - p.y;
-
-    const T = this.tgt;
     const sw = p.swing;
     const serving = !isFrame && engine.phase === 'serve' && engine.score.server === p.idx && !sw;
     const receiving = !isFrame && engine.phase === 'serve' && engine.score.server !== p.idx;
 
-    // Breathing + subtle ready-stance rhythm bounce
-    const breath = Math.sin(this.clock * 2.4);
-    const bounce = speed < 0.3 && !air && !sw ? Math.abs(Math.sin(this.clock * 3.4)) : 0;
+    const breath = Math.sin(this.clock * 2.5);
+    const bounce = speed < 0.3 && !air && !sw && !this.swingAnim ? Math.abs(Math.sin(this.clock * 3.4)) : 0;
 
-    // Reset defaults to READY STANCE (low center of gravity, knees bent, racket poised in front)
-    T.state = speed > 0.35 ? 'RUN' : 'READY';
-    T.hand.copy(READY.hand);
-    T.hand.y += breath * 0.014 + bounce * 0.008;
-    T.dir.copy(READY.dir);
-    T.handL.copy(READY.handL);
-    T.handL.y += breath * 0.01;
-    T.breath = breath;
-    T.wristSnap = 0;
-    T.trail = 0;
-    T.backhand = false;
-    T.yaw = 0;
+    // Detect start of a new swing (or replay frame swing) to launch full 470ms 3-phase animation
+    if (sw) {
+      const isNewSwing = !this.swingAnim || sw.t < this.lastSwT - 0.02;
+      if (isNewSwing) {
+        const under = sw.style === 'under';
+        const isPower = sw.kind === 'power' || sw.attack;
+        const backhand = shActive && slz < -0.18 && (!under || slz < -0.26);
+        const type = backhand ? 'backhand' : under ? 'lunge' : isPower ? 'smash' : 'clear';
+        // Offset elapsed slightly if online remote hit starts already at contact (sw.t ~ P.sweet)
+        const startElapsed = sw.t > 0.06 ? SWING_PREP_S : 0;
+        this.swingAnim = {
+          type,
+          elapsed: startElapsed,
+          trailScale: sw.kind === 'soft' ? 0.28 : isPower || backhand ? 1.0 : 0.45,
+        };
+      }
+      this.lastSwT = sw.t;
+    } else {
+      this.lastSwT = Infinity;
+    }
 
-    const trackYaw = shActive ? clamp(-Math.atan2(slz, Math.max(0.6, slx)), -0.7, 0.7) * 0.45 : 0;
-    let hipYaw = READY.hipYaw + trackYaw * 0.45;
-    let spineYaw = READY.spineYaw + trackYaw * 0.55;
-    let lean = READY.lean + (receiving ? 0.06 : 0);
-    let side = 0;
-    let pelvisH = WAIST - 0.055 - (receiving ? 0.05 : 0) - bounce * 0.014;
-    let lunge = 0;
-    let headUp = shActive ? clamp(Math.atan2(sly - 1.62, Math.max(0.4, Math.hypot(slx, slz))) * 0.85, -0.45, 0.78) : 0;
+    // 1. Default READY STANCE with subtle breathing & micro-bounce
+    lerpPoseInto(this.pose, POSE_READY, POSE_READY, 1);
+    this.state = speed > 0.35 ? 'RUN' : 'READY';
+
+    this.pose.spine1[2] -= breath * 0.02;
+    this.pose.rightArm[2] += breath * 0.025;
+    this.pose.leftArm[2] += breath * 0.02;
+    this.pose.rightUpLeg[2] += bounce * 0.05;
+    this.pose.rightLeg[2] -= bounce * 0.10;
+    this.pose.leftUpLeg[2] += bounce * 0.05;
+    this.pose.leftLeg[2] -= bounce * 0.10;
 
     if (receiving) {
-      T.hand.set(0.32, 0.44, 0.28);
-      T.dir.set(0.36, 0.90, 0.16).normalize();
+      this.pose.spine[2] -= 0.08;
+      this.pose.rightArm[2] += 0.14;
+      this.pose.rightUpLeg[2] += 0.12;
+      this.pose.rightLeg[2] -= 0.22;
+      this.pose.leftUpLeg[2] += 0.12;
+      this.pose.leftLeg[2] -= 0.22;
     }
 
-    // ---- Swing State Transitions: SMASH / CLEAR / BACKHAND / LUNGE-UNDER ----
-    if (sw) {
-      const under = sw.style === 'under';
-      const isPower = sw.kind === 'power' || sw.attack;
-      if (sw.t <= P.sweet + 0.014 || !this.hasContact) {
-        // Detect backhand when shuttle is clearly on the athlete's left (-Z) side
-        this.cBackhand = shActive && slz < -0.16 && (!under || slz < -0.24);
-        const contactYaw = this.cBackhand ? 0.42 : under ? 0.08 : 0.26;
-        this.computeContact(slx, sly - WAIST, slz, under, this.cBackhand, shActive, contactYaw);
-        this.hasContact = true;
-      }
+    // 2. Drive active 3-phase eased swing animation (120ms prep -> 100ms hit -> 250ms recover)
+    let isSwinging = false;
+    if (this.swingAnim) {
+      isSwinging = true;
+      this.swingAnim.elapsed += dt;
+      const { type, elapsed, trailScale } = this.swingAnim;
 
-      const backhand = this.cBackhand;
-      let keys;
-      if (backhand) {
-        T.state = 'BACKHAND';
-        keys = BACKHAND_KEYS;
-      } else if (under) {
-        T.state = 'LUNGE';
-        keys = UNDER_KEYS;
-      } else if (isPower) {
-        T.state = 'SMASH';
-        keys = SMASH_KEYS;
+      if (type === 'backhand') {
+        this.state = 'BACKHAND';
+        evaluateThreePhaseSwing(
+          this.pose,
+          elapsed,
+          { prep: BACKHAND_PREP, contact: BACKHAND_CONTACT, follow: BACKHAND_FOLLOW },
+          trailScale,
+        );
+      } else if (type === 'lunge') {
+        this.state = 'LUNGE';
+        evaluateThreePhaseSwing(
+          this.pose,
+          elapsed,
+          { prep: LUNGE_PREP, contact: LUNGE_CONTACT, follow: LUNGE_FOLLOW },
+          trailScale,
+        );
       } else {
-        T.state = 'CLEAR';
-        keys = CLEAR_KEYS;
+        this.state = type === 'smash' ? 'SMASH' : 'CLEAR';
+        evaluateThreePhaseSwing(
+          this.pose,
+          elapsed,
+          { prep: SMASH_PREP, contact: SMASH_CONTACT, follow: SMASH_FOLLOW },
+          trailScale,
+        );
       }
 
-      sampleSwing(keys, sw.t, this.cHand, this.cDir, T);
-      hipYaw = T.hipYaw + trackYaw * 0.25;
-      spineYaw = T.spineYaw + trackYaw * 0.25;
-      lean = T.lean;
-      T.backhand = backhand;
-      if (sw.kind === 'soft') {
-        hipYaw *= 0.65;
-        spineYaw *= 0.65;
-        T.trail *= 0.25;
+      if (elapsed >= SWING_TOTAL_S && !sw) {
+        this.swingAnim = null;
       }
+    } else if (serving) {
+      this.state = 'SERVE';
+      lerpPoseInto(this.pose, POSE_SERVE, POSE_SERVE, 1);
+    } else if (p.celebrate > 0) {
+      this.state = 'CELEBRATE';
+      lerpPoseInto(this.pose, POSE_CELEBRATE, POSE_CELEBRATE, 1);
+      this.pose.leftForeArm[2] += Math.abs(Math.sin(time * 11)) * 0.35;
+    } else if (p.slump > 0) {
+      this.state = 'SLUMP';
+      lerpPoseInto(this.pose, POSE_SLUMP, POSE_SLUMP, 1);
+    }
 
-      // Dynamic forehand/backhand lunge extension when reaching for low/wide shuttle
-      if (under || (backhand && this.cDist > 0.65)) {
-        const env = sw.t < P.sweet ? sw.t / Math.max(0.01, P.sweet) : sw.t < 0.24 ? 1 : 1 - (sw.t - 0.24) / 0.08;
-        lunge = clamp((this.cDist - 0.45) / 0.62, 0, 1) * clamp(env, 0, 1);
-      }
-    } else {
-      this.hasContact = false;
-      this.cBackhand = false;
-      if (serving) {
-        T.state = 'SERVE';
-        T.hand.set(-0.14, 0.05, 0.36);
-        T.dir.set(-0.5, -0.5, 0.7).normalize();
-        hipYaw = -0.16;
-        spineYaw = -0.18;
-        tD.set(slx, sly - WAIST + 0.05, slz).applyAxisAngle(UP, -(hipYaw + spineYaw));
-        T.handL.copy(tD);
-        headUp = -0.25;
-      } else if (p.celebrate > 0) {
-        T.state = 'CELEBRATE';
-        T.hand.set(0.08, 0.92, 0.24);
-        T.dir.set(0.1, 0.99, 0.1).normalize();
-        T.handL.set(0.24, 0.34 + 0.16 * Math.abs(Math.sin(time * 11)), -0.24);
-        lean = -0.05;
-        hipYaw = 0;
-        spineYaw = 0;
-        headUp = 0.28;
-      } else if (p.slump > 0) {
-        T.state = 'SLUMP';
-        T.hand.set(0.06, -0.32, 0.26);
-        T.dir.set(0.15, -0.95, 0.25).normalize();
-        T.handL.set(0.06, -0.32, -0.26);
-        lean = 0.42;
-        headUp = -0.55;
-        hipYaw = 0;
-        spineYaw = 0;
+    // 3. Run / Footwork Cycle
+    if (!serving && !air && speed > 0.25 && this.state !== 'LUNGE') {
+      const runBlend = clamp((speed - 0.25) / 2.2, 0, 1);
+      const phi = (p.run || 0) * 1.8;
+      const s1 = Math.sin(phi);
+      const c1 = Math.cos(phi);
+      const stride = 0.56 * runBlend;
+
+      this.pose.rightUpLeg[2] += s1 * stride;
+      this.pose.rightLeg[2] -= Math.max(0, c1) * 0.65 * runBlend;
+      this.pose.rightFoot[2] -= Math.max(0, -c1) * 0.26 * runBlend;
+
+      this.pose.leftUpLeg[2] -= s1 * stride;
+      this.pose.leftLeg[2] -= Math.max(0, -c1) * 0.65 * runBlend;
+      this.pose.leftFoot[2] -= Math.max(0, c1) * 0.26 * runBlend;
+
+      this.pose.spine[2] -= clamp(lvx * 0.05, -0.14, 0.20);
+      this.pose.spine[0] += clamp(lvz * 0.045, -0.16, 0.16);
+      if (!isSwinging) {
+        this.pose.leftArm[2] -= s1 * 0.32 * runBlend;
+        this.pose.hips[1] += s1 * 0.10 * runBlend;
       }
     }
 
-    // ---- Lower Body Footwork, Deep 90-Degree Lunge, & Jump Smash Leg Tuck ----
-    const phi = (p.run || 0) * 1.7;
-    const mv = speed > 0.25;
-    const ux = mv ? lvx / speed : 0;
-    const uz = mv ? lvz / speed : 0;
-    const A = Math.min(0.35, speed * 0.075);
-    const H = Math.min(0.15, speed * 0.035);
-    const s1 = Math.sin(phi);
-    const c1 = Math.cos(phi);
-
-    T.footPitchR = 0;
-    T.footPitchL = 0;
-
-    if (serving) {
-      T.footR.set(-0.18, 0, 0.18);
-      T.footL.set(0.22, 0, -0.10);
-    } else {
-      T.footR.set(0.11 + ux * A * s1, Math.max(0, c1) * H, 0.22 + uz * A * s1);
-      T.footL.set(-0.13 - ux * A * s1, Math.max(0, -c1) * H, -0.22 - uz * A * s1);
-      if (mv) {
-        T.footPitchR = c1 > 0 ? -0.22 * c1 : 0;
-        T.footPitchL = c1 < 0 ? 0.22 * c1 : 0;
-      }
-    }
-
-    pelvisH -= 0.038 * Math.abs(s1) * Math.min(1, speed / 2);
-    lean += clamp(lvx * 0.036, -0.12, 0.17);
-    side += clamp(lvz * 0.032, -0.15, 0.15);
-    T.kneeX = 0;
-    T.kneeZ = 0;
-    T.offX = 0;
-    T.offZ = 0;
-
-    // Deep Athletic Lunge (~90° front knee bend, trailing rear leg, rear balance arm!)
-    if (lunge > 0.01) {
-      const lx = this.cLx;
-      const lz = this.cLz;
-      T.footR.x += lx * 0.88 * lunge;
-      T.footR.z += lz * 0.78 * lunge;
-      T.footR.y = 0;
-      T.footL.x -= lx * 0.34 * lunge;
-      T.footL.z -= lz * 0.22 * lunge;
-      T.footPitchR = 0.08 * lunge; // heel-first lunge plant
-      T.footPitchL = -0.45 * lunge; // trailing rear toe drag
-      pelvisH -= 0.29 * lunge;
-      lean += 0.36 * lunge * Math.max(0.25, lx);
-      side += lz * 0.28 * lunge;
-      T.offX = lx * 0.28 * lunge;
-      T.offZ = lz * 0.22 * lunge;
-      T.kneeX = lx * 1.15 * lunge;
-      T.kneeZ = lz * 1.15 * lunge;
-      // Counterweight left arm swings cleanly behind body
-      T.handL.lerp(tE.set(-0.36, 0.16, -0.36), lunge * 0.85);
-    }
-
-    // Jump Smash airborne biomechanics (explosive scissor-kick & knee tuck!)
+    // 4. Jump Smash Airborne Scissor-Kick
     if (air) {
-      T.footR.y = 0.22;
-      T.footL.y = 0.16;
-      T.footPitchR = -0.48;
-      T.footPitchL = -0.38;
-      if (sw && sw.style !== 'under') {
-        const scissor = smooth(clamp(sw.t / Math.max(0.01, P.sweet), 0, 1));
-        T.footR.x = lerp(-0.28, 0.18, scissor);
-        T.footL.x = lerp(0.22, -0.26, scissor);
-        T.kneeX = -0.25;
+      const scissor = this.swingAnim
+        ? easeOutCubic(clamp(this.swingAnim.elapsed / (SWING_PREP_S + SWING_HIT_S), 0, 1))
+        : 0.3;
+      this.pose.rightUpLeg[2] = MathUtils.lerp(-0.32, 0.52, scissor);
+      this.pose.rightLeg[2] = -0.92;
+      this.pose.rightFoot[2] = -0.45;
+      this.pose.leftUpLeg[2] = MathUtils.lerp(0.42, -0.35, scissor);
+      this.pose.leftLeg[2] = -0.85;
+      this.pose.leftFoot[2] = -0.40;
+    }
+
+    // 5. Head & Eye Tracking toward Shuttle
+    if (shActive && !serving && !(p.celebrate > 0) && !(p.slump > 0)) {
+      const trackYaw = clamp(-Math.atan2(slz, Math.max(0.4, slx)), -0.75, 0.75);
+      const trackPitch = clamp(Math.atan2(sly - 1.58, Math.max(0.4, Math.hypot(slx, slz))) * 0.65, -0.35, 0.55);
+      this.pose.head[1] = MathUtils.lerp(this.pose.head[1], trackYaw * 0.65, 0.65);
+      this.pose.head[2] = MathUtils.lerp(this.pose.head[2], trackPitch, 0.65);
+      if (!isSwinging) {
+        this.pose.hips[1] += trackYaw * 0.20;
       }
     }
 
-    T.hipYaw = hipYaw;
-    T.spineYaw = spineYaw;
-    T.lean = lean;
-    T.side = side;
-    T.pelvisH = pelvisH;
-    T.headUp = headUp;
-    T.headYaw = shActive ? clamp(-Math.atan2(slz, Math.max(0.3, slx)) - (hipYaw + spineYaw), -0.95, 0.95) * 0.78 : 0;
-
-    this.blend(dt, !!sw);
-    this.apply(dt, !!sw);
-  }
-
-  computeContact(x, y, z, under, backhand, active, yawAtContact) {
-    tD.set(x, y, z).applyAxisAngle(UP, -yawAtContact).sub(SHOULDER_R);
-    const d = tD.length();
-    if (!active || d > 2.3 || d < 0.05) {
-      tD.copy(backhand ? DEF_BACKHAND : under ? DEF_UNDER : DEF_OVER);
-    } else {
-      tD.divideScalar(d);
-    }
-    if (!under && !backhand && tD.y < 0.35) {
-      tD.y = 0.35;
-      tD.normalize();
-    }
-    if (under) {
-      tD.y = clamp(tD.y, -0.85, 0.55);
-      tD.normalize();
-    }
-    if (tD.x < -0.2) {
-      tD.x = -0.2;
-      tD.normalize();
-    }
-    this.cDir.copy(tD);
-    this.cHand.copy(SHOULDER_R).addScaledVector(tD, 0.51);
-    const hd = Math.hypot(x, z);
-    this.cDist = active ? hd : 0;
-    if (hd > 0.01) {
-      this.cLx = x / hd;
-      this.cLz = z / hd;
-    }
+    // Higher responsiveness during Phase 2 whip, smooth damping during prep/recovery/idle
+    const inWhip = this.swingAnim && this.swingAnim.elapsed >= SWING_PREP_S && this.swingAnim.elapsed < SWING_PREP_S + SWING_HIT_S;
+    const alpha = damp(dt, inWhip ? 36 : isSwinging ? 22 : 14);
+    this.applyBones(alpha);
   }
 
   dispose() {
+    this.disposed = true;
+    if (this.nameplate?.material?.map) {
+      trackedTextures.delete(this.nameplate.material.map);
+      this.nameplate.material.map.dispose();
+    }
     this.root.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
+      if (o.isMesh && !o.isSkinnedMesh && o.geometry) o.geometry.dispose();
       if (o.material) {
-        if (o.material.map) o.material.map.dispose();
-        o.material.dispose();
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of mats) m.dispose();
       }
     });
   }
 }
 
-// ------------------------------------------------------------------ Stage / Hub / Shop Preview Pose
+export { PlayerRig as Athlete };
 
-// Smooth Ready Stance with lifelike breathing, subtle weight-shift micro-bounce, and head scan.
-// Optional `pose` lets previews showcase 'ready' | 'smash' | 'lunge' | 'backhand'.
+// ------------------------------------------------------------------ Lobby / Shop / Versus Preview Pose
+
 export function stagePose(a, t, dt, pose = 'ready') {
-  const T = a.tgt;
+  if (!a || !a.pose) return;
+  a.isAirborne = false;
   const breath = Math.sin(t * 2.1);
-  const bounce = Math.abs(Math.sin(t * 2.9));
-  T.breath = breath;
-  T.yaw = 0;
-  T.wristSnap = 0;
-  T.trail = 0;
-  T.backhand = false;
-  T.offX = 0;
-  T.offZ = 0;
-  T.kneeX = 0;
-  T.kneeZ = 0;
-  T.footPitchR = 0;
-  T.footPitchL = 0;
+  const bounce = Math.abs(Math.sin(t * 2.8));
 
   if (pose === 'smash') {
-    const cycle = (t % 1.4) / 1.4;
-    const swT = cycle * P.swingTime;
-    sampleSwing(SMASH_KEYS, swT, new Vector3(0.28, 0.88, 0.22), DEF_OVER, T);
-    T.pelvisH = WAIST - 0.04 + Math.sin(cycle * Math.PI) * 0.22;
-    T.footR.set(-0.18 + cycle * 0.28, Math.sin(cycle * Math.PI) * 0.2, 0.20);
-    T.footL.set(0.18 - cycle * 0.28, Math.sin(cycle * Math.PI) * 0.16, -0.20);
-    T.headUp = 0.28;
-    T.headYaw = 0;
-    a.blend(dt, true);
-    a.apply(dt, true);
+    const cycle = t % 1.4;
+    if (cycle < SWING_TOTAL_S) {
+      evaluateThreePhaseSwing(a.pose, cycle, { prep: SMASH_PREP, contact: SMASH_CONTACT, follow: SMASH_FOLLOW }, 1.0);
+    } else {
+      lerpPoseInto(a.pose, POSE_READY, POSE_READY, 1);
+    }
+    a.applyBones(damp(dt, 26));
     return;
   }
 
   if (pose === 'lunge') {
-    T.state = 'LUNGE';
-    T.hand.set(0.56, 0.06, 0.28);
-    T.dir.set(0.84, -0.18, 0.42).normalize();
-    T.handL.set(-0.36, 0.18, -0.36);
-    T.hipYaw = 0.08;
-    T.spineYaw = 0.12;
-    T.lean = 0.34;
-    T.side = 0.06;
-    T.pelvisH = WAIST - 0.30 + breath * 0.008;
-    T.offX = 0.22;
-    T.offZ = 0.10;
-    T.footR.set(0.76, 0, 0.36);
-    T.footL.set(-0.36, 0, -0.26);
-    T.footPitchL = -0.42;
-    T.kneeX = 1.0;
-    T.kneeZ = 0.4;
-    T.headUp = -0.10;
-    T.headYaw = -0.12;
-    a.blend(dt, false);
-    a.apply(dt, false);
+    const cycle = t % 1.5;
+    if (cycle < SWING_TOTAL_S) {
+      evaluateThreePhaseSwing(a.pose, cycle, { prep: LUNGE_PREP, contact: LUNGE_CONTACT, follow: LUNGE_FOLLOW }, 0.6);
+    } else {
+      lerpPoseInto(a.pose, LUNGE_CONTACT, LUNGE_CONTACT, 1);
+      a.pose.spine1[2] -= breath * 0.02;
+    }
+    a.applyBones(damp(dt, 18));
     return;
   }
 
   if (pose === 'backhand') {
-    T.state = 'BACKHAND';
-    T.hand.set(0.24, 0.34, -0.26);
-    T.dir.set(0.42, 0.48, -0.76).normalize();
-    T.handL.set(-0.26, 0.16, -0.32);
-    T.hipYaw = 0.36;
-    T.spineYaw = 0.42;
-    T.lean = 0.18;
-    T.side = -0.06;
-    T.pelvisH = WAIST - 0.10 + breath * 0.008;
-    T.footR.set(0.22, 0, 0.16);
-    T.footL.set(-0.18, 0, -0.24);
-    T.wristSnap = 0.35;
-    T.backhand = true;
-    T.headUp = 0.04;
-    T.headYaw = -0.45;
-    a.blend(dt, false);
-    a.apply(dt, false);
+    const cycle = t % 1.4;
+    if (cycle < SWING_TOTAL_S) {
+      evaluateThreePhaseSwing(a.pose, cycle, { prep: BACKHAND_PREP, contact: BACKHAND_CONTACT, follow: BACKHAND_FOLLOW }, 0.9);
+    } else {
+      lerpPoseInto(a.pose, POSE_READY, POSE_READY, 1);
+    }
+    a.applyBones(damp(dt, 24));
     return;
   }
 
-  // Default: Athletic Ready Stance (low center of gravity, knees bent, breathing & subtle bounce)
-  T.state = 'READY';
-  T.hand.set(0.34, 0.38 + breath * 0.016 + bounce * 0.008, 0.28);
-  T.dir.set(0.32, 0.91, 0.22).normalize();
-  T.handL.set(0.28, 0.21 + breath * 0.012, -0.28);
-  T.hipYaw = -0.08 + Math.sin(t * 0.7) * 0.04;
-  T.spineYaw = -0.06 + Math.sin(t * 0.7) * 0.05;
-  T.lean = 0.13 + breath * 0.012;
-  T.side = Math.sin(t * 1.1) * 0.025;
-  T.pelvisH = WAIST - 0.065 - bounce * 0.014 + breath * 0.006;
-  T.footR.set(0.12, 0, 0.23);
-  T.footL.set(-0.14, 0, -0.23);
-  T.headUp = 0.04 + Math.sin(t * 0.9) * 0.04;
-  T.headYaw = Math.sin(t * 0.75) * 0.14;
-  a.blend(dt, false);
-  a.apply(dt, false);
+  // Default Lobby & Shop: Hero Ready Stance with racket angled 35–42° to right (never covering face!)
+  lerpPoseInto(a.pose, POSE_LOBBY, POSE_LOBBY, 1);
+  a.pose.spine1[2] -= breath * 0.022;
+  a.pose.rightArm[2] += breath * 0.024;
+  a.pose.leftArm[2] += breath * 0.020;
+  a.pose.head[1] += Math.sin(t * 0.75) * 0.14;
+  a.pose.head[2] += Math.sin(t * 0.9) * 0.04;
+  a.pose.rightUpLeg[2] += bounce * 0.045;
+  a.pose.rightLeg[2] -= bounce * 0.09;
+  a.pose.leftUpLeg[2] += bounce * 0.045;
+  a.pose.leftLeg[2] -= bounce * 0.09;
+  a.applyBones(damp(dt, 14));
 }
