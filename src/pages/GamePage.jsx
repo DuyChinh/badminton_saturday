@@ -230,11 +230,11 @@ export default function GamePage() {
   const onlineCount = lobby.players.length;
   const navItems = useMemo(() => [
     { id: 'overview', icon: '🏟️', label: 'Tổng quan' },
-    { id: 'bots', icon: '🤖', label: 'Đấu với máy' },
-    { id: 'online', icon: '⚔️', label: 'Đấu online', badge: onlineCount ? `${onlineCount}` : null, badgeClass: 'bg-primary/20 text-primary' },
+    { id: 'bots', icon: '/game/icon-bot.png', label: 'Đấu với máy' },
+    { id: 'online', icon: '/game/icon-online.png', label: 'Đấu online', badge: onlineCount ? `${onlineCount}` : null, badgeClass: 'bg-primary/20 text-primary' },
     { id: 'shop', icon: '🛍️', label: 'Cửa hàng', badge: coinsNow != null ? `${coinsNow} xu` : 'MỚI', badgeClass: 'bg-yellow-400/20 text-yellow-500' },
     { id: 'leaderboard', icon: '🏆', label: 'Bảng xếp hạng' },
-    { id: 'recent', icon: '📜', label: 'Trận gần đây' },
+    { id: 'recent', icon: '/game/icon-history.png', label: 'Trận gần đây' },
   ], [coinsNow, onlineCount]);
 
   // Let the lobby know while this member is busy with a bot match.
@@ -528,7 +528,7 @@ export default function GamePage() {
         <section id="bots" className="scroll-mt-[130px] lg:scroll-mt-[92px] glass-card p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h2 className="font-display text-xl font-extrabold text-main">Đấu với máy</h2>
+              <h2 className="font-display text-xl font-extrabold text-main flex items-center gap-2.5"><img src="/game/icon-bot.png" alt="" className="h-9 w-9 object-contain shrink-0" draggable="false" />Đấu với máy</h2>
               <p className="text-sm text-muted">Chọn đối thủ vừa sức. Cấp càng cao, thắng càng được nhiều điểm hạng.</p>
             </div>
           </div>
@@ -570,7 +570,7 @@ export default function GamePage() {
         <section id="online" className="scroll-mt-[130px] lg:scroll-mt-[92px] glass-card p-5 flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <div>
-              <h2 className="font-display text-xl font-extrabold text-main">Đấu online</h2>
+              <h2 className="font-display text-xl font-extrabold text-main flex items-center gap-2.5"><img src="/game/icon-online.png" alt="" className="h-9 w-9 object-contain shrink-0 rounded-xl" draggable="false" />Đấu online</h2>
               <p className="text-sm text-muted">Tìm trận, tạo phòng riêng hoặc mời thành viên CLB.</p>
             </div>
             <span className={`text-[11px] font-bold rounded-full px-2.5 py-1 ${conn === 'on' ? 'bg-primary/15 text-primary' : conn === 'off' ? 'bg-surface text-muted' : 'bg-warn/15 text-warn'}`}>
@@ -749,7 +749,7 @@ export default function GamePage() {
 
         {/* Recent */}
         <section id="recent" className="scroll-mt-[130px] lg:scroll-mt-[92px] glass-card p-5">
-          <h2 className="font-display text-xl font-extrabold text-main mb-3">Trận gần đây</h2>
+          <h2 className="font-display text-xl font-extrabold text-main mb-3 flex items-center gap-2.5"><img src="/game/icon-history.png" alt="" className="h-9 w-9 object-contain shrink-0" draggable="false" />Trận gần đây</h2>
           {!hasPlayer ? (
             <div className="text-sm text-muted py-8 text-center">Đăng nhập hoặc đặt tên để lưu và xem lịch sử thi đấu của bạn.</div>
           ) : recent.length === 0 ? (

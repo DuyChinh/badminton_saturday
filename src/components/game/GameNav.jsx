@@ -2,6 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 
 // Section menu for the game page: a sticky sidebar on desktop and a
 // sticky, horizontally scrolling pill bar on phones and tablets.
+// An item icon is an emoji, or an image path (starts with "/").
+function NavIcon({ icon, size }) {
+  if (typeof icon === 'string' && icon.startsWith('/')) {
+    return <img src={icon} alt="" width={size} height={size} className={`shrink-0 object-contain ${icon.includes('online') ? 'rounded-lg' : ''}`} style={{ width: size, height: size }} draggable="false" />;
+  }
+  return <span className="text-center text-base leading-none" style={{ width: size }}>{icon}</span>;
+}
+
 export default function GameNav({ items }) {
   const [active, setActive] = useState(items[0]?.id);
   const barRef = useRef(null);
@@ -54,7 +62,7 @@ export default function GameNav({ items }) {
                     }`}
                     aria-current={on ? 'true' : undefined}
                   >
-                    <span className="w-6 text-center text-base leading-none">{it.icon}</span>
+                    <NavIcon icon={it.icon} size={26} />
                     <span className="flex-1 leading-snug">{it.label}</span>
                     {it.badge && (
                       <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${it.badgeClass || 'bg-surface-hover text-muted'}`}>{it.badge}</span>
@@ -81,7 +89,7 @@ export default function GameNav({ items }) {
                   on ? 'bg-primary text-on-primary border-transparent' : 'border-border-color text-main'
                 }`}
               >
-                <span>{it.icon}</span>
+                <NavIcon icon={it.icon} size={20} />
                 {it.label}
                 {it.badge && <span className={`rounded-full px-1.5 text-[10px] font-extrabold ${on ? 'bg-black/20' : it.badgeClass || 'bg-surface-hover text-muted'}`}>{it.badge}</span>}
               </button>
