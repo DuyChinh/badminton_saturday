@@ -12,7 +12,6 @@ import {
   MeshStandardMaterial,
   MeshBasicMaterial,
   CylinderGeometry,
-  TorusGeometry,
   TubeGeometry,
   Shape,
   ShapeGeometry,
@@ -25,6 +24,7 @@ import {
   TextureLoader,
   Box3,
   Vector3,
+  Vector4,
   Quaternion,
   Euler,
   Color,
@@ -99,6 +99,7 @@ function registerTexture(tex) {
 export function gearLook(l) {
   if (!l) return {};
   const o = {};
+  if (l.shirtId) o.shirtId = l.shirtId;
   if (l.shirt) o.shirt = l.shirt;
   if (l.shirtAccent) o.shirtAccent = l.shirtAccent;
   if (l.shirtAccent2) o.shirtAccent2 = l.shirtAccent2;
@@ -564,6 +565,38 @@ function buildBackNameplate({ name = '', shirtColor = '#F8FAFC', accentColor = '
 // MeshStandardMaterial (onBeforeCompile) so torso artwork is ultra-crisp with zero old-dragon ghosting.
 
 const VIP_JERSEY_SPECS = {
+  // Club Starter Collection (6/6 — basic-shirt uses hoa-long)
+  'starter-shirt-navy': {
+    url: '/player_starter-navy_club.png',
+    rightSleeve: '#183C84',
+    leftSleeve: '#183C84',
+    cuff: '#38BDF8',
+  },
+  'starter-shirt-crimson': {
+    url: '/player_starter-crimson_club.png',
+    rightSleeve: '#C91D2C',
+    leftSleeve: '#C91D2C',
+    cuff: '#9A121E',
+  },
+  'starter-shirt-emerald': {
+    url: '/player_starter-emerald_club.png',
+    rightSleeve: '#117469',
+    leftSleeve: '#117469',
+    cuff: '#2DD4BF',
+  },
+  'starter-shirt-obsidian': {
+    url: '/player_starter-obsidian_club.png',
+    rightSleeve: '#141822',
+    leftSleeve: '#141822',
+    cuff: '#F59E0B',
+  },
+  'starter-shirt-sky': {
+    url: '/player_starter-sky_club.png',
+    rightSleeve: '#1B7EC4',
+    leftSleeve: '#1B7EC4',
+    cuff: '#154E8C',
+  },
+  // Yonex Signature Dragon & Phoenix + Full Yonex Tour Collection (9/9)
   'hoa-long': {
     url: '/player_hoa-long.png',
     rightSleeve: '#F5F6F9',
@@ -588,6 +621,104 @@ const VIP_JERSEY_SPECS = {
     leftSleeve: '#132622',
     cuff: '#D4AF37',
   },
+  'yonex-all-england': {
+    url: '/player_yonex-all-england_yonex.png',
+    rightSleeve: '#F5F7FA',
+    leftSleeve: '#F5F7FA',
+    cuff: '#0B4696',
+  },
+  'yonex-japan-red': {
+    url: '/player_yonex-japan-red.png',
+    rightSleeve: '#B81C22',
+    leftSleeve: '#B81C22',
+    cuff: '#F2C94C',
+  },
+  'yonex-obsidian-gold': {
+    url: '/player_yonex-obsidian-gold.png',
+    rightSleeve: '#141B29',
+    leftSleeve: '#141B29',
+    cuff: '#F59E0B',
+  },
+  'yonex-tour-shirt': {
+    url: '/player_yonex-tour-shirt.png',
+    rightSleeve: '#123E82',
+    leftSleeve: '#123E82',
+    cuff: '#38BDF8',
+  },
+  'yonex-lime-shirt': {
+    url: '/player_yonex-lime-shirt.png',
+    rightSleeve: '#84CC16',
+    leftSleeve: '#84CC16',
+    cuff: '#131D2D',
+  },
+  // Li-Ning Signature Mythical Beast & Modern Pro (7/13)
+  'xich-long': {
+    url: '/player_xich-long_li_ning.png',
+    rightSleeve: '#C4202F',
+    leftSleeve: '#C4202F',
+    cuff: '#8A111D',
+  },
+  'bach-ho': {
+    url: '/player_bach-ho_li_ning.png',
+    rightSleeve: '#F6F8FC',
+    leftSleeve: '#F6F8FC',
+    cuff: '#1D4ED8',
+  },
+  'hoa-phuong': {
+    url: '/player_hoa-phuong_li_ning.png',
+    rightSleeve: '#1D1E22',
+    leftSleeve: '#1D1E22',
+    cuff: '#B91C1C',
+  },
+  'hac-long': {
+    url: '/player_hac-long_li_ning.png',
+    rightSleeve: '#122219',
+    leftSleeve: '#122219',
+    cuff: '#84CC16',
+  },
+  'ink-wash': {
+    url: '/player_thuy-mac_li-ning.png',
+    rightSleeve: '#F5F6F8',
+    leftSleeve: '#F5F6F8',
+    cuff: '#C81E25',
+  },
+  'jade-horizon': {
+    url: '/player_jade-horizon_li_ning.png',
+    rightSleeve: '#145C36',
+    leftSleeve: '#145C36',
+    cuff: '#D4B254',
+  },
+  'aero-frost': {
+    url: '/player_aero-frost_li-ning.png',
+    rightSleeve: '#EFF5FC',
+    leftSleeve: '#EFF5FC',
+    cuff: '#1D4ED8',
+  },
+  // Victor Pro Series (4/9)
+  'thunderbolt': {
+    url: '/player_thunderbolt_victor.png',
+    rightSleeve: '#141524',
+    leftSleeve: '#141524',
+    cuff: '#38BDF8',
+  },
+  'prism': {
+    url: '/player_aura-prism_victor.png',
+    rightSleeve: '#F7F9FB',
+    leftSleeve: '#F7F9FB',
+    cuff: '#2DD4BF',
+  },
+  'kinetic': {
+    url: '/player_carbon-kinetic_victor.png',
+    rightSleeve: '#283037',
+    leftSleeve: '#283037',
+    cuff: '#84CC16',
+  },
+  'solar-wave': {
+    url: '/player_solar-wave_victor.png',
+    rightSleeve: '#F36E16',
+    leftSleeve: '#F36E16',
+    cuff: '#1E3A8A',
+  },
 };
 
 const vipTextureLoader = new TextureLoader();
@@ -604,6 +735,99 @@ function getDummyWhiteTexture() {
   return dummyWhiteTex;
 }
 
+const DEFAULT_JERSEY_CROP = new Vector4(0.225, 0.775, 0.055, 0.825);
+
+// Auto-detect exact fabric torso bounds inside a 2048x2048 flat-lay PNG so white/transparent outer
+// margins (like Victor Solar Wave / Thunderbolt / Yonex Tour) never bleed as a white band at the hem.
+function detectJerseyCrop(img) {
+  if (typeof document === 'undefined' || !img) return DEFAULT_JERSEY_CROP.clone();
+  try {
+    const w = 256;
+    const h = 256;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const data = g.getImageData(0, 0, w, h).data;
+
+    const cIdx = (2 * w + 2) * 4;
+    const bgR = data[cIdx];
+    const bgG = data[cIdx + 1];
+    const bgB = data[cIdx + 2];
+    const bgTransparent = data[cIdx + 3] < 30;
+    const isBg = (x, y) => {
+      const i = (y * w + x) * 4;
+      if (data[i + 3] < 30) return true;
+      if (bgTransparent) return false;
+      return Math.abs(data[i] - bgR) < 16 && Math.abs(data[i + 1] - bgG) < 16 && Math.abs(data[i + 2] - bgB) < 16;
+    };
+
+    const xLo = Math.floor(w * 0.38);
+    const xHi = Math.floor(w * 0.62);
+    const stripLen = xHi - xLo + 1;
+
+    let bottomY = h - 1;
+    for (let y = h - 1; y >= 0; y--) {
+      let nonBg = 0;
+      for (let x = xLo; x <= xHi; x++) if (!isBg(x, y)) nonBg++;
+      if (nonBg * 100 >= stripLen * 85) {
+        bottomY = y;
+        break;
+      }
+    }
+
+    let topY = 0;
+    for (let y = 0; y < h; y++) {
+      let nonBg = 0;
+      for (let x = Math.floor(w * 0.35); x <= Math.floor(w * 0.65); x++) if (!isBg(x, y)) nonBg++;
+      if (nonBg > w * 0.05) {
+        topY = y;
+        break;
+      }
+    }
+
+    let leftX = 0;
+    let rightX = w - 1;
+    const halfW = w >> 1;
+    for (const frac of [0.58, 0.72, 0.86, 0.94]) {
+      const yy = Math.min(bottomY - 2, Math.max(topY + 1, Math.round(topY + (bottomY - topY) * frac)));
+      let lx = 0;
+      let rx = w - 1;
+      for (let x = 0; x < halfW; x++) {
+        if (!isBg(x, yy)) {
+          lx = x;
+          break;
+        }
+      }
+      for (let x = w - 1; x >= halfW; x--) {
+        if (!isBg(x, yy)) {
+          rx = x;
+          break;
+        }
+      }
+      if (lx > leftX) leftX = lx;
+      if (rx < rightX) rightX = rx;
+    }
+
+    const rawVMin = (h - 1 - bottomY) / h;
+    const rawVMax = (h - 1 - topY) / h;
+    const rawUMin = leftX / w;
+    const rawUMax = rightX / w;
+    const spanV = rawVMax - rawVMin;
+    const spanU = rawUMax - rawUMin;
+    if (spanV < 0.45 || spanU < 0.25) return DEFAULT_JERSEY_CROP.clone();
+
+    const cropVMin = rawVMin + Math.max(0.015, spanV * 0.022);
+    const cropVMax = rawVMin + spanV * 0.855;
+    const cropUMin = rawUMin + Math.max(0.01, spanU * 0.022);
+    const cropUMax = rawUMax - Math.max(0.01, spanU * 0.022);
+    return new Vector4(cropUMin, cropUMax, cropVMin, cropVMax);
+  } catch {
+    return DEFAULT_JERSEY_CROP.clone();
+  }
+}
+
 function getVipJerseyAsset(vipKey) {
   const spec = VIP_JERSEY_SPECS[vipKey];
   if (!spec) return null;
@@ -613,6 +837,7 @@ function getVipJerseyAsset(vipKey) {
   entry = {
     spec,
     texture: null,
+    crop: DEFAULT_JERSEY_CROP.clone(),
     ready: false,
     listeners: new Set(),
   };
@@ -624,8 +849,9 @@ function getVipJerseyAsset(vipKey) {
         loaded.colorSpace = SRGBColorSpace;
         loaded.anisotropy = maxAnisotropy;
         loaded.needsUpdate = true;
+        entry.crop = detectJerseyCrop(loaded.image);
         entry.ready = true;
-        for (const fn of entry.listeners) fn(loaded);
+        for (const fn of entry.listeners) fn(loaded, entry.crop);
         entry.listeners.clear();
       },
       undefined,
@@ -760,6 +986,7 @@ function applyVipPlanarShader(material, tpl, vipKey) {
   const uniforms = {
     uHasVipJersey: { value: asset.ready ? 1.0 : 0.0 },
     uJerseyMap: { value: asset.ready && asset.texture ? asset.texture : getDummyWhiteTexture() },
+    uJerseyCrop: { value: asset.crop.clone() },
     uShirtMask: { value: tpl.shirtMaskTex },
     uRightSleeveColor: { value: new Color(spec.rightSleeve) },
     uLeftSleeveColor: { value: new Color(spec.leftSleeve) },
@@ -768,14 +995,15 @@ function applyVipPlanarShader(material, tpl, vipKey) {
 
   let onReadyListener = null;
   if (!asset.ready) {
-    onReadyListener = (loadedTex) => {
+    onReadyListener = (loadedTex, crop) => {
       uniforms.uJerseyMap.value = loadedTex;
+      if (crop) uniforms.uJerseyCrop.value.copy(crop);
       uniforms.uHasVipJersey.value = 1.0;
     };
     asset.listeners.add(onReadyListener);
   }
 
-  material.customProgramCacheKey = () => 'athlete-vip-planar-v2';
+  material.customProgramCacheKey = () => 'athlete-vip-planar-v3';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -798,6 +1026,7 @@ varying vec3 vBindPos;`,
 varying vec3 vBindPos;
 uniform float uHasVipJersey;
 uniform sampler2D uJerseyMap;
+uniform vec4 uJerseyCrop;
 uniform sampler2D uShirtMask;
 uniform vec3 uRightSleeveColor;
 uniform vec3 uLeftSleeveColor;
@@ -818,15 +1047,15 @@ if (uHasVipJersey > 0.5) {
     sleeveW = 0.0;
   }
   if (torsoW > 0.5 || sleeveW > 0.5) {
-    // Planar Projection of animation-invariant bind-pose (X, Y) onto the 2048x2048 VIP jersey torso crop
-    // Mapped strictly below the flat-lay inner-collar hole (projV max ~0.825) so inner-neck lining never projects on chest/neck
+    // Planar Projection of animation-invariant bind-pose (X, Y) onto the auto-detected VIP jersey torso crop
+    // Mapped strictly inside the shirt fabric (uJerseyCrop = [uMin, uMax, vMin, vMax]) so outer white margins never bleed
     float uNorm = clamp((vBindPos.x + 0.106) / 0.212, 0.0, 1.0);
     float vNorm = clamp((vBindPos.y - 0.015) / 0.318, 0.0, 1.0);
-    float uFront = mix(0.225, 0.775, uNorm);
-    float uBack = mix(0.775, 0.225, uNorm);
+    float uFront = mix(uJerseyCrop.x, uJerseyCrop.y, uNorm);
+    float uBack = mix(uJerseyCrop.y, uJerseyCrop.x, uNorm);
     float frontMix = smoothstep(-0.024, 0.006, vBindPos.z);
     float projU = mix(uBack, uFront, frontMix);
-    float projV = mix(0.055, 0.825, vNorm);
+    float projV = mix(uJerseyCrop.z, uJerseyCrop.w, vNorm);
     vec3 torsoCol = texture2D(uJerseyMap, vec2(projU, projV)).rgb;
 
     // Synchronized left/right sleeve color (e.g. Kim Phuong white right sleeve + navy left sleeve) + crisp cuff trim
@@ -1757,6 +1986,7 @@ export class PlayerRig {
   constructor({
     name = '',
     color = '#10B981',
+    shirtId = null,
     shirt = null,
     shirtAccent = null,
     shirtAccent2 = null,
@@ -1789,6 +2019,7 @@ export class PlayerRig {
     this.kitOpts = {
       isBot,
       isUmpire,
+      shirtId,
       shirt,
       shirtAccent,
       shirtAccent2,
@@ -1882,8 +2113,15 @@ export class PlayerRig {
 
     // Generate / retrieve exact dynamic kit texture (instant try-on for any shirt, shorts, or shoes!)
     const selectedMap = getDynamicKitTexture(tpl, this.kitOpts);
-    const kitKey = this.kitOpts.shirtKit || this.kitOpts.shirtPattern;
-    const vipKey = !this.isUmpire && VIP_JERSEY_SPECS[kitKey] ? kitKey : null;
+    const vipKey = !this.isUmpire
+      ? (VIP_JERSEY_SPECS[this.kitOpts.shirtId]
+          ? this.kitOpts.shirtId
+          : VIP_JERSEY_SPECS[this.kitOpts.shirtKit]
+            ? this.kitOpts.shirtKit
+            : VIP_JERSEY_SPECS[this.kitOpts.shirtPattern]
+              ? this.kitOpts.shirtPattern
+              : null)
+      : null;
 
     clone.traverse((o) => {
       if (!o.isMesh) return;

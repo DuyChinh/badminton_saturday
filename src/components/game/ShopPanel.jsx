@@ -640,12 +640,46 @@ function ShortsArt({ color, accent, brand, id }) {
   );
 }
 
-// Real 2048x2048 VIP jersey artwork PNGs in /public (with flood-fill transparent background cache for dark Shop cards)
+// Real 2048x2048 jersey artwork PNGs in /public (keyed by item.id first, then kit/pattern fallback)
 const VIP_JERSEY_IMAGES = {
+  // Club Starter Collection (6/6 — basic-shirt uses hoa-long)
+  'starter-shirt-navy': '/player_starter-navy_club.png',
+  'starter-shirt-crimson': '/player_starter-crimson_club.png',
+  'starter-shirt-emerald': '/player_starter-emerald_club.png',
+  'starter-shirt-obsidian': '/player_starter-obsidian_club.png',
+  'starter-shirt-sky': '/player_starter-sky_club.png',
+  // Yonex Signature Dragon & Phoenix + Full Yonex Tour Collection (9/9)
   'hoa-long': '/player_hoa-long.png',
   'kim-phuong': '/player_kim-phuong.png',
   'thanh-long': '/player_thanh-long.png',
   'long-phuong': '/player_long-phuong.png',
+  'yonex-all-england': '/player_yonex-all-england_yonex.png',
+  'yonex-japan-red': '/player_yonex-japan-red.png',
+  'yonex-obsidian-gold': '/player_yonex-obsidian-gold.png',
+  'yonex-tour-shirt': '/player_yonex-tour-shirt.png',
+  'yonex-lime-shirt': '/player_yonex-lime-shirt.png',
+  // Li-Ning Signature Mythical Beast & Modern Pro (7/13)
+  'xich-long': '/player_xich-long_li_ning.png',
+  'bach-ho': '/player_bach-ho_li_ning.png',
+  'hoa-phuong': '/player_hoa-phuong_li_ning.png',
+  'hac-long': '/player_hac-long_li_ning.png',
+  'ink-wash': '/player_thuy-mac_li-ning.png',
+  'jade-horizon': '/player_jade-horizon_li_ning.png',
+  'aero-frost': '/player_aero-frost_li-ning.png',
+  // Victor Pro Series (4/9)
+  'thunderbolt': '/player_thunderbolt_victor.png',
+  'prism': '/player_aura-prism_victor.png',
+  'kinetic': '/player_carbon-kinetic_victor.png',
+  'solar-wave': '/player_solar-wave_victor.png',
+};
+
+// Real 2048x2048 shorts artwork PNGs in /public (flood-filled transparent for dark Shop cards)
+const SHORTS_IMAGES = {
+  'basic-shorts': '/shorts_basic_club.png',
+  'yonex-shorts-hoa-long': '/shorts_yonex-hoa-long.png',
+  'yonex-shorts-long-phuong': '/shorts_yonex-long-phuong.png',
+  'yonex-shorts': '/shorts_yonex-tour-black.png',
+  'yonex-shorts-white': '/shorts_yonex-tour-white.png',
 };
 
 const transparentJerseyCache = new Map();
@@ -787,10 +821,15 @@ export function GearArt({ item, size = 120 }) {
   );
 
   if (item.type === 'shirt') {
-    const vipKey = item.look?.kit || item.look?.pattern;
-    const vipUrl = VIP_JERSEY_IMAGES[vipKey];
+    const vipUrl = VIP_JERSEY_IMAGES[item.id] || VIP_JERSEY_IMAGES[item.look?.kit] || VIP_JERSEY_IMAGES[item.look?.pattern];
     if (vipUrl) {
       return <VipJerseyImage src={vipUrl} alt={item.name} size={size} fallback={svgFallback} />;
+    }
+  }
+  if (item.type === 'shorts') {
+    const shortsUrl = SHORTS_IMAGES[item.id];
+    if (shortsUrl) {
+      return <VipJerseyImage src={shortsUrl} alt={item.name} size={size} fallback={svgFallback} />;
     }
   }
   return svgFallback;

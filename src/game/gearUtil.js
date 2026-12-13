@@ -48,6 +48,7 @@ export function lookOf(ids, catalog) {
   const shoes = it('shoes');
   const racket = it('racket');
   return {
+    shirtId: shirt?.id,
     shirt: shirt?.look?.color,
     shirtAccent: shirt?.look?.accent,
     shirtAccent2: shirt?.look?.accent2,
