@@ -448,6 +448,66 @@ function ShirtArt({ color, accent, accent2, pattern, collar, brand, id }) {
             <path d="M36 28 L52 46 L36 62 Z" fill={accent} opacity="0.22" />
           </>
         )}
+        {/* Signature Dragon kits: Hỏa Long, Thanh Long, Xích Long, Hắc Long */}
+        {(pattern === 'hoa-long' || pattern === 'thanh-long' || pattern === 'xich-long' || pattern === 'hac-long') && (
+          <>
+            <path d="M40 88 Q50 82 58 88 T78 86 L84 105 L36 105 Z" fill={accent} opacity="0.25" />
+            {/* Coiled Eastern Dragon S-curve */}
+            <path
+              d="M52 96 C74 90 76 72 58 66 C42 60 44 44 62 40 C72 38 74 29 64 26"
+              fill="none"
+              stroke={accent}
+              strokeWidth="6.2"
+              strokeLinecap="round"
+            />
+            <path
+              d="M52 96 C74 90 76 72 58 66 C42 60 44 44 62 40 C72 38 74 29 64 26"
+              fill="none"
+              stroke={sec}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeDasharray="3 2.5"
+            />
+            {/* Dragon head + horns */}
+            <path d="M62 24 L56 26 L61 31 L69 28 Z" fill={accent} />
+            <path d="M67 24 L74 20 M69 27 L76 25" stroke={sec} strokeWidth="1.2" strokeLinecap="round" />
+            <circle cx="62" cy="26.5" r="1" fill="#FEF08A" />
+          </>
+        )}
+        {/* Signature Phoenix kits: Kim Phượng, Hỏa Phượng */}
+        {(pattern === 'kim-phuong' || pattern === 'hoa-phuong') && (
+          <>
+            {pattern === 'kim-phuong' && (
+              <path d="M14 18 L106 18 L106 44 Q60 54 14 44 Z" fill="#F8FAFC" />
+            )}
+            {/* Sweeping Phoenix Wings & Tail Plumes */}
+            <path d="M60 56 Q44 40 36 44 Q42 54 56 62 Z" fill={`url(#${id}-accent)`} opacity="0.92" />
+            <path d="M60 56 Q76 40 84 44 Q78 54 64 62 Z" fill={`url(#${id}-accent)`} opacity="0.92" />
+            <path d="M60 62 Q48 52 38 56 Q46 64 58 68 Z" fill={sec} opacity="0.75" />
+            <path d="M60 62 Q72 52 82 56 Q74 64 62 68 Z" fill={sec} opacity="0.75" />
+            <path d="M60 44 L57 62 L60 98 L63 62 Z" fill={accent} />
+            <path d="M59 68 Q52 82 48 96 M61 68 Q68 82 72 96" stroke={sec} strokeWidth="1.6" strokeLinecap="round" fill="none" />
+          </>
+        )}
+        {/* Signature Royal Dragon & Phoenix: Long Phượng */}
+        {pattern === 'long-phuong' && (
+          <>
+            <path d="M46 94 C60 88 58 72 48 64 C40 58 44 46 56 44" fill="none" stroke={accent} strokeWidth="4.6" strokeLinecap="round" />
+            <path d="M66 56 Q76 42 82 46 Q78 56 68 62 Z" fill={accent} opacity="0.9" />
+            <path d="M68 54 Q62 44 58 46 Q62 54 66 58 Z" fill={sec} opacity="0.85" />
+            <path d="M67 58 Q70 76 74 92" stroke={accent} strokeWidth="1.5" strokeLinecap="round" fill="none" />
+          </>
+        )}
+        {/* Signature White Tiger: Bạch Hổ */}
+        {pattern === 'bach-ho' && (
+          <>
+            <path d="M35 42 L56 50 L44 55 L35 50 Z" fill={accent} opacity="0.85" />
+            <path d="M35 58 L54 67 L43 71 L35 66 Z" fill={sec} opacity="0.8" />
+            <path d="M85 40 L63 51 L75 55 L85 48 Z" fill={accent} opacity="0.85" />
+            <path d="M85 56 L62 69 L75 72 L85 64 Z" fill={accent} opacity="0.72" />
+            <path d="M84 74 L66 86 L77 88 L84 82 Z" fill={sec} opacity="0.75" />
+          </>
+        )}
 
         {/* Raglan shoulder accent panels */}
         <path d="M14 38 L38 22 L45 25 L23 47 Z" fill={accent} opacity="0.88" />
@@ -488,8 +548,8 @@ function ShirtArt({ color, accent, accent2, pattern, collar, brand, id }) {
         </>
       )}
 
-      {/* Brand logo on left chest (viewer's right) */}
-      <BrandEmblem brand={brand} x={71.5} y={42.5} scale={0.92} ink={logoInk} accent={logoAccent} withText />
+      {/* Brand logo on athlete's right chest (viewer's left) */}
+      <BrandEmblem brand={brand} x={48.5} y={42.5} scale={0.92} ink={pattern === 'kim-phuong' ? '#0B3D91' : logoInk} accent={logoAccent} withText />
 
       {/* Subtle hem tag on opposite side */}
       <rect x="41" y="94" width="6.5" height="2.4" rx="1" fill={accent} opacity="0.85" />
@@ -720,9 +780,17 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
 
 const errMsg = (err) => err?.response?.data?.message || err?.message || 'Có lỗi xảy ra, thử lại sau.';
 
+const POSE_OPTIONS = [
+  { id: 'ready', label: 'Thủ cầu' },
+  { id: 'smash', label: 'Đập cầu' },
+  { id: 'lunge', label: 'Rướn cứu' },
+  { id: 'backhand', label: 'Trái tay' },
+];
+
 export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlayer }) {
   const [tab, setTab] = useState('racket');
   const [brand, setBrand] = useState('all');
+  const [pose, setPose] = useState('ready');
   const [busyId, setBusyId] = useState(null);
   // try-on: hovering a card previews it on the figure; tapping pins it (touch has no hover)
   const [hover, setHover] = useState(null);
@@ -858,8 +926,24 @@ export default function ShopPanel({ shop, hasPlayer, onBuy, onEquip, onNeedPlaye
       <div className="mt-4 grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)] lg:items-start">
       <aside className="shop-fitting lg:sticky lg:top-[92px]">
         <div className="shop-fitting-stage">
-          <AthleteStage looks={looks} names={['Bạn']} colors={['#10B981']} draggable />
+          <AthleteStage looks={looks} names={['Bạn']} colors={['#10B981']} pose={pose} draggable />
           {tryingOn.length > 0 && <span className="shop-fitting-badge">XEM THỬ</span>}
+        </div>
+        <div className="mt-2 grid grid-cols-4 gap-1" role="group" aria-label="Tư thế xem thử 3D">
+          {POSE_OPTIONS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setPose(p.id)}
+              className={`rounded-lg py-1 text-[10.5px] font-bold transition-colors cursor-pointer border ${
+                pose === p.id
+                  ? 'bg-primary/20 text-primary-light border-primary/50'
+                  : 'bg-surface/60 text-muted border-border-color hover:text-main'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
         </div>
         <ul className="shop-fitting-list">
           {SLOTS.map((s) => {

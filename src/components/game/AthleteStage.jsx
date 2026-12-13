@@ -4,7 +4,7 @@ import { PreviewStage } from '../../game/preview3d';
 // Box that renders one or two 3D athletes. looks/names/colors are arrays like the match renderer
 // takes; the figures are rebuilt only when their signature changes. A fresh <canvas> is created on
 // every mount because a disposed WebGL context cannot be reused (React StrictMode remounts).
-export default function AthleteStage({ count = 1, looks, names, colors, draggable = false, className = '' }) {
+export default function AthleteStage({ count = 1, looks, names, colors, draggable = false, arena = false, pose = 'ready', className = '' }) {
   const box = useRef(null);
   const stage = useRef(null);
   const sig = JSON.stringify([looks, names, colors]);
@@ -17,23 +17,28 @@ export default function AthleteStage({ count = 1, looks, names, colors, draggabl
     box.current.appendChild(canvas);
     let st = null;
     try {
-      st = new PreviewStage(canvas, { count, draggable });
+      st = new PreviewStage(canvas, { count, draggable, arena });
     } catch {
       canvas.remove(); // no WebGL: the surrounding UI still works without the figure
       return undefined;
     }
     stage.current = st;
+    st.setPose(pose);
     st.setLooks(...latest.current);
     return () => {
       st.dispose();
       canvas.remove();
       stage.current = null;
     };
-  }, [count, draggable]);
+  }, [count, draggable, arena]);
 
   useEffect(() => {
     stage.current?.setLooks(...latest.current);
   }, [sig]);
+
+  useEffect(() => {
+    stage.current?.setPose(pose);
+  }, [pose]);
 
   return <div ref={box} className={`w-full h-full ${className}`} />;
 }

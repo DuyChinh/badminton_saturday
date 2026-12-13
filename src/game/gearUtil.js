@@ -1,19 +1,32 @@
 // Helpers shared by the shop preview and the versus screen.
 export const SLOTS = ['racket', 'shoes', 'shirt', 'shorts'];
 
-// slot -> item id map  =>  colours and brand marks the 3D athlete wears.
+// slot -> item id map  =>  colours, kit textures, and brand marks the 3D athlete wears.
 export function lookOf(ids, catalog) {
   if (!ids || !catalog) return null;
   const it = (slot) => catalog.get(ids[slot]);
+  const shirt = it('shirt');
+  const shorts = it('shorts');
+  const shoes = it('shoes');
+  const racket = it('racket');
   return {
-    shirt: it('shirt')?.look?.color,
-    shirtAccent: it('shirt')?.look?.accent,
-    shirtBrand: it('shirt')?.brand,
-    shorts: it('shorts')?.look?.color,
-    shoes: it('shoes')?.look?.color,
-    shoeAccent: it('shoes')?.look?.accent,
-    racket: it('racket')?.look?.color,
-    racketAccent: it('racket')?.look?.accent,
+    shirt: shirt?.look?.color,
+    shirtAccent: shirt?.look?.accent,
+    shirtAccent2: shirt?.look?.accent2,
+    shirtBrand: shirt?.brand,
+    shirtPattern: shirt?.look?.pattern,
+    shirtKit: shirt?.look?.kit,
+    shorts: shorts?.look?.color,
+    shortsAccent: shorts?.look?.accent,
+    shortsBrand: shorts?.brand,
+    shortsPattern: shorts?.look?.pattern,
+    shortsIsStarter: !shorts || shorts.id === 'basic-shorts',
+    shoes: shoes?.look?.color,
+    shoeAccent: shoes?.look?.accent,
+    shoesIsStarter: !shoes || shoes.id === 'basic-shoes',
+    racket: racket?.look?.color,
+    racketAccent: racket?.look?.accent,
+    racketBrand: racket?.brand,
   };
 }
 
