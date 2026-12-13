@@ -46,7 +46,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, NET_H, SHORT_SERVICE, DOUBLES_LONG_SERVICE, SINGLES_Z, DOUBLES_Z } from './physics.js';
 import { SHOT_INFO } from './shots.js';
-import { PlayerRig, gearLook, stagePose, setMaxAnisotropy, WAIST } from './athleteRig.js';
+import { PlayerRig, gearLook, stagePose, setMaxAnisotropy } from './athleteRig.js';
 
 export { PlayerRig, PlayerRig as Athlete, gearLook, stagePose };
 
@@ -146,12 +146,12 @@ function buildUmpireChair(tabletTex) {
 
   // Elevated footrest bar in front (+Z toward court)
   const footRest = new Mesh(new BoxGeometry(0.54, 0.035, 0.14), deskM);
-  footRest.position.set(0, 0.88, 0.34);
+  footRest.position.set(0, 1.12, 0.37);
   chair.add(footRest);
 
   // Padded ergonomic seat cushion + tall contoured backrest + subtle BWF accent trim
-  const seat = new Mesh(new BoxGeometry(0.56, 0.08, 0.50), padM);
-  seat.position.set(0, seatY, 0);
+  const seat = new Mesh(new BoxGeometry(0.56, 0.06, 0.42), padM);
+  seat.position.set(0, seatY - 0.02, -0.03);
   seat.castShadow = true;
   chair.add(seat);
 
@@ -216,38 +216,38 @@ function createOfficialChairAssets() {
     chairFrameM: new MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.38, metalness: 0.42 }),
     chairSeatM: new MeshStandardMaterial({ color: '#2563eb', roughness: 0.72, metalness: 0.0 }),
     chairTrimM: new MeshStandardMaterial({ color: '#f8fafc', roughness: 0.5, metalness: 0.1 }),
-    legGeo: new CylinderGeometry(0.016, 0.016, 0.48, 6),
-    seatGeo: new BoxGeometry(0.48, 0.048, 0.45),
-    backGeo: new BoxGeometry(0.46, 0.44, 0.048),
-    backTrimGeo: new BoxGeometry(0.465, 0.028, 0.054),
+    legGeo: new CylinderGeometry(0.016, 0.016, 0.38, 6),
+    seatGeo: new BoxGeometry(0.46, 0.04, 0.36),
+    backGeo: new BoxGeometry(0.45, 0.44, 0.042),
+    backTrimGeo: new BoxGeometry(0.455, 0.028, 0.048),
   };
 }
 
 function buildLowJudgeChair(A) {
   const chair = new Group();
-  const seatY = 0.47;
+  const seatY = 0.37;
   for (const [dx, dz] of [
-    [-0.21, -0.19],
-    [0.21, -0.19],
-    [-0.21, 0.19],
-    [0.21, 0.19],
+    [-0.20, -0.17],
+    [0.20, -0.17],
+    [-0.20, 0.14],
+    [0.20, 0.14],
   ]) {
     const leg = new Mesh(A.legGeo, A.chairFrameM);
     leg.position.set(dx, seatY / 2, dz);
     chair.add(leg);
   }
   const seat = new Mesh(A.seatGeo, A.chairSeatM);
-  seat.position.set(0, seatY, 0);
+  seat.position.set(0, seatY, -0.02);
   seat.castShadow = !isMobile;
   chair.add(seat);
 
   const back = new Mesh(A.backGeo, A.chairSeatM);
-  back.position.set(0, seatY + 0.24, -0.21);
-  back.rotation.x = -0.08;
+  back.position.set(0, seatY + 0.24, -0.20);
+  back.rotation.x = -0.10;
   chair.add(back);
 
   const trim = new Mesh(A.backTrimGeo, A.chairTrimM);
-  trim.position.set(0, seatY + 0.44, -0.225);
+  trim.position.set(0, seatY + 0.44, -0.22);
   chair.add(trim);
   return chair;
 }
@@ -452,10 +452,12 @@ function buildFlipScoreboard() {
   return {
     root,
     setScore(p0, p1, g0, g1) {
-      const f0 = triggerSlot('p0', p0) || triggerSlot('g0', g0);
-      const f1 = triggerSlot('p1', p1) || triggerSlot('g1', g1);
-      if (f0) return 0;
-      if (f1) return 1;
+      const fp0 = triggerSlot('p0', p0);
+      const fg0 = triggerSlot('g0', g0);
+      const fp1 = triggerSlot('p1', p1);
+      const fg1 = triggerSlot('g1', g1);
+      if (fp0 || fg0) return 0;
+      if (fp1 || fg1) return 1;
       return -1;
     },
     update(dt) {
@@ -653,20 +655,20 @@ function buildDigitalScoreboard() {
     // Center SETS / VÁN column
     const midX = w / 2;
     g.fillStyle = '#071722';
-    g.fillRect(midX - 74, 96, 148, 216);
-    g.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+    g.fillRect(midX - 78, 96, 156, 216);
+    g.strokeStyle = 'rgba(56, 189, 248, 0.55)';
     g.lineWidth = 3;
-    g.strokeRect(midX - 74, 96, 148, 216);
+    g.strokeRect(midX - 78, 96, 156, 216);
 
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = '#38bdf8';
-    g.font = `800 22px ${FONT}`;
+    g.font = `800 20px ${FONT}`;
     g.fillText('VÁN · SETS', midX, 128);
 
     g.fillStyle = '#ffffff';
-    g.font = `900 68px "JetBrains Mono", ${FONT}`;
-    g.fillText(`${state.g0} - ${state.g1}`, midX, 208);
+    g.font = `900 50px "JetBrains Mono", ${FONT}`;
+    g.fillText(`${state.g0} - ${state.g1}`, midX, 206);
 
     g.fillStyle = '#34d399';
     g.font = `800 20px ${FONT}`;
@@ -1418,7 +1420,7 @@ export class Renderer3D {
       racket: false,
       isUmpire: true,
     });
-    this.umpire.root.position.set(0, 1.48 - WAIST + 0.44, umpireZ);
+    this.umpire.root.position.set(0, 1.09, umpireZ + 0.03);
     this.umpire.root.rotation.y = -Math.PI / 2; // facing +Z across net
     this.umpire.tgt.headYaw = 0;
     this.umpire.tgt.headUp = 0;
@@ -1432,7 +1434,7 @@ export class Renderer3D {
     // in unified bright BWF tournament uniforms.
     const chairAssets = createOfficialChairAssets();
     this.officials = [];
-    const lowSeatRigY = 0.47 + 0.02 - WAIST + 0.44;
+    const lowSeatRigY = 0.0;
     const addOfficial = (x, z, chairYaw, role, uniformOpts = {}) => {
       const ch = buildLowJudgeChair(chairAssets);
       ch.position.set(x, 0, z);
@@ -1451,7 +1453,9 @@ export class Renderer3D {
         isUmpire: true,
         castShadow: !isMobile || role === 'service' || role === 'scorer',
       });
-      rig.root.position.set(x, lowSeatRigY, z);
+      // Slight forward offset (+0.04m along chair facing) so back clears backrest & thighs sit cleanly on top of cushion
+      const fwdOff = 0.04;
+      rig.root.position.set(x + Math.sin(chairYaw) * fwdOff, lowSeatRigY, z + Math.cos(chairYaw) * fwdOff);
       rig.root.rotation.y = chairYaw - Math.PI / 2;
       rig.tgt.headYaw = 0;
       rig.tgt.headUp = 0;
@@ -1485,8 +1489,8 @@ export class Renderer3D {
 
     // 2) Manual Flip Scoreboard Table + Scorekeeper Official right beside the net (right sideline)
     const scorerYaw = Math.PI + 0.34; // angled toward court & player camera for clear scoreboard view
-    const deskX = 1.48;
-    const deskZ = DOUBLES_Z + 1.18;
+    const deskX = 1.82;
+    const deskZ = DOUBLES_Z + 1.24;
     this.flipScoreboard = buildFlipScoreboard();
     this.flipScoreboard.root.position.set(deskX, 0, deskZ);
     this.flipScoreboard.root.rotation.y = scorerYaw;

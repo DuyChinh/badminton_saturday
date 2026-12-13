@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -22,21 +22,34 @@ const MEDALS = [
 
 // Deterministic 4-point star sparkles across the visual & header
 const SPARKLES = [
-  { left: '16%', top: '24%', size: 15, delay: '0s', dur: '2.8s', tone: 'gold' },
-  { left: '72%', top: '16%', size: 12, delay: '0.9s', dur: '3.2s', tone: 'mint' },
-  { left: '46%', top: '46%', size: 18, delay: '1.6s', dur: '2.5s', tone: 'gold' },
-  { left: '84%', top: '58%', size: 13, delay: '0.4s', dur: '3.4s', tone: 'white' },
-  { left: '26%', top: '66%', size: 11, delay: '2.1s', dur: '2.9s', tone: 'mint' },
-  { left: '60%', top: '76%', size: 14, delay: '1.2s', dur: '3.1s', tone: 'gold' },
+  { left: '12%', top: '20%', size: 16, delay: '0s', dur: '2.6s', tone: 'gold' },
+  { left: '76%', top: '14%', size: 13, delay: '0.8s', dur: '3.0s', tone: 'mint' },
+  { left: '49%', top: '34%', size: 19, delay: '1.4s', dur: '2.4s', tone: 'gold' },
+  { left: '86%', top: '52%', size: 14, delay: '0.4s', dur: '3.2s', tone: 'white' },
+  { left: '22%', top: '64%', size: 12, delay: '2.0s', dur: '2.8s', tone: 'mint' },
+  { left: '64%', top: '72%', size: 15, delay: '1.1s', dur: '2.9s', tone: 'gold' },
+  { left: '36%', top: '16%', size: 11, delay: '1.7s', dur: '3.3s', tone: 'white' },
+  { left: '78%', top: '82%', size: 13, delay: '0.2s', dur: '2.7s', tone: 'mint' },
 ];
 
-// Soft rising arena motes on the 3D court panel
+// Soft rising arena glitter motes on the 3D court panel
 const MOTES = [
-  { left: '18%', size: 4, delay: '0s', dur: '5.5s', tone: 'gold' },
-  { left: '34%', size: 3, delay: '1.4s', dur: '6.4s', tone: 'mint' },
-  { left: '52%', size: 5, delay: '0.7s', dur: '5.8s', tone: 'gold' },
-  { left: '68%', size: 3, delay: '2.3s', dur: '6.8s', tone: 'mint' },
-  { left: '82%', size: 4, delay: '1.8s', dur: '5.2s', tone: 'gold' },
+  { left: '14%', size: 4, delay: '0s', dur: '5.2s', tone: 'gold' },
+  { left: '28%', size: 3, delay: '1.2s', dur: '6.0s', tone: 'mint' },
+  { left: '44%', size: 5, delay: '0.5s', dur: '5.4s', tone: 'gold' },
+  { left: '58%', size: 3, delay: '2.1s', dur: '6.4s', tone: 'white' },
+  { left: '72%', size: 4, delay: '1.5s', dur: '5.0s', tone: 'mint' },
+  { left: '86%', size: 4, delay: '0.9s', dur: '5.8s', tone: 'gold' },
+];
+
+// Celebratory floating confetti glints around the popup overlay
+const CONFETTI = [
+  { left: '8%', top: '18%', w: 9, h: 4, rot: 25, delay: '0s', dur: '4.4s', color: '#fde68a' },
+  { left: '14%', top: '76%', w: 8, h: 4, rot: -35, delay: '1.1s', dur: '5.0s', color: '#34d399' },
+  { left: '28%', top: '9%', w: 10, h: 4, rot: 42, delay: '0.6s', dur: '4.6s', color: '#38bdf8' },
+  { left: '72%', top: '8%', w: 9, h: 4, rot: -20, delay: '1.5s', dur: '4.8s', color: '#fb923c' },
+  { left: '88%', top: '24%', w: 10, h: 4, rot: 30, delay: '0.3s', dur: '4.2s', color: '#fde68a' },
+  { left: '92%', top: '72%', w: 8, h: 4, rot: -45, delay: '1.8s', dur: '5.2s', color: '#6ee7b7' },
 ];
 
 const SparkleStar = ({ className = '', style }) => (
@@ -61,6 +74,8 @@ const GameLaunchPopup = () => {
   const [preview, setPreview] = useState(false);
   const [top, setTop] = useState(null);
   const [disabling, setDisabling] = useState(false);
+  const [smashKmh, setSmashKmh] = useState(286);
+  const shellRef = useRef(null);
 
   const onGamePage = location.pathname.startsWith('/game');
   const open = preview || (cfgOpen && !onGamePage);
@@ -102,6 +117,46 @@ const GameLaunchPopup = () => {
       .then((r) => setTop((r.data?.data || []).slice(0, 3)))
       .catch(() => setTop([]));
   }, [open, top]);
+
+  // Smoothly count up the smash speed readout when the popup appears
+  useEffect(() => {
+    if (!open) return undefined;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setSmashKmh(286);
+      return undefined;
+    }
+    let raf = 0;
+    const t0 = performance.now();
+    const dur = 950;
+    const tick = (now) => {
+      const u = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - u, 3);
+      setSmashKmh(Math.round(140 + 146 * eased));
+      if (u < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [open]);
+
+  const handleCardMove = (e) => {
+    const el = shellRef.current;
+    if (!el || window.innerWidth <= 760) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const r = el.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width;
+    const py = (e.clientY - r.top) / r.height;
+    el.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
+    el.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
+    el.style.setProperty('--rx', `${((0.5 - py) * 4.2).toFixed(2)}deg`);
+    el.style.setProperty('--ry', `${((px - 0.5) * 4.8).toFixed(2)}deg`);
+  };
+
+  const handleCardLeave = () => {
+    const el = shellRef.current;
+    if (!el) return;
+    el.style.setProperty('--rx', '0deg');
+    el.style.setProperty('--ry', '0deg');
+  };
 
   const close = () => {
     sessionStorage.setItem(SEEN_KEY, '1');
@@ -145,17 +200,63 @@ const GameLaunchPopup = () => {
 
   return createPortal(
     <div className="launch-overlay" onClick={close}>
-      <div className="launch-shell" onClick={(e) => e.stopPropagation()}>
+      <div className="launch-aurora" aria-hidden="true" />
+      <div className="launch-confetti" aria-hidden="true">
+        {CONFETTI.map((c, idx) => (
+          <span
+            key={idx}
+            className="launch-confetti-bit"
+            style={{
+              left: c.left,
+              top: c.top,
+              width: c.w,
+              height: c.h,
+              background: c.color,
+              '--rot': `${c.rot}deg`,
+              animationDelay: c.delay,
+              animationDuration: c.dur,
+            }}
+          />
+        ))}
+      </div>
+
+      <div
+        ref={shellRef}
+        className="launch-shell"
+        onClick={(e) => e.stopPropagation()}
+        onMouseMove={handleCardMove}
+        onMouseLeave={handleCardLeave}
+      >
         <div className="launch-card" role="dialog" aria-modal="true" aria-labelledby="launch-title">
+          <div className="launch-holo" aria-hidden="true" />
           <div className="launch-sheen" aria-hidden="true" />
           <button type="button" className="launch-close" onClick={close} aria-label="Đóng">
             ✕
           </button>
 
           <div className="launch-visual">
-            <img src="/game/launch-hero.jpg" alt="Một pha cầu trong game Đấu cầu 3D" className="launch-shot" />
+            <img src="/game/launch-hero.jpg?v=3" alt="Pha nhảy đập cầu trên sân Đấu Cầu 3D chuẩn BWF" className="launch-shot" />
             <div className="launch-beams" aria-hidden="true" />
             <div className="launch-visual-fade" aria-hidden="true" />
+
+            {/* Subtle kinetic glowing shuttle arc sweeping across the court */}
+            <svg className="launch-arc" viewBox="0 0 420 260" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="launchArcGrad" x1="0" y1="1" x2="1" y2="0">
+                  <stop offset="0%" stopColor="rgba(253,230,138,0)" />
+                  <stop offset="55%" stopColor="rgba(253,230,138,0.85)" />
+                  <stop offset="100%" stopColor="rgba(52,211,153,0.95)" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M 150 205 Q 205 110 245 128"
+                fill="none"
+                stroke="url(#launchArcGrad)"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                className="launch-arc-path"
+              />
+            </svg>
 
             <div className="launch-sparkles" aria-hidden="true">
               {SPARKLES.map((s, idx) => (
@@ -200,12 +301,13 @@ const GameLaunchPopup = () => {
               <span className="launch-float-bolt">⚡</span>
               <span>
                 <small>SMASH SPEED</small>
-                <b>286 km/h</b>
+                <b>{smashKmh} km/h</b>
               </span>
             </div>
 
             <div className="launch-arena-tags" aria-hidden="true">
-              <span>3D REALTIME</span>
+              <span>BWF 3D ARENA</span>
+              <span>BẢNG LED LIVE</span>
               <span>PVP &amp; AI</span>
             </div>
           </div>
@@ -215,7 +317,7 @@ const GameLaunchPopup = () => {
 
             <span className="launch-eyebrow">
               <i />
-              <span>Mới ra mắt · Độc quyền CLB</span>
+              <span>Mới ra mắt · Đồ họa 3D nâng cấp</span>
               <SparkleStar className="launch-eyebrow-star" />
             </span>
 
@@ -228,7 +330,7 @@ const GameLaunchPopup = () => {
             </h2>
 
             <p className="launch-lead">
-              Sân cầu lông 3D của CLB, chơi ngay trên web. Đánh với máy, solo với thành viên đang online và leo bảng xếp hạng Thứ Bảy.
+              Sân đấu chuẩn BWF với VĐV &amp; tổ trọng tài 3D chân thực, bảng tỉ số LED live và khán đài cuồng nhiệt — chơi ngay trên web!
             </p>
 
             <ul className="launch-features">
@@ -269,6 +371,7 @@ const GameLaunchPopup = () => {
             <div className="launch-actions">
               <button type="button" className="launch-cta" onClick={play}>
                 <span className="launch-cta-inner">
+                  <SparkleStar className="launch-cta-spark" />
                   <span>🏸 Vào chơi ngay</span>
                   <span className="launch-cta-arrow" aria-hidden="true">→</span>
                 </span>

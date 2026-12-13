@@ -177,16 +177,19 @@ function buildRegionMask(fbx) {
     let fill = null;
     let dilate = 0;
     const sleeveBottomY = 0.186 + Math.max(0, ax - 0.108) * 0.38;
-    if (cy >= 0.015 && cy <= 0.345 && ax <= 0.108) {
-      fill = '#FF0000'; // 1 = SHIRT torso (strictly torso width, zero arm skin)
+    if (cy >= 0.015 && cy <= 0.285 && ax <= 0.108) {
+      fill = '#FF0000'; // 1 = SHIRT core torso (100% cloth, never skin — preserves golden flames!)
       dilate = 1.0;
-    } else if (cy >= sleeveBottomY && cy <= 0.340 && ax > 0.108 && ax < 0.164) {
-      fill = '#FF0000'; // 1 = SHIRT short sleeve (angled cutoff along cuff, dilate=0 so zero bicep bleed)
+    } else if (
+      (cy > 0.285 && cy <= 0.345 && ax <= 0.108) ||
+      (cy >= sleeveBottomY && cy <= 0.340 && ax > 0.108 && ax < 0.164)
+    ) {
+      fill = '#FF00FF'; // 6 = SHIRT collar & short sleeves (skin-guarded for neck/biceps)
       dilate = 0;
-    } else if (cy >= -0.151 && cy < 0.015 && ax < 0.142) {
-      fill = '#00FF00'; // 2 = SHORTS (strict hard-edge cutoff right at shorts hem, zero thigh skin!)
+    } else if (cy >= -0.183 && cy < 0.015 && ax < 0.145) {
+      fill = '#00FF00'; // 2 = SHORTS pelvis + full 360° sculpted cuff (thigh skin filtered by color in kit builder)
       dilate = 0;
-    } else if (cy >= -0.355 && cy < -0.151 && ax < 0.148) {
+    } else if (cy >= -0.355 && cy < -0.183 && ax < 0.148) {
       fill = '#00FFFF'; // 5 = BARE LEGS (thighs, knees, calves — stops above white socks)
       dilate = 0;
     } else if (cy < -0.425) {
@@ -238,8 +241,9 @@ function buildRegionMask(fbx) {
     const gr = data[i * 4 + 1];
     const b = data[i * 4 + 2];
     if (r > 128 && gr > 128) mask[i] = 4;      // bands
+    else if (r > 128 && b > 128) mask[i] = 6;  // shirt collar & sleeves (skin-guarded)
     else if (gr > 128 && b > 128) mask[i] = 5; // bare legs
-    else if (r > 128) mask[i] = 1;             // shirt
+    else if (r > 128) mask[i] = 1;             // shirt core torso (100% cloth)
     else if (gr > 128) mask[i] = 2;            // shorts
     else if (b > 128) mask[i] = 3;             // shoes
   }
@@ -385,32 +389,36 @@ function getDynamicKitTexture(tpl, opts) {
       const minC = Math.min(r, gr, b);
       const chroma = maxC - minC;
 
-      // Strict skin-tone guard (includes bright skin AND deep shadowed forearm/bicep/inner-thigh skin!)
-      // Warm tan/shadowed skin always has R > G > B with G clearly above B (G/B >= 1.14), whereas
-      // real crimson cloth has R/G > 1.78 and G ≈ B (G/B <= 1.22).
+      // Strict skin-tone guard (NEVER matches core torso zone=1 so golden jersey flames stay vivid!)
       const isSkin =
+        zone !== 1 &&
         r > 52 && r < 245 &&
         gr > 32 && gr < 205 &&
         b > 22 && b < 170 &&
         r > gr * 1.06 && r < gr * 1.82 &&
         gr > b * 1.14 && gr < b * 1.70 &&
         chroma > 14;
-      // On bare legs (zone 5: thighs/knees/calves), treat ALL warm skin/shadow pixels (including deep
-      // kneecap creases where R/G reaches ~2.05 and dark under-hem thigh shadow) as skin so there is
-      // never a harsh maroon/dark blotch on the knees! (White socks stay excluded by chroma/minC.)
+      // Clean bare thigh skin inside the shorts cuff-overlap zone (zone 2) vs bare legs (zone 5)
+      const isCleanThighSkin =
+        zone === 2 &&
+        r > 85 && r < 245 &&
+        gr > 50 && gr < 205 &&
+        b > 32 && b < 170 &&
+        r > gr * 1.06 && r < gr * 1.72 &&
+        gr > b * 1.15 && gr < b * 1.70 &&
+        chroma > 14;
+      // On bare legs (zone 5: thighs/knees/calves), treat ALL warm skin/shadow pixels as skin so knees stay spotless.
       const isLegSkin = zone === 5 && r > gr && gr >= b && !(minC > 135 && chroma < 28);
 
       let nr;
       let ng;
       let nb;
-      if (isSkin || isLegSkin) {
+      if (isSkin || isLegSkin || isCleanThighSkin) {
         // Lift shadowed skin smoothly toward natural warm athletic skin (#f1c29b / #e8b48a)
-        // without crushing shadows or oversaturating into muddy brown.
         const shade = clamp(Math.pow(Math.max(luma, isLegSkin ? 92 : luma) / 195, 0.55), 0.74, 1.08);
         const targetR = 241 * shade;
         const targetG = 194 * shade;
         const targetB = 155 * shade;
-        // Blend slightly stronger on very dark leg creases (knees / under-hem) so blotches vanish seamlessly
         const wTarget = isLegSkin && luma < 105 ? 0.86 : 0.65;
         nr = clamp(r * (1 - wTarget) + targetR * wTarget, 0, 255);
         ng = clamp(gr * (1 - wTarget) + targetG * wTarget, 0, 255);
@@ -445,7 +453,7 @@ function getDynamicKitTexture(tpl, opts) {
         chroma > 38;
       const isWhiteFabric = !isSkin && !isCrimson && !isOrangeGold && minC > 98 && chroma < 52;
 
-      if (zone === 1 && sCol && !isSkin) {
+      if ((zone === 1 || (zone === 6 && !isSkin)) && sCol) {
         // SHIRT REGION: recolor base fabric, crimson trim, and orange/gold motif cleanly with zero stray colors!
         if (isOrangeGold && (sAcc2 || sAcc)) {
           const [rr, rg, rb] = shadeCloth(sAcc2 || sAcc, luma / 155, 0.10);
@@ -457,7 +465,7 @@ function getDynamicKitTexture(tpl, opts) {
           const [rr, rg, rb] = shadeCloth(sCol, luma / 225, 0.06);
           nr = rr; ng = rg; nb = rb;
         }
-      } else if (zone === 2 && shCol && !isSkin) {
+      } else if (zone === 2 && shCol && !isCleanThighSkin) {
         // SHORTS REGION: recolor all non-skin shorts cloth, seams, and hem flame cleanly — zero white speckles!
         if (isOrangeGold && shAcc) {
           const [rr, rg, rb] = shadeCloth(shAcc, luma / 150, 0.10);
@@ -1189,12 +1197,17 @@ function buildShirtMaskTexture(fbx, baseImg) {
 
     let fill = null;
     const sleeveBottomY = 0.188 + Math.max(0, ax - 0.108) * 0.38;
-    if (cy >= 0.015 && cy <= 0.336 && ax <= 0.108) {
-      fill = '#FF0000'; // R = Torso cloth
+    const legR = Math.hypot(ax - 0.0725, cz + 0.009);
+    if (cy >= 0.015 && cy <= 0.285 && ax <= 0.108) {
+      fill = 'rgb(255,0,0)'; // R=255: core torso cloth (100% cloth, NEVER skin-stripped!)
+    } else if (cy > 0.285 && cy <= 0.336 && ax <= 0.108) {
+      fill = 'rgb(200,0,0)'; // R=200: upper collar border (skin-guarded against neck bleed)
     } else if (cy >= sleeveBottomY && cy <= 0.336 && ax > 0.108 && ax < 0.162) {
-      fill = '#00FF00'; // G = Short sleeve cloth (angled cleanly along cuff, zero bare bicep skin)
-    } else if (cy >= -0.151 && cy < 0.015 && ax < 0.142) {
-      fill = '#0000FF'; // B = Shorts cloth (stops cleanly at shorts hem, zero thigh skin)
+      fill = 'rgb(0,255,0)'; // G=255: short sleeve cloth (angled cleanly along cuff, skin-guarded)
+    } else if (cy >= -0.183 && cy < 0.015 && ax < 0.145) {
+      // B=255: guaranteed shorts pelvis & outer flared cuff (legR > 0.0455 covers all 360° down to back -0.177!)
+      // B=200: cuff-to-thigh inner transition (only strips clean bare thigh skin)
+      fill = cy >= -0.132 || legR > 0.0455 ? 'rgb(0,0,255)' : 'rgb(0,0,200)';
     }
     if (!fill) return;
 
@@ -1227,9 +1240,10 @@ function buildShirtMaskTexture(fbx, baseImg) {
     }
   });
 
-  // Strict cloth-pixel WHITELIST using the base texture:
-  //   - Shirt (R/G): keep ONLY neutral white/grey cloth, crimson trim/dragon, or orange-gold flame.
-  //   - Shorts (B): keep ONLY original crimson/maroon shorts cloth, flame trim, or white hem logo (ZERO thigh skin!).
+  // Clean per-pixel refinement using base texture + 3x3 morphological closing on shorts mask:
+  //   - Core torso (R=255): 100% solid cloth (zero tan patches on golden dragon flames!)
+  //   - Collar border (R=200) & Sleeves (G>0): strip skin pixels so neck & bare biceps stay crisp
+  //   - Shorts (B=255 guaranteed pelvis/cuff, B=200 inner cuff transition): strip ONLY clean bare thigh skin
   if (baseImg) {
     const im = g.getImageData(0, 0, MASK_SIZE, MASK_SIZE);
     const dst = im.data;
@@ -1240,9 +1254,11 @@ function buildShirtMaskTexture(fbx, baseImg) {
       const sy = Math.min(sh - 1, Math.floor((y / MASK_SIZE) * sh));
       for (let x = 0; x < MASK_SIZE; x++) {
         const mi = (y * MASK_SIZE + x) * 4;
-        const isShirt = dst[mi] > 0 || dst[mi + 1] > 0;
-        const isShorts = dst[mi + 2] > 0;
-        if (!isShirt && !isShorts) continue;
+        const rVal = dst[mi];
+        const gVal = dst[mi + 1];
+        const bVal = dst[mi + 2];
+        if (!rVal && !gVal && !bVal) continue;
+
         const sx = Math.min(sw - 1, Math.floor((x / MASK_SIZE) * sw));
         const si = (sy * sw + sx) * 4;
         const r = src[si];
@@ -1259,16 +1275,63 @@ function buildShirtMaskTexture(fbx, baseImg) {
           r > gr * 1.06 && r < gr * 1.82 &&
           gr > b * 1.14 && gr < b * 1.70 &&
           chroma > 14;
+        const isCleanThighSkin =
+          r > 85 && r < 245 &&
+          gr > 50 && gr < 205 &&
+          b > 32 && b < 170 &&
+          r > gr * 1.06 && r < gr * 1.72 &&
+          gr > b * 1.15 && gr < b * 1.70 &&
+          chroma > 14;
 
-        // Only exclude actual skin pixels — keep 100% of dark creases, folds, and seams inside
-        // shirt & shorts geometry so no white pinholes or dashed speckles appear on dark shorts!
-        if (isShirt && isSkinPixel) {
+        // Collar border (R=200) & sleeves (G>0) reject skin; core torso (R=255) stays 100% solid!
+        if (rVal > 0 && rVal < 230 && isSkinPixel) {
           dst[mi] = 0;
+        } else if (rVal > 0) {
+          dst[mi] = 255;
+        }
+        if (gVal > 0 && isSkinPixel) {
           dst[mi + 1] = 0;
+        } else if (gVal > 0) {
+          dst[mi + 1] = 255;
         }
-        if (isShorts && isSkinPixel) {
+        // Shorts outer cuff & pelvis (B=255) stay 100% solid; inner cuff transition (B=200) drops clean thigh skin
+        if (bVal > 0 && bVal < 230 && isCleanThighSkin) {
           dst[mi + 2] = 0;
+        } else if (bVal > 0) {
+          dst[mi + 2] = 255;
         }
+      }
+    }
+
+    // 1-pass 3x3 morphological closing (dilate then erode) on B (shorts) to seal any 1px seam gap cleanly
+    const S = MASK_SIZE;
+    const bOrig = new Uint8Array(S * S);
+    const bDil = new Uint8Array(S * S);
+    for (let i = 0; i < S * S; i++) bOrig[i] = dst[i * 4 + 2] > 128 ? 1 : 0;
+    for (let y = 1; y < S - 1; y++) {
+      const row = y * S;
+      for (let x = 1; x < S - 1; x++) {
+        const idx = row + x;
+        if (
+          bOrig[idx] ||
+          bOrig[idx - 1] || bOrig[idx + 1] ||
+          bOrig[idx - S] || bOrig[idx + S] ||
+          bOrig[idx - S - 1] || bOrig[idx - S + 1] ||
+          bOrig[idx + S - 1] || bOrig[idx + S + 1]
+        ) {
+          bDil[idx] = 1;
+        }
+      }
+    }
+    for (let y = 1; y < S - 1; y++) {
+      const row = y * S;
+      for (let x = 1; x < S - 1; x++) {
+        const idx = row + x;
+        const closed =
+          bDil[idx] &&
+          bDil[idx - 1] && bDil[idx + 1] &&
+          bDil[idx - S] && bDil[idx + S];
+        dst[idx * 4 + 2] = closed ? 255 : 0;
       }
     }
     g.putImageData(im, 0, 0);
@@ -1321,7 +1384,7 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey) {
     shortsAsset.listeners.add(onShortsReady);
   }
 
-  material.customProgramCacheKey = () => 'athlete-vip-planar-v5';
+  material.customProgramCacheKey = () => 'athlete-vip-planar-v7';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -1393,14 +1456,15 @@ if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5) {
   }
 
   if (uHasVipShorts > 0.5) {
-    float shortsW = step(0.5, vipMask.b);
-    // Hard cutoff at shorts hem so thigh skin is NEVER touched
-    if (vBindPos.y < -0.151 || vBindPos.y >= 0.016) shortsW = 0.0;
-    if (shortsW > 0.5) {
-      // Trapezoid Planar Projection onto the 2048x2048 flat-lay shorts PNG (waistband -> flared hem)
-      // Displays brand logo sharply on left-thigh hem (+X front) and side flames/stripes seamlessly,
-      // while avoiding the flat-lay white background gap between the legs!
-      float shVNorm = clamp((vBindPos.y + 0.155) / 0.170, 0.0, 1.0);
+    // Full 360° sculpted shorts cuff coverage (down to y=-0.184 covering back -0.177 & front -0.164!)
+    // Anti-aliased smoothly against the 1024x1024 morphologically-closed shorts mask so the hem is never chopped!
+    float shortsW =
+      smoothstep(0.35, 0.65, vipMask.b) *
+      (1.0 - smoothstep(0.013, 0.017, vBindPos.y)) *
+      step(ax, 0.148);
+    if (vBindPos.y < -0.184) shortsW = 0.0;
+    if (shortsW > 0.01) {
+      float shVNorm = clamp((vBindPos.y + 0.178) / 0.193, 0.0, 1.0);
       float shUSigned = clamp(vBindPos.x / 0.118, -1.0, 1.0);
       float innerMin = mix(0.18, 0.0, smoothstep(0.0, 0.44, shVNorm));
       float shUSafe = (shUSigned >= 0.0 ? 1.0 : -1.0) * max(abs(shUSigned), innerMin);
@@ -1411,7 +1475,8 @@ if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5) {
       float shFrontMix = smoothstep(-0.020, 0.008, vBindPos.z);
       float shProjU = mix(shUBack, shUFront, shFrontMix);
       float shProjV = mix(0.205, 0.785, shVNorm);
-      diffuseColor.rgb = texture2D(uShortsMap, vec2(shProjU, shProjV)).rgb;
+      vec3 shortsCol = texture2D(uShortsMap, vec2(shProjU, shProjV)).rgb;
+      diffuseColor.rgb = mix(diffuseColor.rgb, shortsCol, shortsW);
     }
   }
 }
@@ -1609,7 +1674,13 @@ const BONE_ALIASES = {
 };
 
 function bindSkeletonData(model) {
+  // Compute rest quaternions strictly in rig-local space (ignoring any parent/root world rotation!)
+  // so seated officials, bots, and rotated preview stages all bend along exact anatomical +X/+Y/+Z axes.
   model.updateMatrixWorld(true);
+  const parentInvQ = new Quaternion();
+  if (model.parent) {
+    model.parent.getWorldQuaternion(parentInvQ).invert();
+  }
   const byNorm = new Map();
   model.traverse((o) => {
     if (o.isBone) byNorm.set(normalizeBoneKey(o.name), o);
@@ -1636,6 +1707,7 @@ function bindSkeletonData(model) {
     if (found) {
       bones[key] = found;
       const worldQ = found.getWorldQuaternion(new Quaternion());
+      if (model.parent) worldQ.premultiply(parentInvQ);
       rest[key] = {
         localQ: found.quaternion.clone(),
         localPos: found.position.clone(),
@@ -2270,16 +2342,16 @@ const POSE_SLUMP = {
 
 const POSE_SEATED = {
   ...ZERO_POSE,
-  hips: [0, 0, -0.06],
-  spine: [0, 0, -0.04],
+  hips: [0, 0, -0.04],
+  spine: [0, 0, -0.02],
   rightArm: [0.18, 0.28, 0.52],
   rightForeArm: [0, 0.35, 0.75],
   leftArm: [-0.18, -0.28, 0.52],
   leftForeArm: [0, -0.35, 0.75],
-  rightUpLeg: [-0.08, 0, 1.45],
-  rightLeg: [0, 0, -1.45],
-  leftUpLeg: [0.08, 0, 1.45],
-  leftLeg: [0, 0, -1.45],
+  rightUpLeg: [-0.04, 0, 1.68],
+  rightLeg: [0, 0, -1.66],
+  leftUpLeg: [0.04, 0, 1.68],
+  leftLeg: [0, 0, -1.66],
 };
 
 const BONE_KEYS = Object.keys(ZERO_POSE).filter((k) => k !== 'trail');

@@ -1330,28 +1330,66 @@ body {
   justify-content: center;
   padding: 16px;
   overflow-y: auto;
+  perspective: 1400px;
   background:
-    radial-gradient(58% 48% at 18% 12%, rgba(16, 185, 129, 0.28), transparent 70%),
-    radial-gradient(48% 45% at 86% 18%, rgba(250, 204, 21, 0.16), transparent 65%),
+    radial-gradient(58% 48% at 18% 12%, rgba(16, 185, 129, 0.30), transparent 70%),
+    radial-gradient(48% 45% at 86% 18%, rgba(250, 204, 21, 0.18), transparent 65%),
     radial-gradient(50% 45% at 88% 88%, rgba(255, 122, 69, 0.18), transparent 70%),
-    rgba(2, 8, 6, 0.82);
-  backdrop-filter: blur(10px);
+    rgba(2, 8, 6, 0.84);
+  backdrop-filter: blur(11px);
   animation: launchFade 0.28s ease-out;
 }
 
-/* Luminous rotating emerald-gold rim around the popup */
+/* Soft rotating golden-emerald aurora halo behind the popup */
+.launch-aurora {
+  position: fixed;
+  width: min(980px, 115vw);
+  height: min(680px, 95vh);
+  border-radius: 999px;
+  background:
+    radial-gradient(circle at 30% 40%, rgba(16, 185, 129, 0.26), transparent 55%),
+    radial-gradient(circle at 72% 35%, rgba(250, 204, 21, 0.20), transparent 52%),
+    radial-gradient(circle at 55% 75%, rgba(56, 189, 248, 0.16), transparent 55%);
+  filter: blur(55px);
+  pointer-events: none;
+  animation: launchAuroraFloat 8s ease-in-out infinite alternate;
+}
+
+/* Celebratory ambient confetti glints around the popup */
+.launch-confetti {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.launch-confetti-bit {
+  position: absolute;
+  border-radius: 2px;
+  opacity: 0;
+  box-shadow: 0 0 10px currentColor;
+  animation: launchConfettiDrift 4.6s ease-in-out infinite;
+}
+
+/* Luminous rotating emerald-gold rim + subtle interactive 3D tilt */
 .launch-shell {
+  --mx: 50%;
+  --my: 45%;
+  --rx: 0deg;
+  --ry: 0deg;
   position: relative;
   width: 100%;
-  max-width: 940px;
+  max-width: 980px;
   margin: auto;
-  padding: 1.5px;
+  padding: 2px;
   border-radius: 30px;
   overflow: hidden;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
   box-shadow:
-    0 42px 120px rgba(0, 0, 0, 0.72),
-    0 0 85px rgba(16, 185, 129, 0.22),
-    0 0 55px rgba(250, 204, 21, 0.12);
+    0 44px 130px rgba(0, 0, 0, 0.78),
+    0 0 95px rgba(16, 185, 129, 0.28),
+    0 0 65px rgba(250, 204, 21, 0.16);
   animation: launchIn 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.12);
 }
 .launch-shell::before {
@@ -1360,16 +1398,16 @@ body {
   inset: -60%;
   background: conic-gradient(
     from 0deg,
-    rgba(52, 211, 153, 0.18) 0deg,
-    rgba(110, 231, 183, 0.9) 55deg,
-    rgba(253, 230, 138, 0.95) 95deg,
-    rgba(52, 211, 153, 0.25) 150deg,
-    rgba(16, 185, 129, 0.15) 215deg,
-    rgba(250, 204, 21, 0.85) 275deg,
-    rgba(52, 211, 153, 0.85) 315deg,
-    rgba(52, 211, 153, 0.18) 360deg
+    rgba(52, 211, 153, 0.22) 0deg,
+    rgba(110, 231, 183, 0.96) 50deg,
+    rgba(253, 230, 138, 1) 92deg,
+    rgba(56, 189, 248, 0.7) 140deg,
+    rgba(16, 185, 129, 0.18) 205deg,
+    rgba(250, 204, 21, 0.92) 270deg,
+    rgba(52, 211, 153, 0.9) 315deg,
+    rgba(52, 211, 153, 0.22) 360deg
   );
-  animation: launchBorderSpin 9s linear infinite;
+  animation: launchBorderSpin 7.5s linear infinite;
   pointer-events: none;
 }
 
@@ -1378,16 +1416,33 @@ body {
   z-index: 1;
   width: 100%;
   display: grid;
-  grid-template-columns: 1.06fr 1fr;
-  border-radius: 28.5px;
+  grid-template-columns: 1.12fr 1fr;
+  border-radius: 28px;
   overflow: hidden;
   color: #ecfdf5;
   background:
-    radial-gradient(120% 80% at 100% 0%, rgba(250, 204, 21, 0.08), transparent 55%),
-    radial-gradient(90% 70% at 50% 100%, rgba(16, 185, 129, 0.12), transparent 60%),
+    radial-gradient(120% 80% at 100% 0%, rgba(250, 204, 21, 0.1), transparent 55%),
+    radial-gradient(90% 70% at 50% 100%, rgba(16, 185, 129, 0.14), transparent 60%),
     linear-gradient(155deg, #0c211a 0%, #07130f 52%, #0a1814 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
+
+/* Cursor-reactive holographic spotlight */
+.launch-holo {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    360px circle at var(--mx) var(--my),
+    rgba(253, 230, 138, 0.14),
+    rgba(52, 211, 153, 0.08) 40%,
+    transparent 72%
+  );
+  transition: opacity 0.28s ease;
+}
+.launch-shell:hover .launch-holo { opacity: 1; }
 
 /* Periodic subtle foil sheen across the card */
 .launch-sheen {
@@ -1453,10 +1508,26 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 58%;
-  filter: saturate(1.14) contrast(1.05);
-  transform: scale(1.06);
+  object-position: 50% 42%;
+  filter: saturate(1.12) contrast(1.04);
+  transform: scale(1.04);
   animation: launchPan 14s ease-in-out infinite alternate;
+}
+
+/* Kinetic glowing shuttle trajectory arc across the court */
+.launch-arc {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 0 8px rgba(253, 230, 138, 0.85));
+}
+.launch-arc-path {
+  stroke-dasharray: 165;
+  stroke-dashoffset: 165;
+  animation: launchArcSweep 3.4s cubic-bezier(0.25, 0.8, 0.25, 1) infinite;
 }
 
 /* Soft volumetric arena light beams */
@@ -1596,7 +1667,7 @@ body {
 
 .launch-float-b {
   right: 16px;
-  top: 24%;
+  top: 22%;
   padding: 6px 12px;
   border-radius: 999px;
   font-family: 'Bricolage Grotesque', system-ui, sans-serif;
@@ -1604,10 +1675,18 @@ body {
   font-weight: 800;
   letter-spacing: 0.08em;
   color: #fef08a;
-  background: linear-gradient(135deg, rgba(26, 22, 8, 0.78), rgba(45, 34, 8, 0.65));
-  border: 1px solid rgba(253, 230, 138, 0.52);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42), 0 0 22px rgba(250, 204, 21, 0.28);
+  background: linear-gradient(135deg, rgba(26, 22, 8, 0.8), rgba(45, 34, 8, 0.68));
+  border: 1px solid rgba(253, 230, 138, 0.58);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.44), 0 0 24px rgba(250, 204, 21, 0.34);
   animation: launchBob 2.8s ease-in-out infinite reverse;
+}
+.launch-float-b::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 1px solid rgba(253, 230, 138, 0.55);
+  animation: launchBadgeRing 2.6s ease-out infinite;
 }
 .launch-float-star {
   width: 14px;
@@ -1928,6 +2007,13 @@ body {
   justify-content: center;
   gap: 8px;
 }
+.launch-cta-spark {
+  width: 15px;
+  height: 15px;
+  color: #fef9c3;
+  filter: drop-shadow(0 0 6px rgba(254, 240, 138, 0.9));
+  animation: launchSpinSlow 6s linear infinite;
+}
 .launch-cta-arrow {
   display: inline-block;
   font-size: 18px;
@@ -1994,9 +2080,29 @@ body {
 @keyframes launchFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes launchIn { from { opacity: 0; transform: translateY(24px) scale(0.94); } to { opacity: 1; transform: none; } }
 @keyframes launchItemIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes launchAuroraFloat {
+  from { transform: scale(0.96) rotate(-4deg); opacity: 0.78; }
+  to { transform: scale(1.06) rotate(4deg); opacity: 1; }
+}
+@keyframes launchConfettiDrift {
+  0%, 100% { opacity: 0; transform: translateY(12px) rotate(var(--rot, 0deg)) scale(0.7); }
+  25%, 75% { opacity: 0.85; }
+  50% { opacity: 0.95; transform: translateY(-14px) rotate(calc(var(--rot, 0deg) + 38deg)) scale(1.05); }
+}
+@keyframes launchArcSweep {
+  0% { stroke-dashoffset: 165; opacity: 0; }
+  12% { opacity: 0.95; }
+  48% { stroke-dashoffset: 0; opacity: 0.9; }
+  68% { stroke-dashoffset: -165; opacity: 0; }
+  100% { stroke-dashoffset: -165; opacity: 0; }
+}
+@keyframes launchBadgeRing {
+  0% { transform: scale(0.96); opacity: 0.75; }
+  100% { transform: scale(1.24); opacity: 0; }
+}
 @keyframes launchBorderSpin { to { transform: rotate(360deg); } }
 @keyframes launchCardSheen { 0%, 62% { left: -80%; opacity: 0; } 70% { opacity: 1; } 100% { left: 145%; opacity: 0; } }
-@keyframes launchPan { from { transform: scale(1.06) translateX(0); } to { transform: scale(1.13) translateX(-2.2%); } }
+@keyframes launchPan { from { transform: scale(1.04) translateX(0); } to { transform: scale(1.10) translateX(-1.8%); } }
 @keyframes launchBeamPulse { from { opacity: 0.55; } to { opacity: 0.95; } }
 @keyframes launchTwinkle {
   0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
@@ -2024,14 +2130,18 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .launch-overlay,
+  .launch-aurora,
+  .launch-confetti-bit,
   .launch-shell,
   .launch-shell::before,
   .launch-sheen::after,
   .launch-shot,
+  .launch-arc-path,
   .launch-beams,
   .launch-star,
   .launch-mote,
   .launch-float,
+  .launch-float-b::before,
   .launch-float-star,
   .launch-eyebrow::after,
   .launch-title-3d,
@@ -2039,6 +2149,7 @@ body {
   .launch-features li,
   .launch-cta,
   .launch-cta::after,
+  .launch-cta-spark,
   .launch-live i,
   .launch-eyebrow i { animation: none !important; }
 }
