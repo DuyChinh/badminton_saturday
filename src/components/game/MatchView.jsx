@@ -64,7 +64,7 @@ function Avatar({ src, name, color, size = 28 }) {
 // mode 'bot': { level, format }. mode 'online': { socket, start } where start is the server's match:start payload.
 // gear: { stats: {power, control, speed, endurance}, ids: {racket, shoes, shirt, shorts} } of the local player
 // catalog: Map itemId -> shop item (for colours of both players' gear); coins: balance for Revive.
-export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn, guestToken, gear, catalog, coins: coinsIn = 0, revivePrice = 40, onCoins }) {
+export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn, guestToken, gear, catalog, coins: coinsIn = 0, revivePrice = 120, onCoins }) {
   const wrapRef = useRef(null);
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
   const joyRef = useRef({ x: 0, y: 0 });

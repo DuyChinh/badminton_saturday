@@ -395,7 +395,7 @@ export default function GamePage() {
         gear={shop?.equipped ? { stats: gearStats, ids: shop.equipped } : null}
         catalog={catalog}
         coins={shop?.coins ?? 0}
-        revivePrice={shop?.revivePrice ?? 40}
+        revivePrice={shop?.revivePrice ?? 120}
         onCoins={setCoins}
         onExit={exitMatch}
         onPlayAgain={(lvl) => {
@@ -551,6 +551,9 @@ export default function GamePage() {
                     </span>
                   </div>
                   <div className="font-display text-lg font-extrabold text-main mt-1">{l.name}</div>
+                  {shop?.botCoins?.[l.id - 1] != null && (
+                    <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-yellow-400/15 px-2 py-0.5 text-[11px] font-extrabold text-yellow-500">💰 +{shop.botCoins[l.id - 1]} xu mỗi trận thắng</div>
+                  )}
                   <div className="text-[13px] text-muted mt-0.5 break-words leading-snug">{l.bots.join(', ')}</div>
                   <div className="text-[12px] text-muted mt-2 leading-snug">{l.desc}</div>
                   {wins > 0 && <div className="mt-2 text-[11px] font-bold text-primary">✅ Đã thắng {wins} lần</div>}
@@ -559,7 +562,7 @@ export default function GamePage() {
             })}
           </div>
           <div className="mt-3 text-[11px] text-muted">
-            Điểm cộng khi thắng máy tối đa {BOT_DAILY_CAP}/ngày. Thua máy không bị trừ điểm.{clubNames.length > 0 && ' Đôi khi bạn sẽ gặp bot mang tên thành viên CLB.'}
+            Điểm cộng khi thắng máy tối đa {BOT_DAILY_CAP}/ngày. Thua máy không bị trừ điểm.{shop?.botCoinsCap ? ` Thắng máy còn được xu để mua đồ trong cửa hàng (tối đa ${shop.botCoinsCap} xu/ngày).` : ''}{clubNames.length > 0 && ' Đôi khi bạn sẽ gặp bot mang tên thành viên CLB.'}
           </div>
         </section>
 
