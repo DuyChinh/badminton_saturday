@@ -29,6 +29,7 @@ const NAV_ITEMS = [
   {
     to: '/game',
     label: 'Đấu cầu',
+    isNew: true,
     icon: (
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M14.5 4.5a4 4 0 015.6 5.6l-5 5-5.6-5.6 5-5zM9.5 10.5L4 16l4 4 5.5-5.5M6 18l-2 2M18 18.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z" />
     ),
@@ -69,6 +70,20 @@ const Layout = ({ children }) => {
   }, [user]);
 
   const isActive = (to) => (to === '/' ? location.pathname === '/' : location.pathname.startsWith(to));
+  const isFullScreenGame = location.pathname.startsWith('/game');
+
+  if (isFullScreenGame) {
+    return (
+      <div className="min-h-[100dvh] w-full bg-[#071226]">
+        {children}
+        <ChangePasswordModal
+          isOpen={showPasswordModal}
+          onClose={() => setShowPasswordModal(false)}
+          isFirstLogin={user?.isFirstLogin}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -99,11 +114,21 @@ const Layout = ({ children }) => {
                 key={item.to}
                 to={item.to}
                 aria-current={isActive(item.to) ? 'page' : undefined}
-                className={`flex items-center px-3 lg:px-4 text-sm whitespace-nowrap shrink-0 transition-colors ${
-                  isActive(item.to) ? 'nav-active font-bold text-main' : 'font-medium text-muted hover:text-main'
+                className={`flex items-center gap-1.5 px-3 lg:px-4 text-sm whitespace-nowrap shrink-0 transition-colors ${
+                  isActive(item.to)
+                    ? 'nav-active font-bold text-main'
+                    : item.isNew
+                    ? 'nav-link-new font-bold'
+                    : 'font-medium text-muted hover:text-main'
                 }`}
               >
-                {item.label}
+                <span className={item.isNew ? 'nav-link-new-label' : undefined}>{item.label}</span>
+                {item.isNew && (
+                  <span className="nav-new-badge" aria-label="Tính năng mới">
+                    <span className="nav-new-sparkle" aria-hidden="true">✦</span>
+                    <span>NEW</span>
+                  </span>
+                )}
               </Link>
             ))}
           </nav>
@@ -212,13 +237,21 @@ const Layout = ({ children }) => {
                     className={`px-4 py-3 rounded-xl flex items-center gap-3 font-semibold transition-colors ${
                       isActive(item.to)
                         ? 'bg-primary/15 text-primary'
+                        : item.isNew
+                        ? 'nav-mobile-new text-main'
                         : 'text-main hover:bg-surface-hover'
                     }`}
                   >
                     <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       {item.icon}
                     </svg>
-                    <span>{item.label}</span>
+                    <span className={item.isNew ? 'nav-link-new-label font-bold' : undefined}>{item.label}</span>
+                    {item.isNew && (
+                      <span className="nav-new-badge ml-auto" aria-label="Tính năng mới">
+                        <span className="nav-new-sparkle" aria-hidden="true">✦</span>
+                        <span>NEW</span>
+                      </span>
+                    )}
                   </Link>
                 ))}
 
