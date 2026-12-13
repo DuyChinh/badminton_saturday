@@ -6,9 +6,9 @@ import api from '../api/axios';
 import MatchView from '../components/game/MatchView';
 import Leaderboard, { Avatar, TierBadge } from '../components/game/Leaderboard';
 import IdentityGate from '../components/game/IdentityGate';
-import ShopPanel from '../components/game/ShopPanel';
+import ShopPanel, { GearArt } from '../components/game/ShopPanel';
 import AthleteStage from '../components/game/AthleteStage';
-import { getGuest, registerGuest, guestHeaders } from '../game/guest';
+import { getGuest, registerGuest, clearGuest, guestHeaders } from '../game/guest';
 import { BOT_LEVELS, BOT_DAILY_CAP } from '../game/ai';
 import { FORMATS } from '../game/physics';
 import { connectGame, closeGame } from '../game/net';
@@ -118,6 +118,8 @@ export default function GamePage() {
   const [nickOpen, setNickOpen] = useState(false);
   // Shop: catalog for everyone, plus coins / owned / equipped for the current player.
   const [shop, setShop] = useState(null);
+  const [shirtOrder, setShirtOrder] = useState([]);
+  const [switchingShirt, setSwitchingShirt] = useState(false);
   const [inviteFilter, setInviteFilter] = useState('');
 
   // Fullscreen state + F11 hint
@@ -198,16 +200,30 @@ export default function GamePage() {
       .catch(() => {});
   }, []);
 
+  const reclaimRef = useRef(null);
+
   const loadMe = useCallback(() => {
     if (!hasPlayer) return;
     api
       .get('/game/me', { headers: guestHeaders(guestPlayer) })
       .then((r) => {
+        reclaimRef.current = null;
         setProfile(r.data.profile);
         setMyRank(r.data.rank);
         setRecent(r.data.recent || []);
       })
-      .catch(() => {});
+      .catch((err) => {
+        // If this browser holds a stale/merged guest token, auto-reclaim the unified profile by name once.
+        if (err?.response?.data?.code === 'GUEST_INVALID' && guestPlayer?.name && reclaimRef.current !== guestPlayer.token) {
+          reclaimRef.current = guestPlayer.token;
+          registerGuest(guestPlayer.name, { fresh: true })
+            .then((g) => setGuest(g))
+            .catch(() => {
+              clearGuest();
+              setGuest(null);
+            });
+        }
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasPlayer, guestPlayer?.token]);
 
@@ -248,6 +264,56 @@ export default function GamePage() {
     const r = await api.post('/game/shop/equip', { itemId, slot }, { headers: guestHeaders(guestPlayer) });
     setShop((cur) => (cur ? { ...cur, owned: r.data.owned || cur.owned, equipped: r.data.equipped } : cur));
     socketRef.current?.emit('me:refresh');
+  };
+
+  // Keep the 2 equipped shirts (Áo chính / Áo phụ) in a stable visual order on the Hub so toggling
+  // between them highlights the clicked shirt without jumping positions.
+  useEffect(() => {
+    const primary = shop?.equipped?.shirt;
+    const alt = shop?.equipped?.shirtAlt;
+    if (!primary || !alt || primary === alt) return;
+    setShirtOrder((prev) => {
+      if (prev.length === 2 && prev.includes(primary) && prev.includes(alt)) return prev;
+      return [primary, alt];
+    });
+  }, [shop?.equipped?.shirt, shop?.equipped?.shirtAlt]);
+
+  const hubShirts = useMemo(
+    () => shirtOrder.map((id) => catalog.get(id)).filter(Boolean),
+    [shirtOrder, catalog]
+  );
+
+  const selectPrimaryShirt = async (item) => {
+    if (!item || switchingShirt) return;
+    if (!hasPlayer) {
+      setGate({});
+      return;
+    }
+    const curPrimary = shop?.equipped?.shirt;
+    if (curPrimary === item.id) return;
+    const prevEquipped = shop?.equipped;
+    setSwitchingShirt(true);
+    // Optimistically swap so the 3D athlete puts on the chosen shirt immediately.
+    setShop((cur) => {
+      if (!cur?.equipped) return cur;
+      return {
+        ...cur,
+        equipped: {
+          ...cur.equipped,
+          shirt: item.id,
+          shirtAlt: cur.equipped.shirt === item.id ? cur.equipped.shirtAlt : cur.equipped.shirt,
+        },
+      };
+    });
+    try {
+      await equipItem(item.id, 'shirt');
+      toast.success(`Áo chính: ${item.name}`);
+    } catch (err) {
+      setShop((cur) => (cur ? { ...cur, equipped: prevEquipped } : cur));
+      toast.error(err?.response?.data?.message || 'Không đổi được áo chính');
+    } finally {
+      setSwitchingShirt(false);
+    }
   };
 
   // Connect to /game when we have a player (member or named guest).
@@ -421,7 +487,11 @@ export default function GamePage() {
     const pending = gate?.pending;
     setGuest(g);
     setGate(null);
-    toast.success(`Chào ${g.name}! Thành tích của bạn sẽ được lưu.`);
+    toast.success(
+      g.resumed
+        ? `Chào mừng ${g.name} quay lại! Đã tải lại hồ sơ của bạn.`
+        : `Chào ${g.name}! Thành tích của bạn sẽ được lưu.`
+    );
     if (pending) pending();
   };
 
@@ -796,6 +866,35 @@ export default function GamePage() {
           />
           <span className="hub-side-tile-label">Chọn Bot</span>
         </button>
+
+        {hubShirts.length === 2 && (
+          <div className="hub-jersey-card" role="group" aria-label="Chọn áo chính">
+            <span className="hub-jersey-title">Áo chính</span>
+            <div className="hub-jersey-grid">
+              {hubShirts.map((shirt) => {
+                const isPrimary = shop?.equipped?.shirt === shirt.id;
+                return (
+                  <button
+                    key={shirt.id}
+                    type="button"
+                    disabled={switchingShirt}
+                    onClick={() => selectPrimaryShirt(shirt)}
+                    aria-pressed={isPrimary}
+                    title={isPrimary ? `${shirt.name} (Đang là áo chính)` : `${shirt.name} — Bấm để đặt làm áo chính`}
+                    className={`hub-jersey-btn ${isPrimary ? 'is-primary' : ''}`}
+                  >
+                    <span className="hub-jersey-art">
+                      <GearArt item={shirt} size={42} />
+                    </span>
+                    <span className={`hub-jersey-tag ${isPrimary ? 'is-primary' : ''}`}>
+                      {isPrimary ? 'CHÍNH' : 'PHỤ'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </aside>
 
       {/* ===== FLOATING LIVE QUEUE / ROOM STATUS ABOVE BOTTOM DOCK ===== */}
@@ -984,7 +1083,7 @@ export default function GamePage() {
           title="Cửa hàng trang bị"
           subtitle="Dùng xu thắng trận để mua vợt, giày, áo, quần & thử trực tiếp 3D"
           icon={HUB_ICONS.shop}
-          maxWidth="max-w-5xl"
+          maxWidth="max-w-7xl"
           onClose={() => setModal(null)}
         >
           <ShopPanel

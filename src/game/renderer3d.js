@@ -25,6 +25,7 @@ import {
   SRGBColorSpace,
   RepeatWrapping,
   Vector3,
+  Quaternion,
   Matrix4,
   InstancedMesh,
   Object3D,
@@ -56,6 +57,8 @@ const v3 = (x, y, z) => new Vector3(x, y, z);
 
 const UP = v3(0, 1, 0);
 const tD = new Vector3();
+const tHandPos = new Vector3();
+const tHandQuat = new Quaternion();
 
 function textTexture(w, h, draw) {
   const c = document.createElement('canvas');
@@ -638,18 +641,38 @@ export class Renderer3D {
     this.glow.visible = visible;
     this.shadow.visible = visible;
     if (!visible) return;
-    const z = sh.z ?? 0;
-    this.shuttle.position.set(sh.x, sh.y + 0.01, z);
-    const sp = Math.hypot(sh.vx, sh.vy, sh.vz ?? 0);
-    if (engine.phase === 'serve' && !frame) this.shuttle.quaternion.setFromUnitVectors(UP, UP);
-    else if (sp > 0.2) {
-      tD.set(-sh.vx, -sh.vy, -(sh.vz ?? 0)).divideScalar(sp);
-      this.shuttle.quaternion.setFromUnitVectors(UP, tD);
+    let sx = sh.x;
+    let sy = sh.y;
+    let sz = sh.z ?? 0;
+
+    // During SERVE_READY, lock shuttlecock directly to the server's left-hand bone (Player & Bot)
+    // and feed the exact world release coordinates back to the engine so swing contact has zero snap.
+    if (engine.phase === 'serve' && !frame) {
+      const srvIdx = engine.score.server;
+      const srvRig = this.athletes[srvIdx];
+      if (srvRig?.getLeftHandShuttleTransform(tHandPos, tHandQuat, this.shuttle.scale.x)) {
+        this.shuttle.position.copy(tHandPos);
+        this.shuttle.quaternion.copy(tHandQuat);
+        sx = tHandPos.x;
+        sy = tHandPos.y;
+        sz = tHandPos.z;
+        engine.setServeHandPos?.(srvIdx, tHandPos.x, tHandPos.y - 0.01, tHandPos.z);
+      } else {
+        this.shuttle.position.set(sx, sy + 0.01, sz);
+        this.shuttle.quaternion.setFromUnitVectors(UP, UP);
+      }
+    } else {
+      this.shuttle.position.set(sx, sy + 0.01, sz);
+      const sp = Math.hypot(sh.vx, sh.vy, sh.vz ?? 0);
+      if (sp > 0.2) {
+        tD.set(-sh.vx, -sh.vy, -(sh.vz ?? 0)).divideScalar(sp);
+        this.shuttle.quaternion.setFromUnitVectors(UP, tD);
+      }
     }
     this.glow.position.copy(this.shuttle.position);
-    this.shadow.position.set(sh.x, 0.013, z);
-    this.shadow.material.opacity = clamp(0.5 - sh.y * 0.05, 0.12, 0.5);
-    this.shadow.scale.setScalar(1 + sh.y * 0.12);
+    this.shadow.position.set(sx, 0.013, sz);
+    this.shadow.material.opacity = clamp(0.5 - sy * 0.05, 0.12, 0.5);
+    this.shadow.scale.setScalar(1 + sy * 0.12);
 
     // trail
     const pos = this.trailGeo.attributes.position.array;

@@ -62,7 +62,7 @@ export default function IdentityGate({ rename, initialName = '', onSubmit, onClo
           {error && <div className="mt-2 text-sm text-danger">{error}</div>}
           {!rename && (
             <p className="mt-2 text-xs text-muted leading-relaxed">
-              Kết quả, hạng và chuỗi thắng của bạn vẫn được lưu và lên bảng xếp hạng (kèm nhãn “Khách”). Khách chưa gộp được sang tài khoản CLB sau này.
+              Kết quả, hạng và xu được lưu theo tên của bạn (kèm nhãn “Khách”). Nhập lại đúng tên đó trên máy khác sẽ tự vào lại cùng 1 hồ sơ.
             </p>
           )}
           <div className="mt-4 flex gap-2">

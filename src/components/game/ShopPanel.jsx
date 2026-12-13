@@ -410,8 +410,45 @@ function ShirtArt({ color, accent, accent2, pattern, collar, brand, id }) {
       <path d={silhouette} fill={`url(#${id}-body)`} />
 
       <g clipPath={`url(#${id}-clip)`}>
-        {/* Sublimated jersey artwork matching the 3D athlete's actual dragon/flame jersey! */}
-        {(pattern === 'kim-phuong' || pattern === 'hoa-phuong') ? (
+        {/* Distinct Pro Badminton Jersey Geometric Patterns — ZERO cartoon S-curve! */}
+        {pattern === 'diagonal' && (
+          <>
+            <path d="M12 86 L98 26 L112 38 L26 100 Z" fill={`url(#${id}-accent)`} opacity="0.28" />
+            <path d="M18 96 L104 36 L110 43 L24 103 Z" fill={accent} opacity="0.72" />
+            <path d="M26 104 L108 46 L112 50 L30 108 Z" fill={sec} opacity="0.75" />
+          </>
+        )}
+        {pattern === 'chevron' && (
+          <>
+            <path d="M28 48 L60 70 L92 48 L92 59 L60 81 L28 59 Z" fill={accent} opacity="0.82" />
+            <path d="M28 65 L60 87 L92 65 L92 73 L60 95 L28 73 Z" fill={sec} opacity="0.58" />
+            <path d="M28 36 L60 58 L92 36 L92 41 L60 63 L28 41 Z" fill={accent} opacity="0.32" />
+          </>
+        )}
+        {pattern === 'wave' && (
+          <>
+            <path d="M14 68 Q38 52 62 66 T108 58 L108 108 L14 108 Z" fill={accent} opacity="0.24" />
+            <path d="M14 76 Q42 60 66 74 T108 66 L108 79 Q66 87 42 73 T14 87 Z" fill={`url(#${id}-accent)`} opacity="0.78" />
+            <path d="M14 89 Q44 75 70 87 T108 81 L108 89 Q70 95 44 83 T14 95 Z" fill={sec} opacity="0.62" />
+          </>
+        )}
+        {pattern === 'geo' && (
+          <>
+            <polygon points="34,20 74,20 50,62 34,48" fill={accent} opacity="0.18" />
+            <polygon points="62,56 96,36 96,74 72,88" fill={accent} opacity="0.48" />
+            <polygon points="34,74 68,54 88,106 34,106" fill={sec} opacity="0.26" />
+            <path d="M34 74 L92 40" stroke={accent} strokeWidth="2.4" opacity="0.88" />
+            <path d="M38 80 L94 47" stroke={sec} strokeWidth="1.2" opacity="0.82" />
+          </>
+        )}
+        {(pattern === 'lightning' || pattern === 'thunderbolt') && (
+          <>
+            <path d="M74 20 L48 56 L62 56 L42 104 L76 50 L62 50 Z" fill={`url(#${id}-accent)`} opacity="0.72" />
+            <path d="M84 26 L62 56 L72 56 L54 102" fill="none" stroke={sec} strokeWidth="2" opacity="0.85" />
+            <path d="M36 28 L52 46 L36 62 Z" fill={accent} opacity="0.24" />
+          </>
+        )}
+        {(pattern === 'kim-phuong' || pattern === 'hoa-phuong') && (
           <>
             {pattern === 'kim-phuong' && (
               <path d="M14 18 L106 18 L106 44 Q60 54 14 44 Z" fill="#F8FAFC" />
@@ -423,84 +460,94 @@ function ShirtArt({ color, accent, accent2, pattern, collar, brand, id }) {
             <path d="M60 44 L57 62 L60 98 L63 62 Z" fill={accent} />
             <path d="M59 68 Q52 82 48 96 M61 68 Q68 82 72 96" stroke={sec} strokeWidth="1.6" strokeLinecap="round" fill="none" />
           </>
-        ) : pattern === 'long-phuong' ? (
+        )}
+        {pattern === 'bach-ho' && (
           <>
-            <path d="M46 94 C60 88 58 72 48 64 C40 58 44 46 56 44" fill="none" stroke={accent} strokeWidth="4.6" strokeLinecap="round" />
-            <path d="M66 56 Q76 42 82 46 Q78 56 68 62 Z" fill={accent} opacity="0.9" />
-            <path d="M68 54 Q62 44 58 46 Q62 54 66 58 Z" fill={sec} opacity="0.85" />
-            <path d="M67 58 Q70 76 74 92" stroke={accent} strokeWidth="1.5" strokeLinecap="round" fill="none" />
+            <path d="M35 42 L56 50 L44 55 L35 50 Z" fill={accent} opacity="0.88" />
+            <path d="M35 58 L54 67 L43 71 L35 66 Z" fill={sec} opacity="0.82" />
+            <path d="M85 40 L63 51 L75 55 L85 48 Z" fill={accent} opacity="0.88" />
+            <path d="M85 56 L62 69 L75 72 L85 64 Z" fill={accent} opacity="0.74" />
+            <path d="M84 74 L66 86 L77 88 L84 82 Z" fill={sec} opacity="0.78" />
           </>
-        ) : pattern === 'bach-ho' ? (
+        )}
+        {pattern === 'prism' && (
           <>
-            <path d="M35 42 L56 50 L44 55 L35 50 Z" fill={accent} opacity="0.85" />
-            <path d="M35 58 L54 67 L43 71 L35 66 Z" fill={sec} opacity="0.8" />
-            <path d="M85 40 L63 51 L75 55 L85 48 Z" fill={accent} opacity="0.85" />
-            <path d="M85 56 L62 69 L75 72 L85 64 Z" fill={accent} opacity="0.72" />
-            <path d="M84 74 L66 86 L77 88 L84 82 Z" fill={sec} opacity="0.75" />
+            <polygon points="36,36 60,26 52,58" fill={accent} opacity="0.34" />
+            <polygon points="60,26 84,42 52,58" fill={accent} opacity="0.54" />
+            <polygon points="36,68 52,58 64,86 36,96" fill={accent} opacity="0.46" />
+            <polygon points="52,58 84,42 84,78 64,86" fill={accent} opacity="0.66" />
+            <polygon points="36,84 54,104 36,104" fill={sec} opacity="0.56" />
+            <polygon points="84,74 84,104 64,98" fill={sec} opacity="0.66" />
           </>
-        ) : pattern === 'prism' ? (
+        )}
+        {pattern === 'kinetic' && (
           <>
-            <polygon points="36,36 60,26 52,58" fill={accent} opacity="0.32" />
-            <polygon points="60,26 84,42 52,58" fill={accent} opacity="0.52" />
-            <polygon points="36,68 52,58 64,86 36,96" fill={accent} opacity="0.45" />
-            <polygon points="52,58 84,42 84,78 64,86" fill={accent} opacity="0.65" />
-            <polygon points="36,84 54,104 36,104" fill={sec} opacity="0.55" />
-            <polygon points="84,74 84,104 64,98" fill={sec} opacity="0.65" />
+            <path d="M36 44 L54 54 L46 60 L36 52 Z" fill={sec} opacity="0.38" />
+            <path d="M84 44 L66 54 L74 60 L84 52 Z" fill={sec} opacity="0.38" />
+            <path d="M36 68 L52 78 L46 104 L36 104 Z" fill={accent} opacity="0.48" />
+            <path d="M84 68 L68 78 L74 104 L84 104 Z" fill={accent} opacity="0.48" />
+            <path d="M44 104 L50 72 M76 104 L70 72" stroke={accent} strokeWidth="2" />
           </>
-        ) : pattern === 'thunderbolt' ? (
+        )}
+        {pattern === 'solar-wave' && (
           <>
-            <path d="M72 22 L50 56 L63 56 L45 104 L76 50 L62 50 Z" fill={accent} opacity="0.85" />
-            <path d="M76 26 L56 56 L66 56 L50 98" fill="none" stroke={sec} strokeWidth="2.2" />
+            <path d="M34 62 Q60 48 86 62 L86 106 L34 106 Z" fill={accent} opacity="0.88" />
+            <path d="M34 54 Q60 42 86 54" fill="none" stroke={sec} strokeWidth="2" opacity="0.72" />
+            <path d="M34 62 Q60 50 86 62" fill="none" stroke={sec} strokeWidth="1.6" opacity="0.56" />
+            <path d="M34 70 Q60 58 86 70" fill="none" stroke={sec} strokeWidth="1.2" opacity="0.42" />
           </>
-        ) : pattern === 'cyber-pulse' ? (
+        )}
+        {pattern === 'ink-wash' && (
+          <>
+            <path d="M35 88 Q52 68 74 52 Q64 78 44 102 Z" fill={accent} opacity="0.78" />
+            <path d="M36 74 Q48 64 58 58" stroke={accent} strokeWidth="3.5" strokeLinecap="round" opacity="0.55" />
+            <path d="M35 58 L46 66 L39 74 Z" fill={sec} opacity="0.9" />
+            <path d="M85 78 L74 88 L85 96 Z" fill={sec} opacity="0.85" />
+          </>
+        )}
+        {pattern === 'cyber-pulse' && (
           <>
             <rect x="34" y="64" width="52" height="40" fill={accent} opacity="0.22" />
             <path d="M34 62 L44 62 L48 50 L53 74 L58 42 L63 78 L68 52 L73 68 L77 62 L86 62" fill="none" stroke={sec} strokeWidth="2.2" strokeLinejoin="round" />
             <path d="M34 66 L44 66 L48 56 L53 76 L58 48 L63 80 L68 58 L73 70 L77 66 L86 66" fill="none" stroke={accent} strokeWidth="1.5" opacity="0.85" />
           </>
-        ) : (
-          /* Default WYSIWYG Coiled Eastern Dragon + Flame Trim matching the exact 3D athlete jersey! */
+        )}
+        {pattern === 'jade-horizon' && (
           <>
-            {/* Lower flame sweep matching 3D jersey hem */}
-            <path d="M36 92 Q48 80 58 90 Q68 78 84 90 L84 105 L36 105 Z" fill={accent} opacity="0.34" />
-            <path d="M40 97 Q52 86 62 95 Q72 86 82 96 L82 105 L40 105 Z" fill={sec} opacity="0.42" />
-            {/* Shoulder flame wisp on viewer's right (left shoulder of athlete) */}
-            <path d="M74 22 Q86 30 98 38 L92 48 Q82 38 74 34 Z" fill={sec} opacity="0.55" />
-            {/* Coiled Eastern Dragon rising up the chest (accent2 primary body + accent spine outline) */}
-            <path
-              d="M52 97 C76 91 77 73 59 67 C43 61 45 45 63 40 C73 37 75 29 65 26"
-              fill="none"
-              stroke={accent}
-              strokeWidth="7.2"
-              strokeLinecap="round"
-              opacity="0.92"
-            />
-            <path
-              d="M52 97 C76 91 77 73 59 67 C43 61 45 45 63 40 C73 37 75 29 65 26"
-              fill="none"
-              stroke={sec}
-              strokeWidth="4.2"
-              strokeLinecap="round"
-            />
-            <path
-              d="M52 97 C76 91 77 73 59 67 C43 61 45 45 63 40 C73 37 75 29 65 26"
-              fill="none"
-              stroke="#FEF08A"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeDasharray="2.5 3"
-              opacity="0.85"
-            />
-            {/* Dragon head, horns & whiskers */}
-            <path d="M62 23.5 L55 26 L61 31.5 L70 28 Z" fill={sec} stroke={accent} strokeWidth="0.9" />
-            <path d="M67 23.5 L74 19.5 M69 27 L76 24.5" stroke="#FEF08A" strokeWidth="1.2" strokeLinecap="round" />
-            <circle cx="62" cy="26.5" r="1.1" fill="#FEF08A" />
+            <path d="M36 52 L54 70 L46 104 L36 104 Z" fill={sec} opacity="0.85" />
+            <path d="M84 52 L66 70 L74 104 L84 104 Z" fill={sec} opacity="0.85" />
+            <path d="M36 52 L54 70 L46 104 M84 52 L66 70 L74 104" fill="none" stroke={accent} strokeWidth="1.8" />
+          </>
+        )}
+        {pattern === 'aero-frost' && (
+          <>
+            <polygon points="36,36 72,28 48,66" fill={accent} opacity="0.45" />
+            <polygon points="84,40 52,66 84,82" fill={accent} opacity="0.58" />
+            <polygon points="36,78 66,64 56,104 36,104" fill={sec} opacity="0.28" />
+            <path d="M38 68 L82 42 M42 84 L82 62" stroke="#FFFFFF" strokeWidth="1.8" opacity="0.85" />
+          </>
+        )}
+        {/* Sharp athletic flame & geometric scale shards for Dragon / Long Phượng / Starter Club kits */}
+        {(!pattern || pattern === 'hoa-long' || pattern === 'thanh-long' || pattern === 'long-phuong' || pattern === 'xich-long' || pattern === 'hac-long' || pattern === 'dragon') && (
+          <>
+            {/* Crisp layered flame-wing shards rising diagonally from lower-left hem to right shoulder */}
+            <polygon points="36,104 66,58 84,46 84,78 56,104" fill={accent} opacity="0.32" />
+            <polygon points="44,104 72,62 84,54 84,68 58,104" fill={`url(#${id}-accent)`} opacity="0.82" />
+            <polygon points="36,92 58,68 64,74 42,104 36,104" fill={sec} opacity="0.65" />
+            <path d="M40 94 L82 46" stroke={sec} strokeWidth="2.2" opacity="0.88" />
+            <path d="M50 100 L84 62" stroke={accent} strokeWidth="1.8" opacity="0.85" />
+            {/* Shoulder speed slash */}
+            <path d="M76 22 L98 38 L92 46 L72 30 Z" fill={sec} opacity="0.58" />
           </>
         )}
 
-        {/* Side athletic panels (matching 3D model's bold crimson/accent flank strips) */}
-        <path d="M35 48 Q41 72 37 104 L33 104 L33 48 Z" fill={accent} opacity="0.95" />
-        <path d="M85 48 Q79 72 83 104 L87 104 L87 48 Z" fill={accent} opacity="0.95" />
+        {/* Raglan shoulder accent panels */}
+        <path d="M14 38 L38 22 L45 25 L23 47 Z" fill={accent} opacity="0.86" />
+        <path d="M106 38 L82 22 L75 25 L97 47 Z" fill={accent} opacity="0.86" />
+
+        {/* Side athletic contour panels */}
+        <path d="M35 50 Q41 74 37 104 L33 104 L33 50 Z" fill={accent} opacity="0.95" />
+        <path d="M85 50 Q79 74 83 104 L87 104 L87 50 Z" fill={accent} opacity="0.95" />
 
         {/* Sleeve cuffs */}
         <path d="M13 39 L25 57 L29.5 54.5 L17.5 36.5 Z" fill={accent} />
@@ -533,8 +580,8 @@ function ShirtArt({ color, accent, accent2, pattern, collar, brand, id }) {
         </>
       )}
 
-      {/* Brand logo on athlete's right chest (viewer's left) */}
-      <BrandEmblem brand={brand} x={48.5} y={42.5} scale={0.92} ink={pattern === 'kim-phuong' ? '#0B3D91' : logoInk} accent={logoAccent} withText />
+      {/* Compact brand logo on left chest (viewer's right) */}
+      <BrandEmblem brand={brand} x={71.5} y={42.5} scale={0.84} ink={pattern === 'kim-phuong' ? '#0B3D91' : logoInk} accent={logoAccent} withText />
 
       {/* Subtle hem tag on opposite side */}
       <rect x="41" y="94" width="6.5" height="2.4" rx="1" fill={accent} opacity="0.85" />
@@ -668,14 +715,14 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
   let button;
   if (state === 'equipped') {
     button = (
-      <button type="button" className="shop-btn shop-btn-equipped" disabled>
-        {item.type === 'shirt' ? '✓ Áo chính (Sân nhà)' : '✓ Đang dùng'}
+      <button type="button" className="shop-btn shop-btn-equipped" disabled title={item.type === 'shirt' ? 'Áo chính (Sân nhà)' : 'Đang sử dụng'}>
+        {item.type === 'shirt' ? '✓ Áo chính' : '✓ Đang dùng'}
       </button>
     );
   } else if (state === 'equipped-alt') {
     button = (
       <button type="button" className="btn-secondary shop-btn" disabled={busy} onClick={() => onEquip(item, 'shirt')}>
-        {busy ? 'Đang đổi…' : 'Đặt làm Áo chính'}
+        {busy ? 'Đang đổi…' : 'Chọn Áo chính'}
       </button>
     );
   } else if (state === 'owned') {
@@ -931,7 +978,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
         </div>
       </div>
 
-      <div className="mt-4 grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)] lg:items-start">
+      <div className="mt-4 grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
       <aside className="shop-fitting lg:sticky lg:top-[92px]">
         <div className="shop-fitting-stage">
           <AthleteStage looks={looks} names={[playerName || 'Bạn']} colors={['#10B981']} pose={pose} draggable />

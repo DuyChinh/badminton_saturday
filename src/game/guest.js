@@ -17,13 +17,14 @@ export function clearGuest() {
   localStorage.removeItem(KEY);
 }
 
-// Creates the guest, or renames the existing one. Throws an Error with a Vietnamese message.
-export async function registerGuest(name) {
-  const old = getGuest();
+// Creates the guest, resumes an existing guest with the same name, or renames the current one.
+// Throws an Error with a Vietnamese message.
+export async function registerGuest(name, { fresh = false } = {}) {
+  const old = fresh ? null : getGuest();
   try {
     const res = await api.post('/game/guest', { name }, old ? { headers: { 'X-Game-Guest': old.token } } : undefined);
-    const g = { token: res.data.token, id: res.data.guest.id, name: res.data.guest.name };
-    localStorage.setItem(KEY, JSON.stringify(g));
+    const g = { token: res.data.token, id: res.data.guest.id, name: res.data.guest.name, resumed: !!res.data.resumed };
+    localStorage.setItem(KEY, JSON.stringify({ token: g.token, id: g.id, name: g.name }));
     return g;
   } catch (err) {
     throw new Error(err.response?.data?.message || 'Không tạo được hồ sơ, thử lại nhé');

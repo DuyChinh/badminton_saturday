@@ -107,6 +107,7 @@ export class Engine {
     this.players = [makePlayer(0), makePlayer(1)];
     this.inputs = [newInput(), newInput()];
     this.shuttle = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, active: false, landed: false, net: false, tick: 0, lastHitter: null, serve: false, serveTarget: null, shot: null, seq: 0, predict: null };
+    this.serveHandPos = [null, null]; // live world position of each player's left hand bone during serve ready
     this.trail = [];
     this.score = createScore(format, firstServer);
     this.courts = null;
@@ -181,6 +182,18 @@ export class Engine {
     this.players[idx].gear = gear || null;
   }
 
+  // Sync live world-space coordinates from the server's 3D left-hand bone so release matches 1:1 with zero snap
+  setServeHandPos(idx, x, y, z) {
+    if (idx !== 0 && idx !== 1) return;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
+    this.serveHandPos[idx] = { x, y, z };
+    if (this.phase === 'serve' && this.score.server === idx) {
+      this.shuttle.x = x;
+      this.shuttle.y = y;
+      this.shuttle.z = z;
+    }
+  }
+
   canRevive(idx) {
     return !this.score.over && this.phase !== 'rally' && !this.revived.has(`${idx}:${this.score.history.length}`);
   }
@@ -203,6 +216,7 @@ export class Engine {
     this.courts = serviceCourts(server, this.score.points[server]);
     this.phase = 'serve';
     this.phaseT = 0;
+    this.serveHandPos = [null, null];
     this.replay = null;
     this.rallyHits = 0;
     const s = this.shuttle;
@@ -236,7 +250,7 @@ export class Engine {
   applyRemoteHit(h, forwardTicks) {
     const s = this.shuttle;
     const p = this.players[1];
-    p.swing = { t: P.sweet, kind: h.kind || 'power', hit: true, style: h.style || (h.y > 1.9 ? 'over' : 'under') };
+    p.swing = { t: P.sweet, kind: h.kind || 'power', hit: true, style: h.style || (h.y > 1.9 ? 'over' : 'under'), serve: !!h.serve };
     Object.assign(s, { x: h.x, y: h.y, z: h.z, vx: h.vx, vy: h.vy, vz: h.vz, active: true, landed: false, net: false, tick: 0, lastHitter: 1, serve: !!h.serve, shot: h.shot, seq: h.seq });
     s.serveTarget = h.serve ? this.courts?.targetSign ?? null : null;
     this.trail = [];
@@ -316,9 +330,16 @@ export class Engine {
     const s = this.shuttle;
     if (this.phase === 'serve') {
       const srv = this.players[this.score.server];
-      s.x = srv.x + srv.dir * 0.42;
-      s.y = 0.95;
-      s.z = srv.z + rightSign(srv.idx) * 0.18;
+      const hp = this.serveHandPos[srv.idx];
+      if (hp) {
+        s.x = hp.x;
+        s.y = hp.y;
+        s.z = hp.z;
+      } else {
+        s.x = srv.x + srv.dir * 0.485;
+        s.y = 0.966;
+        s.z = srv.z + rightSign(srv.idx) * 0.04;
+      }
     }
 
     if (s.active && !s.landed) {
@@ -422,7 +443,7 @@ export class Engine {
     } else if ((wantsPower || wantsSoft) && p.cd <= 0) {
       const kind = wantsPower ? 'power' : 'soft';
       if (this.phase === 'serve' && this.score.server === p.idx) {
-        p.swing = { t: P.sweet, kind, hit: true, style: 'under' };
+        p.swing = { t: P.sweet, kind, hit: true, style: 'under', serve: true };
         this.doServe(p, kind, inp);
       } else if (this.phase !== 'serve' && this.phase !== 'countdown') {
         const s = this.shuttle;
@@ -509,9 +530,16 @@ export class Engine {
   doServe(p, kind, inp) {
     const s = this.shuttle;
     const c = this.courts;
-    s.x = p.x + p.dir * 0.42;
-    s.y = 0.95;
-    s.z = p.z + rightSign(p.idx) * 0.18;
+    const hp = this.serveHandPos[p.idx];
+    if (hp) {
+      s.x = hp.x;
+      s.y = Math.max(0.45, Math.min(1.55, hp.y));
+      s.z = hp.z;
+    } else {
+      s.x = p.x + p.dir * 0.485;
+      s.y = 0.966;
+      s.z = p.z + rightSign(p.idx) * 0.04;
+    }
     const shot = kind === 'soft' ? 'serveShort' : 'serveHigh';
     // Serve into the diagonal court: toward the sideline or the centre line.
     let aimZ = inp.aimZ;

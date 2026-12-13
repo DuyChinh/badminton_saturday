@@ -50,9 +50,14 @@ const SWING_TOTAL_S = SWING_PREP_S + SWING_HIT_S + SWING_RECOVER_S; // 0.47s
 // Reusable scratch math objects (zero per-frame allocations)
 const vTmp = new Vector3();
 const vTmp2 = new Vector3();
+const vHandOff = new Vector3();
+const vShUp = new Vector3();
 const qDelta = new Quaternion();
 const qLocal = new Quaternion();
+const qHandWorld = new Quaternion();
 const eDelta = new Euler(0, 0, 0, 'YXZ');
+// Calibrated local rotation from mixamorigLeftHandIndex1 -> shuttlecock (+Y = feathers up/forward, cork tilted slightly down toward racket)
+const Q_HAND_TO_SHUTTLE = new Quaternion(0.5557, -0.1771, -0.6073, -0.5394).normalize();
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (dt, rate) => 1 - Math.exp(-Math.max(0, dt) * rate);
@@ -158,14 +163,17 @@ function buildRegionMask(fbx) {
     const cy = (pos.getY(a) + pos.getY(b) + pos.getY(d)) / 3;
 
     let fill = null;
+    let dilate = 1.5;
     if (cy >= 0.015 && cy <= 0.345 && Math.abs(cx) < 0.168) {
       fill = '#FF0000'; // 1 = SHIRT (torso + short sleeves)
-    } else if (cy >= -0.195 && cy < 0.015 && Math.abs(cx) < 0.175) {
-      fill = '#00FF00'; // 2 = SHORTS
-    } else if (cy < -0.422) {
+    } else if (cy >= -0.156 && cy < 0.015 && Math.abs(cx) < 0.142) {
+      fill = '#00FF00'; // 2 = SHORTS (strict hard-edge cutoff right at shorts hem, zero thigh skin!)
+      dilate = 0;
+    } else if (cy < -0.425) {
       fill = '#0000FF'; // 3 = SHOES
-    } else if ((cy >= 0.428 && cy <= 0.482) || (cy >= 0.030 && cy <= 0.115 && cx < -0.165)) {
+    } else if ((cy >= 0.432 && cy <= 0.480) || (cy >= 0.032 && cy <= 0.112 && cx < -0.168)) {
       fill = '#FFFF00'; // 4 = HEADBAND / WRISTBAND
+      dilate = 0;
     }
     if (!fill) return;
 
@@ -177,15 +185,17 @@ function buildRegionMask(fbx) {
     const v2 = uv.getY(d) * MASK_SIZE;
 
     g.fillStyle = fill;
-    g.strokeStyle = fill;
-    g.lineWidth = 2; // tiny dilation prevents UV seam fringes
     g.beginPath();
     g.moveTo(u0, v0);
     g.lineTo(u1, v1);
     g.lineTo(u2, v2);
     g.closePath();
     g.fill();
-    g.stroke();
+    if (dilate > 0) {
+      g.strokeStyle = fill;
+      g.lineWidth = dilate;
+      g.stroke();
+    }
   };
 
   fbx.traverse((o) => {
@@ -360,32 +370,57 @@ function getDynamicKitTexture(tpl, opts) {
       const minC = Math.min(r, gr, b);
       const chroma = maxC - minC;
 
-      // Skin guard: warm tan skin pixels near neck/sleeve hem stay untouched
-      const isSkin = r > 110 && r < 238 && gr > 72 && gr < 192 && b > 52 && b < 155 && r > gr * 1.12 && r < gr * 1.56 && gr > b * 1.08 && chroma > 24;
-      const isCrimson = r > 65 && r > gr * 1.48 && r > b * 1.58 && chroma > 32;
-      const isOrangeGold = r > 135 && gr > 58 && b < 95 && r > gr * 1.08 && chroma > 65;
-      const isWhiteFabric = !isSkin && !isCrimson && !isOrangeGold && minC > 105 && chroma < 48;
+      // Strict skin-tone guard (includes bright skin AND shadowed inner-thigh/arm skin!)
+      // Warm skin always satisfies R > G > B with moderate R/G ratio (1.08..1.52) and G/B ratio (1.06..1.65)
+      const isSkin =
+        r > 78 && r < 242 &&
+        gr > 50 && gr < 200 &&
+        b > 35 && b < 168 &&
+        r > gr * 1.08 && r < gr * 1.52 &&
+        gr > b * 1.05 && gr < b * 1.68 &&
+        chroma > 18;
+      // Original crimson/maroon fabric on shorts, collar, flanks, headband, wristband (distinctly redder than skin!)
+      const isCrimson =
+        !isSkin &&
+        r > 42 &&
+        r > gr * 1.46 &&
+        r > b * 1.54 &&
+        chroma > 22;
+      // Original fiery orange/yellow/gold dragon & flame motif (broader capture so no stray yellow stays on recolored shirts)
+      const isOrangeGold =
+        !isSkin &&
+        !isCrimson &&
+        r > 118 &&
+        gr > 52 &&
+        b < 118 &&
+        r > b * 1.38 &&
+        gr > b * 1.12 &&
+        chroma > 38;
+      const isWhiteFabric = !isSkin && !isCrimson && !isOrangeGold && minC > 98 && chroma < 52;
 
       if (zone === 1 && sCol && !isSkin) {
-        // SHIRT REGION: recolor base fabric, crimson collar/trim, and dragon motif!
-        if (isOrangeGold && sAcc2) {
-          const [rr, rg, rb] = shadeCloth(sAcc2, luma / 155, 0.12);
+        // SHIRT REGION: recolor base fabric, crimson trim, and orange/gold motif cleanly with zero stray colors!
+        if (isOrangeGold && (sAcc2 || sAcc)) {
+          const [rr, rg, rb] = shadeCloth(sAcc2 || sAcc, luma / 155, 0.10);
           nr = rr; ng = rg; nb = rb;
         } else if (isCrimson && sAcc) {
-          const [rr, rg, rb] = shadeCloth(sAcc, r / 145, 0.10);
+          const [rr, rg, rb] = shadeCloth(sAcc, r / 145, 0.08);
           nr = rr; ng = rg; nb = rb;
-        } else if (isWhiteFabric || chroma < 62) {
+        } else if (isWhiteFabric || chroma < 68) {
           const [rr, rg, rb] = shadeCloth(sCol, luma / 225, 0.06);
           nr = rr; ng = rg; nb = rb;
         }
       } else if (zone === 2 && shCol && !isSkin) {
-        // SHORTS REGION: recolor crimson shorts cloth + flame trim
+        // SHORTS REGION: STRICTLY recolor ONLY original crimson shorts fabric & hem flame — NEVER touch thigh skin!
         if (isOrangeGold && shAcc) {
-          const [rr, rg, rb] = shadeCloth(shAcc, luma / 150, 0.12);
+          const [rr, rg, rb] = shadeCloth(shAcc, luma / 150, 0.10);
           nr = rr; ng = rg; nb = rb;
-        } else if (isCrimson || isWhiteFabric || luma < 155) {
-          const norm = isCrimson ? r / 135 : luma / 170;
-          const [rr, rg, rb] = shadeCloth(shCol, norm, 0.08);
+        } else if (isCrimson || (r > 32 && r > gr * 1.38 && r > b * 1.42 && gr < 68 && b < 62)) {
+          const [rr, rg, rb] = shadeCloth(shCol, r / 128, 0.06);
+          nr = rr; ng = rg; nb = rb;
+        } else if (isWhiteFabric && minC > 175 && chroma < 24) {
+          // Small white logo patch on shorts hem
+          const [rr, rg, rb] = shadeCloth(shAcc || shCol, luma / 220, 0.08);
           nr = rr; ng = rg; nb = rb;
         }
       } else if (zone === 3 && fCol) {
@@ -669,10 +704,26 @@ const BONE_ALIASES = {
   rightArm: ['rightarm'],
   rightForeArm: ['rightforearm'],
   rightHand: ['righthand'],
+  rightHandIndex1: ['righthandindex1'],
+  rightHandIndex2: ['righthandindex2'],
+  rightHandIndex3: ['righthandindex3'],
+  rightHandMiddle1: ['righthandmiddle1'],
+  rightHandMiddle2: ['righthandmiddle2'],
+  rightHandMiddle3: ['righthandmiddle3'],
+  rightHandRing1: ['righthandring1'],
+  rightHandRing2: ['righthandring2'],
+  rightHandRing3: ['righthandring3'],
+  rightHandPinky1: ['righthandpinky1'],
+  rightHandPinky2: ['righthandpinky2'],
+  rightHandPinky3: ['righthandpinky3'],
+  rightHandThumb1: ['righthandthumb1'],
+  rightHandThumb2: ['righthandthumb2'],
+  rightHandThumb3: ['righthandthumb3'],
   leftShoulder: ['leftshoulder'],
   leftArm: ['leftarm'],
   leftForeArm: ['leftforearm'],
   leftHand: ['lefthand'],
+  leftHandIndex1: ['lefthandindex1'],
   rightUpLeg: ['rightupleg'],
   rightLeg: ['rightleg'],
   rightFoot: ['rightfoot'],
@@ -720,6 +771,49 @@ function bindSkeletonData(model) {
     }
   }
   return { bones, rest };
+}
+
+// Right-hand closed grip finger curl specs (in mixamorigRightHand anatomical space: +X = thumb, +Y = fingers, +Z = inner palm)
+// Positive rotation around +X curls fingers smoothly from +Y INTO +Z (inner palm) to wrap tightly around the white grip.
+const RIGHT_GRIP_FINGERS = [
+  // 4 main fingers: proximal ~88-90°, middle ~76°, distal ~45° to wrap snugly around the palm socket
+  { key: 'rightHandIndex1', axis: [1, 0, 0], angle: 88 * MathUtils.DEG2RAD },
+  { key: 'rightHandIndex2', axis: [1, 0, 0], angle: 76 * MathUtils.DEG2RAD },
+  { key: 'rightHandIndex3', axis: [1, 0, 0], angle: 45 * MathUtils.DEG2RAD },
+  { key: 'rightHandMiddle1', axis: [1, 0, 0], angle: 90 * MathUtils.DEG2RAD },
+  { key: 'rightHandMiddle2', axis: [1, 0, 0], angle: 78 * MathUtils.DEG2RAD },
+  { key: 'rightHandMiddle3', axis: [1, 0, 0], angle: 45 * MathUtils.DEG2RAD },
+  { key: 'rightHandRing1', axis: [1, 0, 0], angle: 90 * MathUtils.DEG2RAD },
+  { key: 'rightHandRing2', axis: [1, 0, 0], angle: 78 * MathUtils.DEG2RAD },
+  { key: 'rightHandRing3', axis: [1, 0, 0], angle: 45 * MathUtils.DEG2RAD },
+  { key: 'rightHandPinky1', axis: [1, 0, 0], angle: 90 * MathUtils.DEG2RAD },
+  { key: 'rightHandPinky2', axis: [1, 0, 0], angle: 78 * MathUtils.DEG2RAD },
+  { key: 'rightHandPinky3', axis: [1, 0, 0], angle: 45 * MathUtils.DEG2RAD },
+  // Thumb: adduct & curl across the opposite side of the grip to lock it in
+  { key: 'rightHandThumb1', axis: [0.35, 0.72, 0.60], angle: 50 * MathUtils.DEG2RAD },
+  { key: 'rightHandThumb2', axis: [0.50, 0.30, 0.81], angle: 45 * MathUtils.DEG2RAD },
+  { key: 'rightHandThumb3', axis: [0.55, 0.20, 0.81], angle: 35 * MathUtils.DEG2RAD },
+];
+
+function computeRightGripQuaternions(bones, rest) {
+  const rhRest = rest.rightHand;
+  if (!rhRest) return [];
+  const entries = [];
+  const ax = new Vector3();
+  const qFlex = new Quaternion();
+  const qDeltaW = new Quaternion();
+  for (const spec of RIGHT_GRIP_FINGERS) {
+    const bone = bones[spec.key];
+    const r = rest[spec.key];
+    if (!bone || !r) continue;
+    ax.set(spec.axis[0], spec.axis[1], spec.axis[2]).normalize();
+    qFlex.setFromAxisAngle(ax, spec.angle);
+    // Map RightHand-local flexion into world delta at bind pose, then into this finger bone's exact local space
+    qDeltaW.copy(rhRest.worldQ).multiply(qFlex).multiply(rhRest.worldQInv);
+    const qTargetLocal = r.localQ.clone().multiply(r.worldQInv).multiply(qDeltaW).multiply(r.worldQ);
+    entries.push({ bone, qTargetLocal });
+  }
+  return entries;
 }
 
 // ------------------------------------------------------------------ Pro Tournament 3D Racket (Yonex Astrox Isometric)
@@ -978,7 +1072,7 @@ const ZERO_POSE = {
 };
 
 // Ready Stance (In-Match): knees bent, torso forward, right hand neatly in front of right chest,
-// racket pointing forward & diagonally upward (+0.74, 1.55, +0.33 — never blocking face or pointing down!)
+// racket gripped in palm pointing forward & diagonally upward (clear of face, zero wrist clipping)
 const POSE_READY = {
   ...ZERO_POSE,
   hips: [0, -0.08, -0.06],
@@ -987,9 +1081,9 @@ const POSE_READY = {
   spine2: [0, 0.04, -0.05],
   head: [0, 0.06, 0.14],
   rightShoulder: [-0.06, 0.10, 0.06],
-  rightArm: [-0.22, 0.16, 0.62],
-  rightForeArm: [0.14, 0.18, 0.85],
-  rightHand: [0, 0, 0],
+  rightArm: [-0.20, 0.16, 0.56],
+  rightForeArm: [0.12, 0.18, 0.95],
+  rightHand: [-0.10, -0.06, -0.16],
   leftShoulder: [0.06, -0.08, 0.06],
   leftArm: [0.18, -0.18, 0.54],
   leftForeArm: [-0.14, -0.20, 0.72],
@@ -1001,8 +1095,8 @@ const POSE_READY = {
   leftFoot: [0, 0, 0.24],
 };
 
-// Lobby Hero Stance: confident athletic stance with racket held angled ~35-42° out to the right chest,
-// completely clear of the athlete's face and showcasing the full Yonex dragon chest!
+// Lobby Hero Stance: confident athletic stance with natural shakehands palm grip,
+// racket held angled ~35-42° out to the right chest — completely clear of face & zero hand clipping!
 const POSE_LOBBY = {
   ...ZERO_POSE,
   hips: [0, -0.10, -0.05],
@@ -1010,10 +1104,10 @@ const POSE_LOBBY = {
   spine1: [0, 0, -0.05],
   spine2: [0, 0.04, -0.04],
   head: [0, 0.08, 0.10],
-  rightShoulder: [-0.12, 0.04, 0.04],
-  rightArm: [-0.38, -0.06, 0.42],
-  rightForeArm: [-0.12, 0.08, 0.66],
-  rightHand: [-0.38, -0.14, -0.16],
+  rightShoulder: [-0.08, 0.06, 0.04],
+  rightArm: [-0.32, -0.04, 0.34],
+  rightForeArm: [0.02, 0.08, 0.92],
+  rightHand: [-0.38, -0.14, -0.18],
   leftShoulder: [0.06, -0.08, 0.04],
   leftArm: [0.18, -0.14, 0.44],
   leftForeArm: [-0.14, -0.18, 0.62],
@@ -1054,10 +1148,10 @@ const SMASH_CONTACT = {
   spine1: [-0.03, 0.14, -0.05],
   spine2: [-0.03, 0.12, -0.05],
   head: [0.02, -0.26, 0.24],
-  rightShoulder: [-0.36, 0.14, 0.20],
-  rightArm: [-0.42, 0.08, 2.40],
-  rightForeArm: [0.02, 0.05, 0.16],
-  rightHand: [0.0, -0.25, 0.35], // decisive wrist snap at overhead contact (y ~ 2.22m)!
+  rightShoulder: [-0.26, 0.14, 0.20],
+  rightArm: [-0.26, 0.08, 2.15],
+  rightForeArm: [0.02, 0.08, 0.18],
+  rightHand: [0.05, -0.10, -0.12], // decisive wrist snap at overhead contact (y ~ 2.20m)!
   leftShoulder: [0.06, -0.15, -0.08],
   leftArm: [0.12, -0.25, 0.38],
   leftForeArm: [0, -0.20, 1.15],
@@ -1197,22 +1291,73 @@ const BACKHAND_FOLLOW = {
   trail: 0.25,
 };
 
+// Serve Ready Stance: left arm reaches smoothly to front-center of waist/lower-chest holding shuttle,
+// right hand & racket poised directly behind/slightly below the shuttle ready to sweep forward!
 const POSE_SERVE = {
   ...POSE_READY,
-  hips: [0, -0.18, -0.08],
-  spine: [0, -0.10, -0.10],
-  spine1: [0, -0.05, -0.07],
-  spine2: [0, 0, -0.04],
-  head: [0, 0.14, -0.14],
-  rightArm: [-0.16, -0.15, 0.18],
-  rightForeArm: [0.12, 0.18, 0.65],
-  rightHand: [0, 0, -0.25],
-  leftArm: [0.08, -0.12, 0.88],
-  leftForeArm: [0, -0.15, 0.42],
+  hips: [0, -0.16, -0.06],
+  spine: [0, -0.08, -0.07],
+  spine1: [0, -0.05, -0.05],
+  spine2: [0, -0.03, -0.04],
+  head: [0, 0.16, -0.14],
+  leftShoulder: [0.06, 0.18, 0.05],
+  leftArm: [-0.26, -0.46, 0.72],
+  leftForeArm: [-0.14, -0.36, 0.48],
+  leftHand: [0.12, 0.10, -0.12],
+  rightShoulder: [-0.04, -0.04, 0.02],
+  rightArm: [-0.16, -0.16, -0.16],
+  rightForeArm: [0.18, 0.42, 0.64],
+  rightHand: [0.12, 0.22, -0.16],
   rightUpLeg: [-0.12, -0.06, -0.14],
-  rightLeg: [0, 0, -0.22],
+  rightLeg: [0, 0, -0.24],
   leftUpLeg: [0.10, 0.08, 0.26],
-  leftLeg: [0, 0, -0.30],
+  leftLeg: [0, 0, -0.32],
+};
+
+// Serve Contact: left hand releases shuttle & pulls clear, right racket sweeps smoothly through release point
+const SERVE_CONTACT = {
+  ...POSE_READY,
+  hips: [0, 0.02, -0.07],
+  spine: [0, 0.02, -0.07],
+  spine1: [0, 0.02, -0.05],
+  spine2: [0, 0.02, -0.04],
+  head: [0, -0.02, -0.04],
+  leftShoulder: [0.06, -0.08, 0.02],
+  leftArm: [0.22, -0.18, 0.10],
+  leftForeArm: [-0.10, -0.12, 0.42],
+  leftHand: [0, 0, 0],
+  rightShoulder: [-0.04, 0.10, 0.04],
+  rightArm: [-0.14, 0.08, 0.28],
+  rightForeArm: [0.14, 0.36, 0.62],
+  rightHand: [0.14, 0.18, 0.26],
+  rightUpLeg: [-0.12, -0.04, 0.14],
+  rightLeg: [0, 0, -0.30],
+  leftUpLeg: [0.12, 0.06, 0.18],
+  leftLeg: [0, 0, -0.28],
+  trail: 0.45,
+};
+
+// Serve Follow-Through: natural upward serve arc before recovering to Ready Stance
+const SERVE_FOLLOW = {
+  ...POSE_READY,
+  hips: [0, 0.12, -0.06],
+  spine: [0, 0.10, -0.06],
+  spine1: [0, 0.06, -0.05],
+  spine2: [0, 0.04, -0.04],
+  head: [0, -0.10, 0.08],
+  leftShoulder: [0.06, -0.10, 0.02],
+  leftArm: [0.20, -0.18, 0.26],
+  leftForeArm: [-0.12, -0.16, 0.56],
+  leftHand: [0, 0, 0],
+  rightShoulder: [-0.06, 0.22, 0.06],
+  rightArm: [-0.04, 0.30, 0.96],
+  rightForeArm: [0.14, 0.38, 0.54],
+  rightHand: [0.26, 0.20, -0.08],
+  rightUpLeg: [-0.12, -0.04, 0.26],
+  rightLeg: [0, 0, -0.42],
+  leftUpLeg: [0.14, 0.06, 0.22],
+  leftLeg: [0, 0, -0.38],
+  trail: 0.2,
 };
 
 const POSE_CELEBRATE = {
@@ -1390,6 +1535,7 @@ export class PlayerRig {
     this.model = null;
     this.bones = null;
     this.rest = null;
+    this.rightGripFingers = [];
     this.racketObj = null;
     this.baseY = 0.875;
     this.footSoleOffset = 0.02;
@@ -1471,6 +1617,7 @@ export class PlayerRig {
     const { bones, rest } = bindSkeletonData(clone);
     this.bones = bones;
     this.rest = rest;
+    this.rightGripFingers = this.withRacket && !this.isUmpire ? computeRightGripQuaternions(bones, rest) : [];
 
     // Attach crisp 3D curved back nameplate + jersey number to mixamorigSpine2 (visible on 360° back view!)
     if (bones.spine2 && this.name && !this.isUmpire) {
@@ -1491,17 +1638,40 @@ export class PlayerRig {
       if (this.nameplate) bones.spine2.add(this.nameplate);
     }
 
-    // Attach 3D badminton racket centered precisely on the grip at mixamorigRightHand
-    // Verified orientation: in Ready Stance, shaft extends forward & diagonally up (+0.74, 1.55, +0.33)
+    // Attach 3D badminton racket via a scale-invariant `racketSocket` computed directly from finger bone positions
+    // (mixamorigRightHandMiddle1 or fallback mixamorigRightHandIndex1) so it works identically regardless of FBX cm/m units:
+    // - 92% along wrist -> knuckle vector puts the grip center right inside the middle of the closed palm (clear of wrist/wristband).
+    // - +25% of palm length inward (+Z inner-palm curl side) nests the white grip snugly inside the curled fingers.
+    // - In-palm rotation (0, 0, -1.22) runs the shaft cleanly across the fist without ever piercing the wrist or back of hand.
     if (this.withRacket && bones.rightHand) {
-      const racketPivot = new Group();
-      const invS = 1 / Math.max(0.01, tpl.scale);
-      racketPivot.scale.setScalar(invS);
-      racketPivot.position.set(0.0, 0.048, 0.016);
-      racketPivot.rotation.set(-0.708, 0.275, -0.717);
+      const racketSocket = new Group();
+      racketSocket.name = 'racketSocket';
+
+      // Derive true bone world scale so racket stays exact real-world size even on cm-scaled FBX rigs
+      clone.updateMatrixWorld(true);
+      bones.rightHand.getWorldScale(vTmp);
+      const handWorldScale = Math.max(1e-4, (vTmp.x + vTmp.y + vTmp.z) / 3);
+      racketSocket.scale.setScalar(1 / handWorldScale);
+
+      const fingerBase = bones.rightHandMiddle1 || bones.rightHandIndex1;
+      if (fingerBase && fingerBase.position.lengthSq() > 1e-8) {
+        const palmVec = fingerBase.position.clone();
+        const palmLen = palmVec.length();
+        // Measured exact center of the curled-fist cavity in mixamorigRightHand local space:
+        // ~108% along wrist -> knuckle vector (centered inside the curled Index1/2/3 finger loop, completely clear of wrist),
+        // +9% along +X (thumb-side palm center) and flush inside the finger wrap (z ~ 0).
+        racketSocket.position.copy(palmVec).multiplyScalar(1.08);
+        racketSocket.position.x += palmLen * 0.09;
+      } else {
+        racketSocket.position.set(0.008, 0.094, 0.0);
+      }
+
+      // Center of white overgrip (y = 0) sits strictly at racketSocket origin;
+      // shaft passes naturally through the closed-fist loop angled slightly upward-forward.
+      racketSocket.rotation.set(0, 0, -1.22);
       this.racketObj = buildProRacket(this.racketColor, this.racketAccent, this.racketBrand);
-      racketPivot.add(this.racketObj.group);
-      bones.rightHand.add(racketPivot);
+      racketSocket.add(this.racketObj.group);
+      bones.rightHand.add(racketSocket);
     }
 
     this.applyBones(1.0);
@@ -1521,6 +1691,13 @@ export class PlayerRig {
       qLocal.copy(r.localQ).multiply(r.worldQInv).multiply(qDelta).multiply(r.worldQ);
       if (alpha >= 0.999) bone.quaternion.copy(qLocal);
       else bone.quaternion.slerp(qLocal, alpha);
+    }
+
+    // Lock right-hand fingers into a firm closed-fist racket grip on every frame (Lobby, Shop, Versus & Match)
+    if (this.rightGripFingers.length) {
+      for (const f of this.rightGripFingers) {
+        f.bone.quaternion.copy(f.qTargetLocal);
+      }
     }
 
     // Auto-grounding: keep lowest foot/toe planted strictly on y = 0
@@ -1568,6 +1745,29 @@ export class PlayerRig {
     this.applyBones(damp(dt, fast ? 28 : 14));
   }
 
+  // Exact world-space shuttlecock position & orientation locked directly to the left-hand bone
+  // during serve preparation (fingers pinch upper feather skirt, cork hangs slightly downward toward racket).
+  getLeftHandShuttleTransform(outPos, outQuat, shuttleScale = 1.8) {
+    const bone = this.bones?.leftHandIndex1 || this.bones?.leftHand;
+    if (!bone || !this.model) return false;
+    this.root.updateMatrixWorld(true);
+    bone.getWorldPosition(outPos);
+    bone.getWorldQuaternion(qHandWorld);
+
+    // Small local bone offset so the pinch point sits right between thumb & index fingertip
+    const isIndex = bone === this.bones.leftHandIndex1;
+    vHandOff.set(0, isIndex ? 0.006 : 0.108, 0.004).multiplyScalar(this.modelScale).applyQuaternion(qHandWorld);
+    outPos.add(vHandOff);
+
+    // Shuttle orientation follows left hand bone directly, calibrated so feathers point up/forward & cork tilts slightly down
+    outQuat.copy(qHandWorld).multiply(Q_HAND_TO_SHUTTLE);
+
+    // Offset shuttle origin (cork) below fingertips along -featherUp so fingertips grip the feather skirt (local y ~ 0.050)
+    vShUp.set(0, 1, 0).applyQuaternion(outQuat);
+    outPos.addScaledVector(vShUp, -0.050 * shuttleScale);
+    return true;
+  }
+
   // ---- Real-Time Badminton Match Animation State Machine (3-Phase Eased Swings) ----
   updateMatchPose(p, sh, engine, isFrame, dt, time) {
     this.clock += dt;
@@ -1598,8 +1798,8 @@ export class PlayerRig {
       if (isNewSwing) {
         const under = sw.style === 'under';
         const isPower = sw.kind === 'power' || sw.attack;
-        const backhand = shActive && slz < -0.18 && (!under || slz < -0.26);
-        const type = backhand ? 'backhand' : under ? 'lunge' : isPower ? 'smash' : 'clear';
+        const backhand = !sw.serve && shActive && slz < -0.18 && (!under || slz < -0.26);
+        const type = sw.serve ? 'serve' : backhand ? 'backhand' : under ? 'lunge' : isPower ? 'smash' : 'clear';
         // Offset elapsed slightly if online remote hit starts already at contact (sw.t ~ P.sweet)
         const startElapsed = sw.t > 0.06 ? SWING_PREP_S : 0;
         this.swingAnim = {
@@ -1641,7 +1841,15 @@ export class PlayerRig {
       this.swingAnim.elapsed += dt;
       const { type, elapsed, trailScale } = this.swingAnim;
 
-      if (type === 'backhand') {
+      if (type === 'serve') {
+        this.state = 'SERVE_SWING';
+        evaluateThreePhaseSwing(
+          this.pose,
+          elapsed,
+          { prep: POSE_SERVE, contact: SERVE_CONTACT, follow: SERVE_FOLLOW },
+          trailScale,
+        );
+      } else if (type === 'backhand') {
         this.state = 'BACKHAND';
         evaluateThreePhaseSwing(
           this.pose,
@@ -1673,6 +1881,10 @@ export class PlayerRig {
     } else if (serving) {
       this.state = 'SERVE';
       lerpPoseInto(this.pose, POSE_SERVE, POSE_SERVE, 1);
+      // Subtle ready breathing while holding shuttle in front of body
+      this.pose.spine1[2] -= breath * 0.015;
+      this.pose.leftArm[2] += breath * 0.015;
+      this.pose.rightArm[2] += breath * 0.015;
     } else if (p.celebrate > 0) {
       this.state = 'CELEBRATE';
       lerpPoseInto(this.pose, POSE_CELEBRATE, POSE_CELEBRATE, 1);
