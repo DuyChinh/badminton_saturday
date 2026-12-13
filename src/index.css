@@ -1743,6 +1743,13 @@ body {
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
   transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+.shop-art-vip {
+  width: 84%;
+  max-width: 180px;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
 @media (hover: hover) { .shop-card:hover .shop-art { transform: scale(1.05) rotate(-2deg); } }
 
 .shop-stage-top {

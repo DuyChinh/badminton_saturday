@@ -21,12 +21,17 @@ import {
   BufferGeometry,
   BufferAttribute,
   CanvasTexture,
+  DataTexture,
+  TextureLoader,
   Box3,
   Vector3,
   Quaternion,
   Euler,
   Color,
   SRGBColorSpace,
+  NoColorSpace,
+  RGBAFormat,
+  LinearFilter,
   DoubleSide,
   AdditiveBlending,
   MathUtils,
@@ -554,6 +559,295 @@ function buildBackNameplate({ name = '', shirtColor = '#F8FAFC', accentColor = '
   return mesh;
 }
 
+// ------------------------------------------------------------------ VIP Real-PNG Jersey Assets & Planar Projection Shader
+// Uses the 4 authentic 2048x2048 jersey artwork PNGs directly from /public via Planar Projection on
+// MeshStandardMaterial (onBeforeCompile) so torso artwork is ultra-crisp with zero old-dragon ghosting.
+
+const VIP_JERSEY_SPECS = {
+  'hoa-long': {
+    url: '/player_hoa-long.png',
+    rightSleeve: '#F5F6F9',
+    leftSleeve: '#F5F6F9',
+    cuff: '#8E131B',
+  },
+  'kim-phuong': {
+    url: '/player_kim-phuong.png',
+    rightSleeve: '#F4F6FA', // iconic white right sleeve
+    leftSleeve: '#142758',  // iconic navy left sleeve
+    cuff: '#D4AF37',
+  },
+  'thanh-long': {
+    url: '/player_thanh-long.png',
+    rightSleeve: '#75C6E8',
+    leftSleeve: '#75C6E8',
+    cuff: '#1A3A63',
+  },
+  'long-phuong': {
+    url: '/player_long-phuong.png',
+    rightSleeve: '#132622',
+    leftSleeve: '#132622',
+    cuff: '#D4AF37',
+  },
+};
+
+const vipTextureLoader = new TextureLoader();
+const vipAssetCache = new Map();
+let dummyWhiteTex = null;
+
+function getDummyWhiteTexture() {
+  if (!dummyWhiteTex) {
+    const px = new Uint8Array([255, 255, 255, 255]);
+    dummyWhiteTex = new DataTexture(px, 1, 1, RGBAFormat);
+    dummyWhiteTex.colorSpace = SRGBColorSpace;
+    dummyWhiteTex.needsUpdate = true;
+  }
+  return dummyWhiteTex;
+}
+
+function getVipJerseyAsset(vipKey) {
+  const spec = VIP_JERSEY_SPECS[vipKey];
+  if (!spec) return null;
+  let entry = vipAssetCache.get(vipKey);
+  if (entry) return entry;
+
+  entry = {
+    spec,
+    texture: null,
+    ready: false,
+    listeners: new Set(),
+  };
+
+  if (typeof window !== 'undefined') {
+    const tex = vipTextureLoader.load(
+      spec.url,
+      (loaded) => {
+        loaded.colorSpace = SRGBColorSpace;
+        loaded.anisotropy = maxAnisotropy;
+        loaded.needsUpdate = true;
+        entry.ready = true;
+        for (const fn of entry.listeners) fn(loaded);
+        entry.listeners.clear();
+      },
+      undefined,
+      (err) => {
+        console.warn(`Failed to load VIP jersey texture ${spec.url}:`, err);
+      },
+    );
+    tex.colorSpace = SRGBColorSpace;
+    tex.anisotropy = maxAnisotropy;
+    registerTexture(tex);
+    entry.texture = tex;
+  }
+
+  vipAssetCache.set(vipKey, entry);
+  return entry;
+}
+
+// Build a crisp 512x512 UV cloth mask once on load:
+//   R = Torso cloth (strictly excluding neck skin, arms, shorts, shoes)
+//   G = Short-sleeve cloth (strictly excluding bare forearms/skin)
+function buildShirtMaskTexture(fbx, baseImg) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = MASK_SIZE;
+  c.height = MASK_SIZE;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#000000';
+  g.fillRect(0, 0, MASK_SIZE, MASK_SIZE);
+
+  const drawTri = (pos, uv, idx, i0, i1, i2) => {
+    const a = idx ? idx.getX(i0) : i0;
+    const b = idx ? idx.getX(i1) : i1;
+    const d = idx ? idx.getX(i2) : i2;
+    const cx = (pos.getX(a) + pos.getX(b) + pos.getX(d)) / 3;
+    const cy = (pos.getY(a) + pos.getY(b) + pos.getY(d)) / 3;
+    const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(d)) / 3;
+    const ax = Math.abs(cx);
+
+    // Strictly exclude neck cylinder & front throat V-opening so jersey never bleeds onto neck skin
+    if (ax < 0.048 && cy > 0.312) return;
+    if (ax < 0.046 && cz > 0.0 && cy > 0.292 + ax * 0.45) return;
+
+    let fill = null;
+    if (cy >= 0.015 && cy <= 0.336 && ax <= 0.108) {
+      fill = '#FF0000'; // R = Torso cloth
+    } else if (cy >= 0.185 && cy <= 0.336 && ax > 0.108 && ax < 0.158) {
+      fill = '#00FF00'; // G = Short sleeve cloth (stops cleanly at sleeve cuff)
+    }
+    if (!fill) return;
+
+    const u0 = uv.getX(a) * MASK_SIZE;
+    const v0 = uv.getY(a) * MASK_SIZE;
+    const u1 = uv.getX(b) * MASK_SIZE;
+    const v1 = uv.getY(b) * MASK_SIZE;
+    const u2 = uv.getX(d) * MASK_SIZE;
+    const v2 = uv.getY(d) * MASK_SIZE;
+
+    // Hard-edge fill with NO stroke dilation so mask never bleeds across UV seams onto skin
+    g.fillStyle = fill;
+    g.beginPath();
+    g.moveTo(u0, v0);
+    g.lineTo(u1, v1);
+    g.lineTo(u2, v2);
+    g.closePath();
+    g.fill();
+  };
+
+  fbx.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const pos = o.geometry.attributes?.position;
+    const uv = o.geometry.attributes?.uv;
+    if (!pos || !uv) return;
+    const idx = o.geometry.index;
+    const triCount = idx ? idx.count / 3 : pos.count / 3;
+    for (let t = 0; t < triCount; t++) {
+      drawTri(pos, uv, idx, t * 3, t * 3 + 1, t * 3 + 2);
+    }
+  });
+
+  // Strict cloth-pixel WHITELIST using the base texture: ONLY keep pixels that belong to the original
+  // shirt fabric (neutral white/grey cloth, crimson trim/dragon, or orange-gold flame).
+  // Any warm-tan / shadowed skin pixel (under chin, neck throat, inner bicep below sleeve cuff) is zeroed!
+  if (baseImg) {
+    const im = g.getImageData(0, 0, MASK_SIZE, MASK_SIZE);
+    const dst = im.data;
+    const src = baseImg.data;
+    const sw = baseImg.w;
+    const sh = baseImg.h;
+    for (let y = 0; y < MASK_SIZE; y++) {
+      const sy = Math.min(sh - 1, Math.floor((y / MASK_SIZE) * sh));
+      for (let x = 0; x < MASK_SIZE; x++) {
+        const mi = (y * MASK_SIZE + x) * 4;
+        if (dst[mi] === 0 && dst[mi + 1] === 0) continue;
+        const sx = Math.min(sw - 1, Math.floor((x / MASK_SIZE) * sw));
+        const si = (sy * sw + sx) * 4;
+        const r = src[si];
+        const gr = src[si + 1];
+        const b = src[si + 2];
+        const maxC = Math.max(r, gr, b);
+        const minC = Math.min(r, gr, b);
+        const chroma = maxC - minC;
+        const luma = 0.299 * r + 0.587 * gr + 0.114 * b;
+
+        const isNeutralCloth = luma > 105 && chroma < 24 && r < b * 1.24;
+        const isCrimson = r > 78 && r > gr * 1.48 && r > b * 1.48;
+        const isOrangeGold = r > 125 && gr > 72 && r > b * 1.42 && gr > b * 1.18 && (r - b) > 46;
+        const isShirtCloth = isNeutralCloth || isCrimson || isOrangeGold;
+        if (!isShirtCloth) {
+          dst[mi] = 0;
+          dst[mi + 1] = 0;
+        }
+      }
+    }
+    g.putImageData(im, 0, 0);
+  }
+
+  const tex = new CanvasTexture(c);
+  tex.flipY = false;
+  tex.colorSpace = NoColorSpace;
+  tex.minFilter = LinearFilter;
+  tex.magFilter = LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function applyVipPlanarShader(material, tpl, vipKey) {
+  const asset = getVipJerseyAsset(vipKey);
+  if (!asset || !tpl.shirtMaskTex) return null;
+  const { spec } = asset;
+
+  const uniforms = {
+    uHasVipJersey: { value: asset.ready ? 1.0 : 0.0 },
+    uJerseyMap: { value: asset.ready && asset.texture ? asset.texture : getDummyWhiteTexture() },
+    uShirtMask: { value: tpl.shirtMaskTex },
+    uRightSleeveColor: { value: new Color(spec.rightSleeve) },
+    uLeftSleeveColor: { value: new Color(spec.leftSleeve) },
+    uSleeveCuffColor: { value: new Color(spec.cuff) },
+  };
+
+  let onReadyListener = null;
+  if (!asset.ready) {
+    onReadyListener = (loadedTex) => {
+      uniforms.uJerseyMap.value = loadedTex;
+      uniforms.uHasVipJersey.value = 1.0;
+    };
+    asset.listeners.add(onReadyListener);
+  }
+
+  material.customProgramCacheKey = () => 'athlete-vip-planar-v2';
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vBindPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `vBindPos = position;
+#include <begin_vertex>`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vBindPos;
+uniform float uHasVipJersey;
+uniform sampler2D uJerseyMap;
+uniform sampler2D uShirtMask;
+uniform vec3 uRightSleeveColor;
+uniform vec3 uLeftSleeveColor;
+uniform vec3 uSleeveCuffColor;`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+#ifdef USE_MAP
+if (uHasVipJersey > 0.5) {
+  vec4 vipMask = texture2D(uShirtMask, vMapUv);
+  float torsoW = step(0.5, vipMask.r);
+  float sleeveW = step(0.5, vipMask.g);
+  // Hard neck/throat & lower-arm spatial guards so skin is 100% crisp with zero bleed
+  float ax = abs(vBindPos.x);
+  if ((ax < 0.048 && vBindPos.y > 0.312) || (ax < 0.046 && vBindPos.z > -0.005 && vBindPos.y > 0.292 + ax * 0.45)) {
+    torsoW = 0.0;
+    sleeveW = 0.0;
+  }
+  if (torsoW > 0.5 || sleeveW > 0.5) {
+    // Planar Projection of animation-invariant bind-pose (X, Y) onto the 2048x2048 VIP jersey torso crop
+    // Mapped strictly below the flat-lay inner-collar hole (projV max ~0.825) so inner-neck lining never projects on chest/neck
+    float uNorm = clamp((vBindPos.x + 0.106) / 0.212, 0.0, 1.0);
+    float vNorm = clamp((vBindPos.y - 0.015) / 0.318, 0.0, 1.0);
+    float uFront = mix(0.225, 0.775, uNorm);
+    float uBack = mix(0.775, 0.225, uNorm);
+    float frontMix = smoothstep(-0.024, 0.006, vBindPos.z);
+    float projU = mix(uBack, uFront, frontMix);
+    float projV = mix(0.055, 0.825, vNorm);
+    vec3 torsoCol = texture2D(uJerseyMap, vec2(projU, projV)).rgb;
+
+    // Synchronized left/right sleeve color (e.g. Kim Phuong white right sleeve + navy left sleeve) + crisp cuff trim
+    vec3 sleeveCol = vBindPos.x < 0.0 ? uRightSleeveColor : uLeftSleeveColor;
+    float cuffMix = smoothstep(0.142, 0.154, ax);
+    sleeveCol = mix(sleeveCol, uSleeveCuffColor, cuffMix * 0.8);
+
+    vec3 vipCol = torsoW > 0.5 ? torsoCol : sleeveCol;
+    diffuseColor.rgb = vipCol;
+  }
+}
+#endif`,
+      );
+  };
+  material.needsUpdate = true;
+
+  return () => {
+    if (onReadyListener) asset.listeners.delete(onReadyListener);
+  };
+}
+
 // ------------------------------------------------------------------ Shared FBX + GLB Asset Loader & Cache
 
 let cachedTemplate = null;
@@ -642,8 +936,9 @@ export function loadPlayerModel() {
         o.frustumCulled = false;
       });
 
-      // Build exact UV region mask from the flipped UVs & raw 3D vertex heights
+      // Build exact UV region mask & VIP torso/sleeve cloth mask from the flipped UVs & raw 3D vertex heights
       const regionMask = buildRegionMask(fbx);
+      const shirtMaskTex = buildShirtMaskTexture(fbx, baseImg);
 
       fbx.updateMatrixWorld(true);
       const rawBox = new Box3().setFromObject(fbx);
@@ -667,6 +962,7 @@ export function loadPlayerModel() {
         footSoleOffset,
         baseImg,
         regionMask,
+        shirtMaskTex,
         fallbackMap,
       };
       return cachedTemplate;
@@ -1536,6 +1832,7 @@ export class PlayerRig {
     this.bones = null;
     this.rest = null;
     this.rightGripFingers = [];
+    this.vipCleanups = [];
     this.racketObj = null;
     this.baseY = 0.875;
     this.footSoleOffset = 0.02;
@@ -1585,6 +1882,8 @@ export class PlayerRig {
 
     // Generate / retrieve exact dynamic kit texture (instant try-on for any shirt, shorts, or shoes!)
     const selectedMap = getDynamicKitTexture(tpl, this.kitOpts);
+    const kitKey = this.kitOpts.shirtKit || this.kitOpts.shirtPattern;
+    const vipKey = !this.isUmpire && VIP_JERSEY_SPECS[kitKey] ? kitKey : null;
 
     clone.traverse((o) => {
       if (!o.isMesh) return;
@@ -1599,6 +1898,10 @@ export class PlayerRig {
         if (cm.map) {
           cm.map.colorSpace = SRGBColorSpace;
           cm.map.anisotropy = maxAnisotropy;
+        }
+        if (vipKey) {
+          const cleanup = applyVipPlanarShader(cm, tpl, vipKey);
+          if (cleanup) this.vipCleanups.push(cleanup);
         }
         return cm;
       };
@@ -1950,6 +2253,8 @@ export class PlayerRig {
 
   dispose() {
     this.disposed = true;
+    for (const fn of this.vipCleanups) fn();
+    this.vipCleanups.length = 0;
     if (this.nameplate?.material?.map) {
       trackedTextures.delete(this.nameplate.material.map);
       this.nameplate.material.map.dispose();

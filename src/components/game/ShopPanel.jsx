@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import AthleteStage from './AthleteStage';
 import { lookOf, SLOTS } from '../../game/gearUtil';
@@ -640,6 +640,137 @@ function ShortsArt({ color, accent, brand, id }) {
   );
 }
 
+// Real 2048x2048 VIP jersey artwork PNGs in /public (with flood-fill transparent background cache for dark Shop cards)
+const VIP_JERSEY_IMAGES = {
+  'hoa-long': '/player_hoa-long.png',
+  'kim-phuong': '/player_kim-phuong.png',
+  'thanh-long': '/player_thanh-long.png',
+  'long-phuong': '/player_long-phuong.png',
+};
+
+const transparentJerseyCache = new Map();
+const transparentJerseyPending = new Map();
+
+function loadTransparentJerseyDataUrl(url) {
+  if (transparentJerseyCache.has(url)) return Promise.resolve(transparentJerseyCache.get(url));
+  if (transparentJerseyPending.has(url)) return transparentJerseyPending.get(url);
+
+  const p = new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const S = 512;
+        const c = document.createElement('canvas');
+        c.width = S;
+        c.height = S;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, 0, 0, S, S);
+        const im = g.getImageData(0, 0, S, S);
+        const d = im.data;
+        const visited = new Uint8Array(S * S);
+        const queue = new Int32Array(S * S);
+        let head = 0;
+        let tail = 0;
+
+        const isOuterWhite = (idx) => {
+          const o = idx * 4;
+          const r = d[o];
+          const gr = d[o + 1];
+          const b = d[o + 2];
+          const maxC = Math.max(r, gr, b);
+          const minC = Math.min(r, gr, b);
+          return minC > 224 && maxC - minC < 24;
+        };
+
+        const pushIfBg = (x, y) => {
+          const idx = y * S + x;
+          if (visited[idx] || !isOuterWhite(idx)) return;
+          visited[idx] = 1;
+          queue[tail++] = idx;
+        };
+
+        for (let x = 0; x < S; x++) {
+          pushIfBg(x, 0);
+          pushIfBg(x, S - 1);
+        }
+        for (let y = 0; y < S; y++) {
+          pushIfBg(0, y);
+          pushIfBg(S - 1, y);
+        }
+
+        // BFS flood-fill exterior white background, stopping strictly at the dark jersey outline
+        while (head < tail) {
+          const idx = queue[head++];
+          d[idx * 4 + 3] = 0;
+          const x = idx % S;
+          const y = (idx - x) / S;
+          if (x > 0) pushIfBg(x - 1, y);
+          if (x < S - 1) pushIfBg(x + 1, y);
+          if (y > 0) pushIfBg(x, y - 1);
+          if (y < S - 1) pushIfBg(x, y + 1);
+        }
+
+        // Soften 1px anti-aliased fringe along exterior boundary
+        for (let y = 1; y < S - 1; y++) {
+          for (let x = 1; x < S - 1; x++) {
+            const idx = y * S + x;
+            if (visited[idx]) continue;
+            if (visited[idx - 1] || visited[idx + 1] || visited[idx - S] || visited[idx + S]) {
+              const o = idx * 4;
+              const minC = Math.min(d[o], d[o + 1], d[o + 2]);
+              if (minC > 200) d[o + 3] = Math.round(((255 - minC) / 55) * 255);
+            }
+          }
+        }
+
+        g.putImageData(im, 0, 0);
+        const outUrl = c.toDataURL('image/png');
+        transparentJerseyCache.set(url, outUrl);
+        resolve(outUrl);
+      } catch {
+        resolve(url);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+
+  transparentJerseyPending.set(url, p);
+  return p;
+}
+
+function VipJerseyImage({ src, alt, size, fallback }) {
+  const [cleanSrc, setCleanSrc] = useState(() => transparentJerseyCache.get(src) || null);
+  useEffect(() => {
+    let alive = true;
+    const cached = transparentJerseyCache.get(src);
+    if (cached) {
+      setCleanSrc(cached);
+      return undefined;
+    }
+    loadTransparentJerseyDataUrl(src).then((out) => {
+      if (alive && out) setCleanSrc(out);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [src]);
+
+  if (!cleanSrc) return fallback;
+  return (
+    <img
+      src={cleanSrc}
+      alt={alt}
+      width={size}
+      height={size}
+      className="shop-art shop-art-vip"
+      loading="eager"
+      draggable={false}
+    />
+  );
+}
+
 export function GearArt({ item, size = 120 }) {
   const id = useSvgId();
   if (!item) return null;
@@ -649,11 +780,20 @@ export function GearArt({ item, size = 120 }) {
   const pattern = item.look?.pattern;
   const collar = item.look?.collar;
   const Art = { racket: RacketArt, shoes: ShoeArt, shirt: ShirtArt, shorts: ShortsArt }[item.type] || RacketArt;
-  return (
+  const svgFallback = (
     <svg width={size} height={size} viewBox="0 0 120 120" role="img" aria-label={item.name} className="shop-art">
       <Art color={color} accent={accent} accent2={accent2} pattern={pattern} collar={collar} brand={item.brand} id={id} />
     </svg>
   );
+
+  if (item.type === 'shirt') {
+    const vipKey = item.look?.kit || item.look?.pattern;
+    const vipUrl = VIP_JERSEY_IMAGES[vipKey];
+    if (vipUrl) {
+      return <VipJerseyImage src={vipUrl} alt={item.name} size={size} fallback={svgFallback} />;
+    }
+  }
+  return svgFallback;
 }
 
 // ---------------------------------------------------------------------------
