@@ -33,6 +33,7 @@ import {
   RGBAFormat,
   LinearFilter,
   LinearMipmapLinearFilter,
+  ClampToEdgeWrapping,
   DoubleSide,
   AdditiveBlending,
   MathUtils,
@@ -156,17 +157,217 @@ function numberFor(name) {
   return 1 + (h % 23);
 }
 
-// Exact 3D sculpted shorts cuff hem planes in FBX bind-pose space (individually fit to right & left cuff-lip normals)
+// Exact symmetric tailored 3D shorts cuff hem plane in FBX bind-pose space
 function shortsHemY(x, z) {
-  const ax = Math.abs(x);
-  const hr = -0.1650 + 0.255 * ax - 0.110 * z;
-  const hl = -0.1615 + 0.165 * ax - 0.080 * z;
-  const t = clamp((x + 0.015) / 0.03, 0, 1);
-  const s = t * t * (3 - 2 * t);
-  return hl * (1 - s) + hr * s;
+  return -0.1625 + 0.240 * Math.abs(x) - 0.100 * z;
 }
 
-function buildRegionMask(fbx) {
+// 3D topological BFS separation + sculpted cuff-hem straightening (exact 0mm match to FBX geometry!)
+// Straightens lumpy/jagged AI-sculpted cuff spikes on the left leg symmetrically to match the clean right leg,
+// and attaches per-vertex `aShortsMask` (1.0 = shorts cloth, 0.0 = skin/other) onto every mesh geometry.
+function buildShortsTopology(fbx) {
+  const topoMap = new WeakMap();
+  fbx.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const pos = o.geometry.attributes?.position;
+    if (!pos) return;
+    const idx = o.geometry.index;
+    const triCount = idx ? idx.count / 3 : pos.count / 3;
+    const aShorts = new Float32Array(pos.count);
+
+    // Deduplicate 3D vertices by 0.1mm position to recover true topological triangle adjacency
+    const vMap = new Map();
+    const triV = new Int32Array(triCount * 3);
+    const vPos = [];
+    const vertIndicesByVid = [];
+    for (let t = 0; t < triCount; t++) {
+      for (let k = 0; k < 3; k++) {
+        const vi = idx ? idx.getX(t * 3 + k) : t * 3 + k;
+        const x = pos.getX(vi);
+        const y = pos.getY(vi);
+        const z = pos.getZ(vi);
+        const key = `${Math.round(x * 10000)},${Math.round(y * 10000)},${Math.round(z * 10000)}`;
+        let vid = vMap.get(key);
+        if (vid === undefined) {
+          vid = vPos.length;
+          vMap.set(key, vid);
+          vPos.push([x, y, z]);
+          vertIndicesByVid.push([]);
+        }
+        vertIndicesByVid[vid].push(vi);
+        triV[t * 3 + k] = vid;
+      }
+    }
+
+    const edgeTris = new Map();
+    const addEdge = (u, v, t) => {
+      const k = u < v ? `${u}_${v}` : `${v}_${u}`;
+      let arr = edgeTris.get(k);
+      if (!arr) {
+        arr = [];
+        edgeTris.set(k, arr);
+      }
+      arr.push(t);
+    };
+
+    const triCx = new Float32Array(triCount);
+    const triCy = new Float32Array(triCount);
+    const triCz = new Float32Array(triCount);
+    const triNy = new Float32Array(triCount);
+    for (let t = 0; t < triCount; t++) {
+      const i0 = triV[t * 3];
+      const i1 = triV[t * 3 + 1];
+      const i2 = triV[t * 3 + 2];
+      addEdge(i0, i1, t);
+      addEdge(i1, i2, t);
+      addEdge(i2, i0, t);
+      const [ax, ay, az] = vPos[i0];
+      const [bx, by, bz] = vPos[i1];
+      const [dx, dy, dz] = vPos[i2];
+      triCx[t] = (ax + bx + dx) / 3;
+      triCy[t] = (ay + by + dy) / 3;
+      triCz[t] = (az + bz + dz) / 3;
+      const ux = bx - ax;
+      const uy = by - ay;
+      const uz = bz - az;
+      const vx = dx - ax;
+      const vy = dy - ay;
+      const vz = dz - az;
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      triNy[t] = ny / (Math.hypot(nx, ny, nz) || 1);
+    }
+
+    const adj = Array.from({ length: triCount }, () => []);
+    for (const arr of edgeTris.values()) {
+      if (arr.length === 2) {
+        adj[arr[0]].push(arr[1]);
+        adj[arr[1]].push(arr[0]);
+      }
+    }
+
+    // 1) Flood-fill bare legs upward from thighs/calves, stopping cleanly at the 3D underside cuff lip
+    //    (only block on triNy < -0.32 above y = -0.165 so lower thigh creases never get missed!)
+    const isLeg = new Uint8Array(triCount);
+    const qLeg = [];
+    for (let t = 0; t < triCount; t++) {
+      if (triCy[t] >= -0.355 && triCy[t] <= -0.20 && Math.abs(triCx[t]) < 0.15) {
+        isLeg[t] = 1;
+        qLeg.push(t);
+      }
+    }
+    for (let h = 0; h < qLeg.length; h++) {
+      const t = qLeg[h];
+      for (const nb of adj[t]) {
+        if (isLeg[nb] || triCy[nb] > -0.115 || triCy[nb] < -0.355) continue;
+        if (triCy[nb] > -0.165 && triNy[nb] < -0.32) continue;
+        isLeg[nb] = 1;
+        qLeg.push(nb);
+      }
+    }
+
+    // 2) Flood-fill shorts downward from waist/pelvis across ALL sculpted cuff triangles (including back-flame spikes),
+    //    stopping cleanly at isLeg!
+    const isShorts = new Uint8Array(triCount);
+    const qSh = [];
+    for (let t = 0; t < triCount; t++) {
+      if (triCy[t] >= -0.08 && triCy[t] <= -0.02 && Math.abs(triCx[t]) < 0.12) {
+        isShorts[t] = 1;
+        qSh.push(t);
+      }
+    }
+    for (let h = 0; h < qSh.length; h++) {
+      const t = qSh[h];
+      for (const nb of adj[t]) {
+        if (isShorts[nb] || isLeg[nb]) continue;
+        if (triCy[nb] >= 0.015 || triCy[nb] < -0.175 || Math.abs(triCx[nb]) > 0.148) continue;
+        isShorts[nb] = 1;
+        qSh.push(nb);
+      }
+    }
+
+    // 3) 3D Tailored Cuff-Hem Straightener:
+    //    Snap the bottom cuff rim & inner crease of BOTH legs symmetrically onto `shortsHemY(x, z)`
+    //    and tuck the stray AI-sculpted hanging back-flame tab on the left leg cleanly into the cuff!
+    const vCount = vPos.length;
+    const vHasShorts = new Uint8Array(vCount);
+    const vHasLeg = new Uint8Array(vCount);
+    const vHasLip = new Uint8Array(vCount);
+    for (let t = 0; t < triCount; t++) {
+      const sh = isShorts[t] === 1;
+      const lg = isLeg[t] === 1;
+      const lip = sh && triCy[t] < -0.120 && triNy[t] < -0.42;
+      for (let k = 0; k < 3; k++) {
+        const vid = triV[t * 3 + k];
+        if (sh) vHasShorts[vid] = 1;
+        if (lg) vHasLeg[vid] = 1;
+        if (lip) vHasLip[vid] = 1;
+      }
+    }
+
+    let movedVerts = 0;
+    for (let vid = 0; vid < vCount; vid++) {
+      if (!vHasShorts[vid] && !vHasLeg[vid]) continue;
+      let [x, y, z] = vPos[vid];
+      if (y > -0.105 || y < -0.180 || Math.abs(x) > 0.148) continue;
+      const hy = shortsHemY(x, z);
+      let changed = false;
+
+      if (vHasShorts[vid] && vHasLeg[vid]) {
+        // Exact seam where shorts meet bare thigh: align cleanly to hy
+        y = hy;
+        changed = true;
+      } else if (vHasShorts[vid]) {
+        // Outer cuff rim or protruding back-flame spike hanging below hy
+        if (vHasLip[vid] || y < hy) {
+          y = hy;
+          changed = true;
+        }
+        // Tuck stray hanging back-flame tab on left leg (x < -0.04, z < -0.058) flush with the smooth cuff
+        if (x < -0.040 && z < -0.058 && vPos[vid][1] < hy + 0.008) {
+          z = -0.058;
+          y = shortsHemY(x, z);
+          changed = true;
+        }
+      } else if (vHasLeg[vid] && y > hy) {
+        // Clamp bare thigh vertices tucked above hy cleanly to hy so zero thigh pokes through cuff
+        y = hy;
+        changed = true;
+      }
+
+      if (changed) {
+        movedVerts++;
+        vPos[vid][0] = x;
+        vPos[vid][1] = y;
+        vPos[vid][2] = z;
+        const list = vertIndicesByVid[vid];
+        for (let j = 0; j < list.length; j++) {
+          pos.setXYZ(list[j], x, y, z);
+        }
+      }
+    }
+    if (movedVerts > 0) {
+      pos.needsUpdate = true;
+      // Preserve the FBX's original smooth vertex normals (calling computeVertexNormals on a
+      // non-indexed mesh would overwrite smooth normals with faceted flat-triangle normals!).
+    }
+
+    for (let t = 0; t < triCount; t++) {
+      if (!isShorts[t]) continue;
+      for (let k = 0; k < 3; k++) {
+        const vi = idx ? idx.getX(t * 3 + k) : t * 3 + k;
+        aShorts[vi] = 1.0;
+      }
+    }
+
+    o.geometry.setAttribute('aShortsMask', new BufferAttribute(aShorts, 1));
+    topoMap.set(o, { isShorts, isLeg });
+  });
+  return topoMap;
+}
+
+function buildRegionMask(fbx, shortsTopo) {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = MASK_SIZE;
@@ -175,44 +376,7 @@ function buildRegionMask(fbx) {
   g.fillStyle = '#000000';
   g.fillRect(0, 0, MASK_SIZE, MASK_SIZE);
 
-  // Use raw mesh coordinates (FBX bind pose: height ~ [-0.50 .. +0.50], center waist ~ 0)
-  const drawZone = (pos, uv, idx, i0, i1, i2) => {
-    const a = idx ? idx.getX(i0) : i0;
-    const b = idx ? idx.getX(i1) : i1;
-    const d = idx ? idx.getX(i2) : i2;
-    const cx = (pos.getX(a) + pos.getX(b) + pos.getX(d)) / 3;
-    const cy = (pos.getY(a) + pos.getY(b) + pos.getY(d)) / 3;
-    const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(d)) / 3;
-
-    const ax = Math.abs(cx);
-    let fill = null;
-    let dilate = 0;
-    const sleeveBottomY = 0.186 + Math.max(0, ax - 0.108) * 0.38;
-    const hemY = shortsHemY(cx, cz);
-    if (cy >= 0.015 && cy <= 0.285 && ax <= 0.108) {
-      fill = '#FF0000'; // 1 = SHIRT core torso (100% cloth, never skin — preserves golden flames!)
-      dilate = 1.0;
-    } else if (
-      (cy > 0.285 && cy <= 0.345 && ax <= 0.108) ||
-      (cy >= sleeveBottomY && cy <= 0.340 && ax > 0.108 && ax < 0.164)
-    ) {
-      fill = '#FF00FF'; // 6 = SHIRT collar & short sleeves (skin-guarded for neck/biceps)
-      dilate = 0;
-    } else if (cy >= hemY && cy < 0.015 && ax < 0.145) {
-      fill = '#00FF00'; // 2 = SHORTS (exact sculpted 3D cuff hem — 100% cloth, zero thigh bleed)
-      dilate = 0;
-    } else if (cy >= -0.355 && cy < hemY && ax < 0.148) {
-      fill = '#00FFFF'; // 5 = BARE LEGS (thighs, knees, calves — lifts dark under-hem & knee shadows)
-      dilate = 0;
-    } else if (cy < -0.425) {
-      fill = '#0000FF'; // 3 = SHOES
-      dilate = 1.0;
-    } else if ((cy >= 0.432 && cy <= 0.480) || (cy >= 0.036 && cy <= 0.060 && ax >= 0.195)) {
-      fill = '#FFFF00'; // 4 = HEADBAND & WRISTBANDS (strictly cuff ring, never forearm skin)
-      dilate = 0;
-    }
-    if (!fill) return;
-
+  const paintTri = (uv, a, b, d, fill, dilate) => {
     const u0 = uv.getX(a) * MASK_SIZE;
     const v0 = uv.getY(a) * MASK_SIZE;
     const u1 = uv.getX(b) * MASK_SIZE;
@@ -234,6 +398,7 @@ function buildRegionMask(fbx) {
     }
   };
 
+  // Pass 1: paint bare legs (zone 5) FIRST with 2.5px UV-gutter dilation so dark thigh UV seam cracks vanish!
   fbx.traverse((o) => {
     if (!o.isMesh || !o.geometry) return;
     const pos = o.geometry.attributes?.position;
@@ -241,8 +406,60 @@ function buildRegionMask(fbx) {
     if (!pos || !uv) return;
     const idx = o.geometry.index;
     const triCount = idx ? idx.count / 3 : pos.count / 3;
+    const topo = shortsTopo?.get(o);
     for (let t = 0; t < triCount; t++) {
-      drawZone(pos, uv, idx, t * 3, t * 3 + 1, t * 3 + 2);
+      const a = idx ? idx.getX(t * 3) : t * 3;
+      const b = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+      const d = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+      const cx = (pos.getX(a) + pos.getX(b) + pos.getX(d)) / 3;
+      const cy = (pos.getY(a) + pos.getY(b) + pos.getY(d)) / 3;
+      const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(d)) / 3;
+      const isLegTri = topo ? topo.isLeg[t] === 1 : (cy >= -0.355 && cy < shortsHemY(cx, cz) && Math.abs(cx) < 0.148);
+      if (isLegTri) paintTri(uv, a, b, d, '#00FFFF', 2.5);
+    }
+  });
+
+  // Pass 2: paint cloth regions cleanly on top (shirt, shorts, shoes, bands)
+  fbx.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const pos = o.geometry.attributes?.position;
+    const uv = o.geometry.attributes?.uv;
+    if (!pos || !uv) return;
+    const idx = o.geometry.index;
+    const triCount = idx ? idx.count / 3 : pos.count / 3;
+    const topo = shortsTopo?.get(o);
+    for (let t = 0; t < triCount; t++) {
+      const a = idx ? idx.getX(t * 3) : t * 3;
+      const b = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+      const d = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+      const cx = (pos.getX(a) + pos.getX(b) + pos.getX(d)) / 3;
+      const cy = (pos.getY(a) + pos.getY(b) + pos.getY(d)) / 3;
+      const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(d)) / 3;
+      const ax = Math.abs(cx);
+      let fill = null;
+      let dilate = 0;
+      const sleeveBottomY = 0.186 + Math.max(0, ax - 0.108) * 0.38;
+      const isShortsTri = topo ? topo.isShorts[t] === 1 : (cy >= shortsHemY(cx, cz) && cy < 0.015 && ax < 0.145);
+      if (cy >= 0.015 && cy <= 0.285 && ax <= 0.108) {
+        fill = '#FF0000'; // 1 = SHIRT core torso (100% cloth, never skin — preserves golden flames!)
+        dilate = 1.0;
+      } else if (
+        (cy > 0.285 && cy <= 0.345 && ax <= 0.108) ||
+        (cy >= sleeveBottomY && cy <= 0.340 && ax > 0.108 && ax < 0.164)
+      ) {
+        fill = '#FF00FF'; // 6 = SHIRT collar & short sleeves (skin-guarded for neck/biceps)
+        dilate = 0;
+      } else if (isShortsTri) {
+        fill = '#00FF00'; // 2 = SHORTS (exact 3D topological cuff — 100% cloth, zero sawtooth!)
+        dilate = 0;
+      } else if (cy < -0.425) {
+        fill = '#0000FF'; // 3 = SHOES
+        dilate = 1.0;
+      } else if ((cy >= 0.432 && cy <= 0.480) || (cy >= 0.036 && cy <= 0.060 && ax >= 0.195)) {
+        fill = '#FFFF00'; // 4 = HEADBAND & WRISTBANDS (strictly cuff ring, never forearm skin)
+        dilate = 0;
+      }
+      if (fill) paintTri(uv, a, b, d, fill, dilate);
     }
   });
 
@@ -527,9 +744,12 @@ function getDynamicKitTexture(tpl, opts) {
   return tex;
 }
 
-// ------------------------------------------------------------------ 3D Curved Back Jersey Nameplate & Number
+// ------------------------------------------------------------------ Fabric-Printed Back Jersey Name & Number Texture
+// Printed directly onto the 3D jersey mesh via MeshStandardMaterial shader so lettering hugs every fold,
+// inherits real PBR lighting & shadows, and never floats like a flat sticker over the artwork.
 
-function buildBackNameplate({ name = '', shirtColor = '#F8FAFC', accentColor = '#C8102E', brand = 'basic', isBot = false }) {
+function buildBackNameTexture({ name = '', shirtColor = '#F8FAFC', accentColor = '#C8102E', brand = 'basic', isBot = false }) {
+  if (typeof document === 'undefined') return null;
   const bare = String(name || '').replace(/\s+bot$/i, '').trim();
   const label = (bare.length > 14 ? bare.split(/\s+/).pop() : bare).toUpperCase().slice(0, 14);
   if (!label) return null;
@@ -537,12 +757,15 @@ function buildBackNameplate({ name = '', shirtColor = '#F8FAFC', accentColor = '
   const num = numberFor(name);
   const bgRgb = parseHexRGB(isBot ? (shirtColor || '#14357A') : (shirtColor || '#F8FAFC'));
   const isLightJersey = colorLuma(bgRgb) > 0.56;
-  const ink = isLightJersey ? '#111827' : '#FFFFFF';
-  const outline = isLightJersey ? 'rgba(255,255,255,0.92)' : 'rgba(9,13,22,0.88)';
-  const numFill = isLightJersey ? (accentColor && colorLuma(parseHexRGB(accentColor)) < 0.55 ? accentColor : '#B91C1C') : '#FACC15';
+  const ink = isLightJersey ? '#111827' : '#F8FAFC';
+  const outline = isLightJersey ? 'rgba(255,255,255,0.92)' : 'rgba(6,11,24,0.94)';
+  const numFill = isLightJersey
+    ? (accentColor && colorLuma(parseHexRGB(accentColor)) < 0.55 ? accentColor : '#B91C1C')
+    : '#FACC15';
 
-  const W = 512;
-  const H = 320;
+  // High-res 1024x640 transparent canvas (NO fake opaque backing box — pure heat-transfer vinyl print!)
+  const W = 1024;
+  const H = 640;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -550,68 +773,45 @@ function buildBackNameplate({ name = '', shirtColor = '#F8FAFC', accentColor = '
   g.clearRect(0, 0, W, H);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-
-  // Subtle clean backing pill across the smudged upper-back area of the original texture
-  const patchRgb = bgRgb;
-  const grad = g.createRadialGradient(W / 2, H * 0.42, 30, W / 2, H * 0.42, W * 0.52);
-  grad.addColorStop(0, `rgba(${patchRgb[0]},${patchRgb[1]},${patchRgb[2]},0.92)`);
-  grad.addColorStop(0.7, `rgba(${patchRgb[0]},${patchRgb[1]},${patchRgb[2]},0.65)`);
-  grad.addColorStop(1, `rgba(${patchRgb[0]},${patchRgb[1]},${patchRgb[2]},0)`);
-  g.fillStyle = grad;
-  g.fillRect(0, 0, W, H);
-
-  // Small brand tag at nape
-  const brandLabel = brand === 'yonex' ? 'YONEX' : brand === 'lining' ? 'LI-NING' : brand === 'victor' ? 'VICTOR' : 'SDC';
-  g.font = `italic 900 22px ${FONT}`;
-  g.lineWidth = 4;
-  g.strokeStyle = outline;
-  g.strokeText(brandLabel, W / 2, 34);
-  g.fillStyle = numFill;
-  g.fillText(brandLabel, W / 2, 34);
-
-  // Bold Player Name across shoulder blades
-  let size = 66;
-  g.font = `900 ${size}px ${FONT}`;
-  while (g.measureText(label).width > W - 44 && size > 28) {
-    size -= 2;
-    g.font = `900 ${size}px ${FONT}`;
-  }
   g.lineJoin = 'round';
+  g.lineCap = 'round';
+
+  // Subtle crisp brand tag at nape
+  const brandLabel = brand === 'yonex' ? 'YONEX' : brand === 'lining' ? 'LI-NING' : brand === 'victor' ? 'VICTOR' : 'SDC';
+  g.font = `italic 900 42px ${FONT}`;
   g.lineWidth = 10;
   g.strokeStyle = outline;
-  g.strokeText(label, W / 2, 102);
-  g.fillStyle = ink;
-  g.fillText(label, W / 2, 102);
-
-  // Bold Athletic Jersey Number below name
-  g.font = `900 156px ${FONT}`;
-  g.lineWidth = 14;
-  g.strokeStyle = outline;
-  g.strokeText(String(num), W / 2, 224);
+  g.strokeText(brandLabel, W / 2, 74);
   g.fillStyle = numFill;
-  g.fillText(String(num), W / 2, 224);
+  g.fillText(brandLabel, W / 2, 74);
+
+  // Bold athletic Player Name across shoulder blades
+  let size = 128;
+  g.font = `900 ${size}px ${FONT}`;
+  while (g.measureText(label).width > W - 110 && size > 56) {
+    size -= 4;
+    g.font = `900 ${size}px ${FONT}`;
+  }
+  g.lineWidth = 22;
+  g.strokeStyle = outline;
+  g.strokeText(label, W / 2, 204);
+  g.fillStyle = ink;
+  g.fillText(label, W / 2, 204);
+
+  // Bold athletic Jersey Number centered cleanly below name
+  g.font = `900 296px ${FONT}`;
+  g.lineWidth = 30;
+  g.strokeStyle = outline;
+  g.strokeText(String(num), W / 2, 434);
+  g.fillStyle = numFill;
+  g.fillText(String(num), W / 2, 434);
 
   const tex = new CanvasTexture(c);
+  tex.flipY = true;
+  tex.wrapS = ClampToEdgeWrapping;
+  tex.wrapT = ClampToEdgeWrapping;
   registerTexture(tex);
-
-  // Gently curved cylinder arc hugging the back of the jersey (raw FBX coordinates inside mixamorigSpine2!)
-  // CylinderGeometry already maps UV u=0..1 left-to-right on the exterior face looking at the back (-Z).
-  const radius = 0.142;
-  const arcLen = 1.05; // ~60 degrees across shoulder blades
-  const height = 0.145;
-  const geo = new CylinderGeometry(radius, radius, height, 18, 1, true, Math.PI - arcLen / 2, arcLen);
-
-  const mat = new MeshBasicMaterial({
-    map: tex,
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-  });
-  const mesh = new Mesh(geo, mat);
-  // Spine2 sits at z=-0.021, back jersey surface at z=-0.091 -> cylinder center at z = +0.070 puts arc at z = -0.072!
-  mesh.position.set(0, 0.012, 0.068);
-  return mesh;
+  return tex;
 }
 
 // ------------------------------------------------------------------ VIP Real-PNG Jersey Assets & Planar Projection Shader
@@ -1303,10 +1503,10 @@ function buildShirtMaskTexture(fbx, baseImg) {
   return tex;
 }
 
-function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey) {
+function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, backNameTex = null) {
   const shirtAsset = vipKey ? getVipJerseyAsset(vipKey) : null;
   const shortsAsset = vipShortsKey ? getVipShortsAsset(vipShortsKey) : null;
-  if ((!shirtAsset && !shortsAsset) || !tpl.shirtMaskTex) return null;
+  if ((!shirtAsset && !shortsAsset && !backNameTex) || !tpl.shirtMaskTex) return null;
   const spec = shirtAsset?.spec || { rightSleeve: '#FFFFFF', leftSleeve: '#FFFFFF', cuff: '#111827' };
 
   const uniforms = {
@@ -1315,6 +1515,8 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey) {
     uJerseyCrop: { value: (shirtAsset?.crop || DEFAULT_JERSEY_CROP).clone() },
     uHasVipShorts: { value: shortsAsset?.ready ? 1.0 : 0.0 },
     uShortsMap: { value: shortsAsset?.ready && shortsAsset.texture ? shortsAsset.texture : getDummyWhiteTexture() },
+    uHasBackName: { value: backNameTex ? 1.0 : 0.0 },
+    uBackNameMap: { value: backNameTex || getDummyWhiteTexture() },
     uShirtMask: { value: tpl.shirtMaskTex },
     uRightSleeveColor: { value: new Color(spec.rightSleeve) },
     uLeftSleeveColor: { value: new Color(spec.leftSleeve) },
@@ -1340,7 +1542,7 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey) {
     shortsAsset.listeners.add(onShortsReady);
   }
 
-  material.customProgramCacheKey = () => 'athlete-vip-planar-v9';
+  material.customProgramCacheKey = () => 'athlete-vip-planar-v11';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -1348,11 +1550,14 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey) {
       .replace(
         '#include <common>',
         `#include <common>
-varying vec3 vBindPos;`,
+attribute float aShortsMask;
+varying vec3 vBindPos;
+varying float vShortsMask;`,
       )
       .replace(
         '#include <begin_vertex>',
         `vBindPos = position;
+vShortsMask = aShortsMask;
 #include <begin_vertex>`,
       );
 
@@ -1361,11 +1566,14 @@ varying vec3 vBindPos;`,
         '#include <common>',
         `#include <common>
 varying vec3 vBindPos;
+varying float vShortsMask;
 uniform float uHasVipJersey;
 uniform sampler2D uJerseyMap;
 uniform vec4 uJerseyCrop;
 uniform float uHasVipShorts;
 uniform sampler2D uShortsMap;
+uniform float uHasBackName;
+uniform sampler2D uBackNameMap;
 uniform sampler2D uShirtMask;
 uniform vec3 uRightSleeveColor;
 uniform vec3 uLeftSleeveColor;
@@ -1375,7 +1583,7 @@ uniform vec3 uSleeveCuffColor;`,
         '#include <map_fragment>',
         `#include <map_fragment>
 #ifdef USE_MAP
-if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5) {
+if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5 || uHasBackName > 0.5) {
   vec4 vipMask = texture2D(uShirtMask, vMapUv);
   float ax = abs(vBindPos.x);
 
@@ -1411,19 +1619,28 @@ if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5) {
     }
   }
 
+  // Screen-print player name & jersey number DIRECTLY onto the back jersey fabric (full PBR shading & fold hug!)
+  if (uHasBackName > 0.5 && vBindPos.z < -0.022 && vipMask.r > 0.5) {
+    float nameU = (0.076 - vBindPos.x) / 0.152;
+    float nameV = (vBindPos.y - 0.138) / 0.152;
+    if (nameU >= 0.0 && nameU <= 1.0 && nameV >= 0.0 && nameV <= 1.0) {
+      vec4 nameSample = texture2D(uBackNameMap, vec2(nameU, nameV));
+      if (nameSample.a > 0.02) {
+        float backFade = smoothstep(-0.022, -0.042, vBindPos.z);
+        // Subtle heat-transfer fabric luminance modulation so print blends authentically into the cloth
+        float fabLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        vec3 printedInk = nameSample.rgb * mix(0.96, 1.08, clamp(fabLuma * 1.4, 0.0, 1.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, printedInk, nameSample.a * backFade * 0.97);
+      }
+    }
+  }
+
   if (uHasVipShorts > 0.5) {
-    // Razor-sharp per-fragment 3D sculpted cuff hem (individually fit to right & left cuff-lip normals!)
-    // Zero UV-mask jaggies, zero notches, and zero dark bleed onto front/back bare thighs.
-    float hemR = -0.1650 + 0.255 * ax - 0.110 * vBindPos.z;
-    float hemL = -0.1615 + 0.165 * ax - 0.080 * vBindPos.z;
-    float hemY = mix(hemL, hemR, smoothstep(-0.015, 0.015, vBindPos.x));
-    float shortsW =
-      smoothstep(hemY - 0.0018, hemY + 0.0018, vBindPos.y) *
-      (1.0 - smoothstep(0.013, 0.017, vBindPos.y)) *
-      step(ax, 0.148);
+    // 100% exact 3D topological cuff mask (paired with symmetrically straightened 3D cuff geometry!)
+    // Razor-straight tailored hem on BOTH legs, zero sawtooth notches, zero hanging spikes.
+    float shortsW = step(0.5, vShortsMask) * (1.0 - smoothstep(0.013, 0.017, vBindPos.y));
     if (shortsW > 0.01) {
-      // Map V directly from the tilted cuff hem (0.0) to waistband (1.0) so brand logos (SDC / Yonex / Li-Ning / Victor)
-      // sit crisply above the lower-left hem without ever being shifted off or clipped!
+      float hemY = -0.1625 + 0.240 * ax - 0.100 * vBindPos.z;
       float shVNorm = clamp((vBindPos.y - hemY) / max(0.09, 0.015 - hemY), 0.0, 1.0);
       float shUSigned = clamp(vBindPos.x / 0.118, -1.0, 1.0);
       float innerMin = mix(0.18, 0.0, smoothstep(0.0, 0.44, shVNorm));
@@ -1539,8 +1756,9 @@ export function loadPlayerModel() {
         o.frustumCulled = false;
       });
 
-      // Build exact UV region mask & VIP torso/sleeve cloth mask from the flipped UVs & raw 3D vertex heights
-      const regionMask = buildRegionMask(fbx);
+      // Build exact 3D topological shorts/legs split, UV region mask & VIP torso/sleeve cloth mask
+      const shortsTopo = buildShortsTopology(fbx);
+      const regionMask = buildRegionMask(fbx, shortsTopo);
       const shirtMaskTex = buildShirtMaskTexture(fbx, baseImg);
 
       fbx.updateMatrixWorld(true);
@@ -2510,6 +2728,26 @@ export class PlayerRig {
       : null;
     const vipShortsKey = !this.isUmpire && VIP_SHORTS_SPECS[this.kitOpts.shortsId] ? this.kitOpts.shortsId : null;
 
+    // Build crisp fabric-printed back name + jersey number texture (printed directly into the 3D jersey shader!)
+    let backNameTex = null;
+    if (this.name && !this.isUmpire) {
+      const sig = SIGNATURE_KITS[this.kitOpts.shirtKit || this.kitOpts.shirtPattern];
+      const backColor = this.isBot
+        ? (this.kitOpts.shirt || '#14357A')
+        : (sig?.base || (this.kitOpts.shirtIsStarter ? '#F8FAFC' : this.kitOpts.shirt) || '#F8FAFC');
+      const backAccent = this.isBot
+        ? (this.kitOpts.shirtAccent || '#38BDF8')
+        : (sig?.accent || this.kitOpts.shirtAccent || '#C8102E');
+      backNameTex = buildBackNameTexture({
+        name: this.name,
+        shirtColor: backColor,
+        accentColor: backAccent,
+        brand: this.kitOpts.shirtBrand,
+        isBot: this.isBot,
+      });
+      this.backNameTex = backNameTex;
+    }
+
     clone.traverse((o) => {
       if (!o.isMesh) return;
       const cloneMat = (m) => {
@@ -2521,8 +2759,8 @@ export class PlayerRig {
         cm.roughness = 0.75;
         if (selectedMap) cm.map = selectedMap;
         if (cm.map) registerTexture(cm.map);
-        if (vipKey || vipShortsKey) {
-          const cleanup = applyVipPlanarShader(cm, tpl, vipKey, vipShortsKey);
+        if (vipKey || vipShortsKey || backNameTex) {
+          const cleanup = applyVipPlanarShader(cm, tpl, vipKey, vipShortsKey, backNameTex);
           if (cleanup) this.vipCleanups.push(cleanup);
         }
         return cm;
@@ -2543,25 +2781,6 @@ export class PlayerRig {
     this.bones = bones;
     this.rest = rest;
     this.rightGripFingers = this.withRacket && !this.isUmpire ? computeRightGripQuaternions(bones, rest) : [];
-
-    // Attach crisp 3D curved back nameplate + jersey number to mixamorigSpine2 (visible on 360° back view!)
-    if (bones.spine2 && this.name && !this.isUmpire) {
-      const sig = SIGNATURE_KITS[this.kitOpts.shirtKit || this.kitOpts.shirtPattern];
-      const backColor = this.isBot
-        ? (this.kitOpts.shirt || '#14357A')
-        : (sig?.base || (this.kitOpts.shirtIsStarter ? '#F8FAFC' : this.kitOpts.shirt) || '#F8FAFC');
-      const backAccent = this.isBot
-        ? (this.kitOpts.shirtAccent || '#38BDF8')
-        : (sig?.accent || this.kitOpts.shirtAccent || '#C8102E');
-      this.nameplate = buildBackNameplate({
-        name: this.name,
-        shirtColor: backColor,
-        accentColor: backAccent,
-        brand: this.kitOpts.shirtBrand,
-        isBot: this.isBot,
-      });
-      if (this.nameplate) bones.spine2.add(this.nameplate);
-    }
 
     // Attach 3D badminton racket via a scale-invariant `racketSocket` computed directly from finger bone positions
     // (mixamorigRightHandMiddle1 or fallback mixamorigRightHandIndex1) so it works identically regardless of FBX cm/m units:
@@ -2764,8 +2983,10 @@ export class PlayerRig {
     const slz = ((sh.z ?? 0) - (p.z ?? 0)) * dir;
     const sly = sh.y - p.y;
     const sw = p.swing;
-    const serving = !isFrame && engine.phase === 'serve' && engine.score.server === p.idx && !sw;
-    const receiving = !isFrame && engine.phase === 'serve' && engine.score.server !== p.idx;
+    const srvSlot = engine.score.serverSlot ?? engine.score.server;
+    const rcvSlot = engine.score.receiverSlot ?? (1 - engine.score.server);
+    const serving = !isFrame && engine.phase === 'serve' && srvSlot === p.idx && !sw;
+    const receiving = !isFrame && engine.phase === 'serve' && rcvSlot === p.idx;
 
     const breath = Math.sin(this.clock * 2.5);
     const bounce = speed < 0.3 && !air && !sw && !this.swingAnim ? Math.abs(Math.sin(this.clock * 3.4)) : 0;
@@ -2930,9 +3151,10 @@ export class PlayerRig {
     this.disposed = true;
     for (const fn of this.vipCleanups) fn();
     this.vipCleanups.length = 0;
-    if (this.nameplate?.material?.map) {
-      trackedTextures.delete(this.nameplate.material.map);
-      this.nameplate.material.map.dispose();
+    if (this.backNameTex) {
+      trackedTextures.delete(this.backNameTex);
+      this.backNameTex.dispose();
+      this.backNameTex = null;
     }
     this.root.traverse((o) => {
       if (o.isMesh && !o.isSkinnedMesh && o.geometry) o.geometry.dispose();
