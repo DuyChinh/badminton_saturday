@@ -3,8 +3,6 @@ import toast from 'react-hot-toast';
 import { FORMATS } from '../../game/physics';
 import {
   TOURNAMENTS,
-  MAX_TOURNAMENT_STARS,
-  totalStarsOf,
   tournamentStatus,
 } from '../../game/tournaments';
 import { sortGroupStandings, getNextUserMatch } from '../../game/tournamentEngine';
@@ -208,7 +206,6 @@ export default function TournamentScreen({
   const [infoOpenId, setInfoOpenId] = useState(null);
   const [hubTab, setHubTab] = useState('bracket'); // 'bracket' | 'standings' | 'history'
 
-  const totalStars = totalStarsOf(botWins, tourStore.bestStars);
   const statuses = TOURNAMENTS.map((t) => ({
     t,
     st: tournamentStatus(t, { botWins, coins, tourStarsById: tourStore.bestStars }),

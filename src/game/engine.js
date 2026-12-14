@@ -140,6 +140,7 @@ export class Engine {
     this.revived = new Set(); // `${idx}:${gameNo}`: one Revive per player per game
     this.reel = null;
     this.lastHit = null;
+    this.lastLocalLaunch = null;
     this.judgeTimer = -1;
     this.nextTimer = -1;
     this.paused = false;
@@ -285,12 +286,20 @@ export class Engine {
       p.vy = 0;
       p.onGround = true;
       p.swing = null;
+      p.cd = 0;
       p.aimLat = 0;
       p.aimLatT = 0;
       p.aimFwd = 0;
       p.aimFwdT = 0;
       p.celebrate = 0;
       p.slump = 0;
+      const inp = this.inputs[p.idx];
+      if (inp) {
+        inp.power = false;
+        inp.soft = false;
+        inp.smash = false;
+        inp.jump = false;
+      }
     }
     this.onEvent('serve', { server: srvTeam, serverSlot: srvSlot, receiverSlot: rcvSlot, courts: this.courts, matchType: this.matchType });
   }
@@ -321,6 +330,25 @@ export class Engine {
       s.tick++;
     }
     this.afterHit(p, h.shot, h.speed, h.perfect);
+    if (s.landed) this.onLanded();
+  }
+
+  // Online: reconcile our own local hit against the server's authoritative velocity/position
+  // ONLY when the server actually clamped speed or snapped contact position (comparing launch-to-launch).
+  reconcileLocalHit(h, forwardTicks) {
+    const s = this.shuttle;
+    const prev = this.lastLocalLaunch;
+    if (!s.active || s.landed || !prev) return;
+    const dv = Math.hypot((h.vx || 0) - prev.vx, (h.vy || 0) - prev.vy, (h.vz || 0) - prev.vz);
+    const dp = Math.hypot((h.x || 0) - prev.x, (h.y || 0) - prev.y, (h.z || 0) - prev.z);
+    if (dv <= 0.8 && dp <= 0.35) return;
+    Object.assign(s, { x: h.x, y: h.y, z: h.z, vx: h.vx, vy: h.vy, vz: h.vz, tick: 0, net: false, landed: false });
+    this.predictLanding();
+    const n = Math.max(0, Math.min(60, forwardTicks | 0));
+    for (let i = 0; i < n && !s.landed; i++) {
+      stepShuttle(s);
+      s.tick++;
+    }
     if (s.landed) this.onLanded();
   }
 
@@ -742,6 +770,7 @@ export class Engine {
     s.vx = plan.vx;
     s.vy = plan.vy;
     s.vz = plan.vz;
+    this.lastLocalLaunch = { x: s.x, y: s.y, z: s.z, vx: plan.vx, vy: plan.vy, vz: plan.vz };
     s.active = true;
     s.landed = false;
     s.net = false;

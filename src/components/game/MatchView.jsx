@@ -597,9 +597,13 @@ export default function MatchView({
       handlers['match:hit'] = (h) => {
         seqRef.current = h.seq;
         const localHitter = mapSlot(h.hitter);
-        if (engine.localSlots.has(localHitter)) return;
+        const mirrored = { ...h, hitter: localHitter, x: h.x * mir, z: (h.z || 0) * mir, vx: h.vx * mir, vz: (h.vz || 0) * mir };
         const forward = Math.round(((h.lag + getRtt() / 2) / 1000) * 120);
-        engine.applyRemoteHit({ ...h, hitter: localHitter, x: h.x * mir, z: (h.z || 0) * mir, vx: h.vx * mir, vz: (h.vz || 0) * mir }, forward);
+        if (engine.localSlots.has(localHitter)) {
+          engine.reconcileLocalHit(mirrored, forward);
+          return;
+        }
+        engine.applyRemoteHit(mirrored, forward);
       };
       handlers['match:point'] = (p) => {
         const pts = [p.points[youTeam], p.points[1 - youTeam]];
@@ -674,7 +678,9 @@ export default function MatchView({
         setTimeout(() => setEmotes((cur) => cur.filter((x) => x.key !== key)), 2200);
       };
       handlers['match:opponent-offline'] = (d) => setOppOffline(d.seconds);
-      handlers['match:opponent-online'] = () => setOppOffline(null);
+      handlers['match:opponent-online'] = (d) => {
+        if (!d?.stillOffline) setOppOffline(null);
+      };
       handlers['match:rematch-requested'] = () => setOppRematch(true);
       let orphanTimer = null;
       handlers.disconnect = () => {
@@ -845,7 +851,6 @@ export default function MatchView({
       audio.dispose();
       renderer.dispose();
       try {
-        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         screen.orientation?.unlock?.();
       } catch {
         /* ignore */

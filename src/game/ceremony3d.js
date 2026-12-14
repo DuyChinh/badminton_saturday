@@ -34,20 +34,6 @@ import {
 import { PlayerRig, gearLook, setMaxAnisotropy } from './athleteRig.js';
 import { findPlayerCountry } from './flags.js';
 
-const PRESENTER_KIT = {
-  shirt: '#0F172A',
-  shirtAccent: '#FACC15',
-  shirtBrand: 'basic',
-  shirtIsStarter: false,
-  shorts: '#0F172A',
-  shortsAccent: '#1E293B',
-  shortsIsStarter: false,
-  shoe: '#111827',
-  shoeAccent: '#334155',
-  shoesIsStarter: false,
-  racket: false,
-};
-
 const OPP_KITS = [
   { shirt: '#DC2626', shirtAccent: '#FACC15', shorts: '#111827', shoe: '#F8FAFC', racket: false },
   { shirt: '#1D4ED8', shirtAccent: '#38BDF8', shorts: '#0F172A', shoe: '#F8FAFC', racket: false },
