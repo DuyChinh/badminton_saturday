@@ -189,7 +189,7 @@ test('Singles 1v1 regression check (full match completes cleanly)', () => {
   b1.attach(engine);
 
   let t = 0;
-  while (engine.phase !== 'over' && t < 400) {
+  while (engine.phase !== 'over' && t < 700) {
     if (engine.replay) engine.skipReplay();
     b0.update(engine, 1 / 60);
     b1.update(engine, 1 / 60);

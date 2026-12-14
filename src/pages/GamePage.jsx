@@ -537,15 +537,23 @@ export default function GamePage() {
     }
   }, [hasPlayer, profileLoaded, active, pendingRoom, myId, profile, startTraining]);
 
-  // Pick a real Vietnamese or international pro player name from the tournament's official roster (no "bot" suffix!)
+  // Pick a real Vietnamese or international pro player from the tournament's official roster (no "bot" suffix!)
   const pickBot = (lvl, used = new Set()) => {
-    const tour = tournamentByLevel(lvl);
-    const rosterNames = (tour?.roster || []).map((p) => p.name).filter((n) => !used.has(n));
-    const levelNames = rosterNames.length ? rosterNames : BOT_LEVELS[lvl - 1].bots.filter((n) => !used.has(n));
+    const safeLvl = Math.max(1, Math.min(BOT_LEVELS.length, Number(lvl) || 1));
+    const tour = tournamentByLevel(safeLvl);
+    const roster = (tour?.roster || []).filter((p) => !used.has(p.name));
+    if (roster.length) {
+      const pick = roster[Math.floor(Math.random() * roster.length)];
+      used.add(pick.name);
+      const info = pick.country ? { country: pick.country, flag: pick.flag } : findPlayerCountry(pick.name);
+      return { name: pick.name, country: info.country, flag: info.flag };
+    }
+    const levelNames = (BOT_LEVELS[safeLvl - 1]?.bots || []).filter((n) => !used.has(n));
     const fallbackPool = levelNames.length ? levelNames : BOT_LEVELS.flatMap((l) => l.bots).filter((n) => !used.has(n));
     const name = fallbackPool.length ? fallbackPool[Math.floor(Math.random() * fallbackPool.length)] : 'Nguyễn Tiến Minh';
     used.add(name);
-    return { name };
+    const info = findPlayerCountry(name);
+    return { name, country: info.country, flag: info.flag };
   };
 
   const startTournamentMatch = (tour, run, nextMatch, mt = matchType) => {
@@ -667,6 +675,59 @@ export default function GamePage() {
       setFocusedTournamentId(targetTour.id);
       setModal('bots');
     }
+  };
+
+  const startPracticeBot = (lvl, mt = matchType) => {
+    requirePlayer(() => {
+      if (searching) {
+        socketRef.current?.emit('queue:leave');
+        setSearching(null);
+      }
+      if (room) {
+        socketRef.current?.emit('room:close');
+        setRoom(null);
+      }
+      if (outgoing) {
+        socketRef.current?.emit('invite:cancel', { id: outgoing.id });
+        setOutgoing(null);
+      }
+      const safeLvl = Math.max(1, Math.min(BOT_LEVELS.length, Number(lvl) || 1));
+      const botMeta = BOT_LEVELS[safeLvl - 1] || BOT_LEVELS[0];
+      const used = new Set([me.name]);
+      const opp1 = pickBot(safeLvl, used);
+
+      setModal(null);
+      if (mt === 'doubles') {
+        const pLvl = partnerBotLevel > 0 ? partnerBotLevel : safeLvl;
+        const partner = pickSameCountryPartner('VIE', used, `practice:${safeLvl}:${Date.now()}`);
+        used.add(partner.name);
+        const opp2 = pickSameCountryPartner(opp1.country, used, `practice-opp:${safeLvl}:${opp1.name}:${Date.now()}`);
+        setActive({
+          mode: 'bot',
+          isPractice: true,
+          matchType: 'doubles',
+          level: safeLvl,
+          partnerLevel: pLvl,
+          format,
+          roundLabel: `Tập Bot · Cấp ${safeLvl} (${botMeta.name})`,
+          key: `practice-2v2-${safeLvl}-${Date.now()}`,
+          partner,
+          opponent: opp1,
+          opponent2: opp2,
+        });
+      } else {
+        setActive({
+          mode: 'bot',
+          isPractice: true,
+          matchType: 'singles',
+          level: safeLvl,
+          format,
+          roundLabel: `Tập Bot · Cấp ${safeLvl} (${botMeta.name})`,
+          key: `practice-1v1-${safeLvl}-${Date.now()}`,
+          opponent: opp1,
+        });
+      }
+    });
   };
 
   // Anyone can open the hub; playing needs an identity (account or a name).
@@ -866,6 +927,7 @@ export default function GamePage() {
 
   const exitMatch = (result = null) => {
     const finishedTourId = active?.tournamentId;
+    const wasPractice = !!active?.isPractice;
     setActive(null);
     loadMe();
     loadBoard();
@@ -876,6 +938,8 @@ export default function GamePage() {
       // Stopped mid-match: return cleanly to Tournament Hub with progress preserved!
       setFocusedTournamentId(finishedTourId);
       setModal('bots');
+    } else if (wasPractice) {
+      setModal('practice');
     }
   };
 
@@ -951,9 +1015,14 @@ export default function GamePage() {
         onCoins={setCoins}
         onExit={exitMatch}
         tournamentRound={active.roundLabel || null}
+        isPractice={!!active.isPractice}
         onPlayAgain={(lvl) => {
           loadMe();
-          playBot(lvl || active.level || selectedBotLevel, active.matchType || matchType);
+          if (active.isPractice) {
+            startPracticeBot(lvl || active.level || 1, active.matchType || matchType);
+          } else {
+            playBot(lvl || active.level || selectedBotLevel, active.matchType || matchType);
+          }
         }}
       />
     );
@@ -1200,6 +1269,18 @@ export default function GamePage() {
           />
           <span className="hub-side-tile-label">Giải đấu</span>
           <span className="hub-side-badge !bg-amber-400 !text-slate-950">★{totalStars}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setModal('practice')}
+          className="hub-side-tile"
+          title="Đấu tập tự do với Bot — chọn 1 trong 5 cấp độ khó"
+        >
+          <span className="text-[28px] leading-none drop-shadow-[0_4px_10px_rgba(52,211,153,0.5)] select-none" aria-hidden="true">
+            🤖
+          </span>
+          <span className="hub-side-tile-label">Tập Bot</span>
+          <span className="hub-side-badge !bg-emerald-400 !text-slate-950">5 Cấp</span>
         </button>
 
         {hubShirts.length === 2 && (
@@ -1494,6 +1575,174 @@ export default function GamePage() {
               });
             }}
           />
+        </ArenaScreen>
+      )}
+
+      {/* 2B. FREE PRACTICE VS BOT (5 DIFFICULTY LEVELS) FULL SCREEN */}
+      {modal === 'practice' && (
+        <ArenaScreen
+          screenId="practice"
+          title="Luyện tập cùng Bot"
+          subtitle="Chọn tự do 1 trong 5 cấp độ khó để rèn kỹ thuật đập cầu, phông cầu và đánh đôi"
+          icon="🤖"
+          maxWidth="max-w-5xl"
+          {...screenNavProps}
+        >
+          {/* Mode, Partner Level & Format Controls */}
+          <div className="rounded-2xl border border-white/15 bg-[#06152B]/85 backdrop-blur-md p-4 shadow-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300">Chế độ:</span>
+                <div className="inline-flex rounded-xl bg-black/45 border border-white/15 p-1 text-xs font-extrabold">
+                  <button
+                    type="button"
+                    onClick={() => selectMatchType('singles')}
+                    className={`rounded-lg px-3 py-1.5 cursor-pointer transition-colors ${
+                      matchType !== 'doubles' ? 'bg-emerald-400 text-slate-950 shadow' : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    🏸 Đánh Đơn (1v1)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selectMatchType('doubles')}
+                    className={`rounded-lg px-3 py-1.5 cursor-pointer transition-colors ${
+                      matchType === 'doubles' ? 'bg-sky-400 text-slate-950 shadow' : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    👥 Đánh Đôi (2v2 · Cùng QG)
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => startTraining()}
+                className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-extrabold text-emerald-200 transition-colors cursor-pointer"
+              >
+                🎓 Sân tập cơ bản cùng HLV →
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 border-t border-white/10">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300 mr-1">Thể thức:</span>
+                {FORMAT_ORDER.map((fid) => (
+                  <button
+                    key={fid}
+                    type="button"
+                    onClick={() => setFormat(fid)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-bold border transition-colors cursor-pointer ${
+                      format === fid
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-white/5 text-slate-300 border-white/15 hover:text-white'
+                    }`}
+                  >
+                    {FORMATS[fid].label}
+                  </button>
+                ))}
+              </div>
+
+              {matchType === 'doubles' && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300 mr-1">🤝 Bot đồng đội:</span>
+                  {[
+                    [0, 'Cùng cấp đối thủ'],
+                    [1, 'Cấp 1'],
+                    [2, 'Cấp 2'],
+                    [3, 'Cấp 3'],
+                    [4, 'Cấp 4'],
+                    [5, 'Cấp 5'],
+                  ].map(([lv, lbl]) => (
+                    <button
+                      key={lv}
+                      type="button"
+                      onClick={() => setPartnerBotLevel(lv)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-bold border transition-colors cursor-pointer ${
+                        partnerBotLevel === lv
+                          ? 'bg-sky-400 text-slate-950 border-sky-300'
+                          : 'bg-white/5 text-slate-300 border-white/15 hover:text-white'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 5 Bot Difficulty Cards — All Unlocked for Free Practice */}
+          <div className="mt-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {BOT_LEVELS.map((lv) => {
+              const winsCount = Number(profile?.botWins?.[lv.id - 1] || 0);
+              const coinReward = shop?.botCoins?.[lv.id - 1];
+              const tourRef = tournamentByLevel(lv.id);
+              return (
+                <article
+                  key={lv.id}
+                  onClick={() => startPracticeBot(lv.id, matchType)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      startPracticeBot(lv.id, matchType);
+                    }
+                  }}
+                  className="group rounded-2xl border border-white/15 bg-gradient-to-br from-[#0A203E]/95 to-[#061224]/95 hover:border-emerald-400/60 p-4 shadow-xl transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col justify-between"
+                  style={{ boxShadow: `inset 0 1px 0 rgba(255,255,255,0.08)` }}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="rounded-full px-2.5 py-0.5 text-[10.5px] font-black uppercase tracking-wider text-slate-950"
+                        style={{ backgroundColor: lv.color }}
+                      >
+                        Độ khó {lv.id} / 5
+                      </span>
+                      <span className="text-amber-300 text-xs tracking-widest" aria-label={`${lv.id} sao`}>
+                        {'★'.repeat(lv.id)}
+                        <span className="text-white/20">{'★'.repeat(5 - lv.id)}</span>
+                      </span>
+                    </div>
+
+                    <h3 className="font-display text-lg font-black text-white mt-2.5 group-hover:text-emerald-300 transition-colors">
+                      {lv.name}
+                    </h3>
+                    <p className="text-xs text-slate-300/85 mt-1 leading-relaxed">{lv.desc}</p>
+
+                    <div className="mt-2.5 flex flex-wrap gap-1">
+                      {(tourRef?.roster || []).slice(0, 3).map((p) => (
+                        <span
+                          key={p.name}
+                          className="rounded-md bg-white/[0.06] border border-white/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-200"
+                        >
+                          {p.flag} {p.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+                    <div className="text-[11px] font-bold text-slate-300">
+                      {winsCount > 0 ? (
+                        <span className="text-emerald-300">✓ Đã thắng {winsCount} lần</span>
+                      ) : (
+                        <span className="text-slate-400">Chưa thắng</span>
+                      )}
+                      {coinReward != null && (
+                        <span className="ml-2 text-amber-300 font-mono">+{coinReward} xu</span>
+                      )}
+                    </div>
+                    <span className="rounded-lg bg-emerald-400 group-hover:bg-emerald-300 text-slate-950 px-3 py-1.5 text-xs font-black shadow">
+                      Đấu tập →
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </ArenaScreen>
       )}
 

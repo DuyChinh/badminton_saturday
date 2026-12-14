@@ -434,15 +434,19 @@ export class Bot {
     const speed = P.speed * L.speed;
     const canJump = this.rng() < L.jump;
     const wantSmash = this.rng() < L.smash;
-    // Stand a little to the forehand side of the shuttle so it meets the racket arm.
-    const armZ = (me.team === 0 ? 1 : -1) * 0.3;
+    // Stand cleanly behind and to the left of overhead shuttles so the player enters a textbook
+    // Forehand overhead / round-the-head stance (never jammed into an awkward backhand smash!).
+    const forehandSign = me.team === 0 ? 1 : -1;
+    const armZ = forehandSign * 0.30;
     const feasible = [];
     for (const pt of path) {
       if (pt.x * me.side < 0.35) continue;
-      const back = pt.y < 1.2 ? 0.28 + Math.min(0.9, (1.2 - pt.y) * 1.1) : 0.28;
+      const isOverhead = pt.y >= 1.95;
+      const back = pt.y < 1.2 ? 0.28 + Math.min(0.9, (1.2 - pt.y) * 1.1) : isOverhead ? 0.42 : 0.28;
+      const ptArmZ = forehandSign * (isOverhead ? 0.38 : 0.30);
       const standX = Math.max(-P.maxX, Math.min(P.maxX, pt.x + me.side * back));
       if (standX * me.side < P.minX) continue;
-      const standZ = Math.max(-P.maxZ, Math.min(P.maxZ, pt.z - armZ));
+      const standZ = Math.max(-P.maxZ, Math.min(P.maxZ, pt.z - ptArmZ));
       const tAvail = (pt.t - s.tick) * DT;
       const tRun = Math.hypot(standX - me.x, standZ - me.z) / speed + speed / P.accel + 0.16;
       if (tRun > tAvail) continue;

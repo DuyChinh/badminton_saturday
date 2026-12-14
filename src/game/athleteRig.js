@@ -2126,21 +2126,21 @@ const POSE_DEFENSE = {
   leftFoot: [0, 0, 0.34],
 };
 
-// ---- 1. JUMP SMASH (Đập cầu bật nhảy: mid-air bow arch -> apex wrist snap & scissor kick -> right-foot landing) ----
+// ---- 1. JUMP SMASH (Đập cầu bật nhảy thuận tay: side-on coil + L arm high-forward -> apex Forehand overhead snap -> diagonal finish across left hip) ----
 const JUMP_SMASH_PREP = {
   ...POSE_READY,
-  hips: [0.06, -0.46, 0.08],
-  spine: [0.05, -0.28, 0.12],
-  spine1: [0.04, -0.22, 0.11],
-  spine2: [0.03, -0.18, 0.10],
-  head: [-0.04, 0.72, 0.30],
-  rightShoulder: [-0.30, -0.32, 0.22],
-  rightArm: [-1.32, -0.58, 0.60], // full backswing behind head
-  rightForeArm: [0.42, -0.08, 1.38],
-  rightHand: [0.16, 0, -0.56], // wrist cocked deep back
-  leftShoulder: [0.24, 0.12, 0.22],
-  leftArm: [0.24, -0.10, 2.24], // left arm points high aiming at shuttle
-  leftForeArm: [0, -0.05, 0.18],
+  hips: [0.05, -0.42, 0.08],
+  spine: [0.04, -0.24, 0.10],
+  spine1: [0.03, -0.18, 0.10],
+  spine2: [0.03, -0.16, 0.09],
+  head: [-0.04, 0.66, 0.28],
+  rightShoulder: [-0.20, -0.22, 0.16],
+  rightArm: [0.30, -0.40, 1.90], // elbow cocked high-back behind right shoulder (true archer/trophy coil)
+  rightForeArm: [0.35, -0.10, 1.35],
+  rightHand: [0.55, 0.96, -1.85], // racket upright behind head with FOREHAND face open toward shuttle!
+  leftShoulder: [0.18, 0.20, 0.16],
+  leftArm: [0.05, 0.35, 1.65], // left arm points high & forward toward shuttle for balance & aim
+  leftForeArm: [0, 0.06, 0.16],
   rightUpLeg: [-0.14, -0.08, -0.44], // both legs tucked back in athletic bow arch
   rightLeg: [0, 0, -1.20],
   rightFoot: [0, 0, -0.45],
@@ -2152,18 +2152,18 @@ const JUMP_SMASH_PREP = {
 
 const JUMP_SMASH_CONTACT = {
   ...POSE_READY,
-  hips: [-0.05, 0.26, -0.08],
-  spine: [-0.05, 0.20, -0.08],
-  spine1: [-0.04, 0.16, -0.06],
-  spine2: [-0.03, 0.14, -0.05],
-  head: [0.02, -0.28, 0.24],
-  rightShoulder: [-0.26, 0.16, 0.22],
-  rightArm: [-0.20, 0.10, 2.36], // full reach at apex
-  rightForeArm: [0.02, 0.06, 0.10],
-  rightHand: [0.12, -0.14, 0.36], // explosive downward wrist snap!
-  leftShoulder: [0.06, -0.16, -0.10],
-  leftArm: [0.16, -0.22, 0.32],
-  leftForeArm: [0, -0.22, 1.18],
+  hips: [-0.03, 0.14, -0.05],
+  spine: [-0.03, 0.10, -0.06],
+  spine1: [-0.02, 0.08, -0.05],
+  spine2: [-0.02, 0.06, -0.04],
+  head: [0.02, -0.18, 0.22],
+  rightShoulder: [-0.20, 0.10, 0.22],
+  rightArm: [-0.45, -0.90, 2.40], // full overhead reach above right shoulder slightly forward
+  rightForeArm: [0.02, 0.04, 0.12],
+  rightHand: [-0.26, 0.74, -1.73], // explosive FOREHAND pronation snap (palm face +X=+0.85, -Y=0.53!)
+  leftShoulder: [0.06, -0.14, -0.08],
+  leftArm: [0.22, -0.14, 0.68], // left arm pulls down-front generating rotational torque
+  leftForeArm: [-0.06, -0.22, 0.96],
   rightUpLeg: [-0.12, 0, 0.58], // mid-air scissor-kick brings right leg forward
   rightLeg: [0, 0, -0.68],
   rightFoot: [0, 0, -0.26],
@@ -2175,16 +2175,17 @@ const JUMP_SMASH_CONTACT = {
 
 const JUMP_SMASH_FOLLOW = {
   ...POSE_READY,
-  hips: [-0.06, 0.40, -0.16],
-  spine: [-0.05, 0.26, -0.14],
-  spine1: [-0.04, 0.18, -0.11],
-  spine2: [-0.04, 0.14, -0.10],
-  head: [0.04, -0.44, 0.18],
-  rightShoulder: [0.12, 0.44, -0.08],
-  rightArm: [0.46, 0.98, 0.54], // full whip across left hip
-  rightForeArm: [0.20, 0.34, 0.54],
-  rightHand: [0.16, 0.22, 0.50],
-  leftArm: [0.34, -0.26, -0.44],
+  hips: [-0.05, 0.24, -0.14],
+  spine: [-0.04, 0.16, -0.13],
+  spine1: [-0.03, 0.12, -0.10],
+  spine2: [-0.03, 0.08, -0.09],
+  head: [0.03, -0.26, 0.16],
+  rightShoulder: [0.06, 0.20, -0.06],
+  rightArm: [-0.20, 0.35, 1.40], // sweeps diagonally forward-down across left hip (never behind back!)
+  rightForeArm: [0.10, 0.16, 0.28],
+  rightHand: [0.21, 1.29, -2.14], // clean pronated downward finish across left side
+  leftShoulder: [0.06, -0.12, -0.06],
+  leftArm: [0.28, -0.22, -0.38],
   leftForeArm: [0, 0, 0.42],
   rightUpLeg: [-0.12, 0, 0.48], // right leg leads forward for cushioned landing
   rightLeg: [0, 0, -0.52],
@@ -2195,76 +2196,55 @@ const JUMP_SMASH_FOLLOW = {
   trail: 0.48,
 };
 
-// ---- 2. STANDING SMASH (Đập cầu đứng) ----
+// ---- 2. STANDING SMASH (Đập cầu đứng thuận tay) ----
 const SMASH_PREP = {
-  ...POSE_READY,
-  hips: [0.05, -0.44, 0.06],
-  spine: [0.04, -0.26, 0.08],
-  spine1: [0.03, -0.20, 0.08],
-  spine2: [0.03, -0.16, 0.07],
-  head: [-0.04, 0.68, 0.26],
-  rightShoulder: [-0.28, -0.30, 0.20],
-  rightArm: [-1.28, -0.56, 0.54],
-  rightForeArm: [0.40, -0.08, 1.32],
-  rightHand: [0.15, 0, -0.52], // wrist cocked back
-  leftShoulder: [0.22, 0.12, 0.20],
-  leftArm: [0.22, -0.10, 2.12], // left arm points high toward shuttle
-  leftForeArm: [0, -0.08, 0.22],
+  ...JUMP_SMASH_PREP,
+  hips: [0.04, -0.40, 0.05],
+  spine: [0.04, -0.22, 0.07],
+  spine1: [0.03, -0.16, 0.07],
+  spine2: [0.03, -0.14, 0.06],
+  head: [-0.04, 0.62, 0.24],
   rightUpLeg: [-0.16, -0.10, 0.18],
   rightLeg: [0, 0, -0.52],
+  rightFoot: [0, 0, 0.22],
   leftUpLeg: [0.16, 0.10, 0.42],
   leftLeg: [0, 0, -0.52],
+  leftFoot: [0, 0, 0.24],
   trail: 0.25,
 };
 
 const SMASH_CONTACT = {
-  ...POSE_READY,
-  hips: [-0.04, 0.24, -0.07],
-  spine: [-0.04, 0.18, -0.07],
-  spine1: [-0.03, 0.14, -0.05],
-  spine2: [-0.03, 0.12, -0.05],
-  head: [0.02, -0.26, 0.24],
-  rightShoulder: [-0.26, 0.14, 0.20],
-  rightArm: [-0.24, 0.08, 2.24],
-  rightForeArm: [0.02, 0.08, 0.14],
-  rightHand: [0.10, -0.12, 0.30], // decisive wrist snap at overhead contact
-  leftShoulder: [0.06, -0.15, -0.08],
-  leftArm: [0.14, -0.24, 0.36],
-  leftForeArm: [0, -0.20, 1.15],
+  ...JUMP_SMASH_CONTACT,
+  hips: [-0.03, 0.14, -0.04],
+  spine: [-0.03, 0.10, -0.05],
+  spine1: [-0.02, 0.08, -0.04],
+  spine2: [-0.02, 0.06, -0.04],
   rightUpLeg: [-0.12, 0, 0.42],
   rightLeg: [0, 0, -0.44],
+  rightFoot: [0, 0, 0.14],
   leftUpLeg: [0.14, 0, 0.06],
   leftLeg: [0, 0, -0.34],
+  leftFoot: [0, 0, 0.16],
   trail: 1.0,
 };
 
 const SMASH_FOLLOW = {
-  ...POSE_READY,
-  hips: [-0.06, 0.40, -0.15],
-  spine: [-0.05, 0.24, -0.13],
-  spine1: [-0.04, 0.16, -0.10],
-  spine2: [-0.04, 0.12, -0.09],
-  head: [0.04, -0.44, 0.15],
-  rightShoulder: [0.10, 0.42, -0.08],
-  rightArm: [0.42, 0.94, 0.56],
-  rightForeArm: [0.20, 0.32, 0.50],
-  rightHand: [0.14, 0.20, 0.46],
-  leftArm: [0.32, -0.25, -0.42],
-  leftForeArm: [0, 0, 0.42],
+  ...JUMP_SMASH_FOLLOW,
   rightUpLeg: [-0.14, 0, 0.46],
   rightLeg: [0, 0, -0.60],
+  rightFoot: [0, 0, 0.20],
   leftUpLeg: [0.16, 0, -0.12],
   leftLeg: [0, 0, -0.36],
+  leftFoot: [0, 0, 0.18],
   trail: 0.42,
 };
 
-// ---- 3. OVERHEAD CLEAR (Phông cầu: tall upward stretch -> clean high contact -> diagonal wrap across left hip) ----
+// ---- 3. OVERHEAD CLEAR (Phông cầu thuận tay: tall upward stretch -> clean high Forehand contact -> diagonal wrap across left hip) ----
 const CLEAR_PREP = {
   ...SMASH_PREP,
-  hips: [0.04, -0.42, 0.04],
-  spine: [0.03, -0.24, 0.06],
-  spine1: [0.03, -0.18, 0.06],
-  leftArm: [0.22, -0.10, 2.08],
+  hips: [0.04, -0.38, 0.04],
+  spine: [0.03, -0.20, 0.05],
+  spine1: [0.03, -0.16, 0.05],
   rightUpLeg: [-0.14, -0.08, 0.16],
   rightLeg: [0, 0, -0.42],
   leftUpLeg: [0.14, 0.08, 0.34],
@@ -2273,19 +2253,16 @@ const CLEAR_PREP = {
 };
 
 const CLEAR_CONTACT = {
-  ...POSE_READY,
-  hips: [-0.03, 0.20, 0.03],
-  spine: [-0.03, 0.16, 0.05],
-  spine1: [-0.02, 0.12, 0.04],
-  spine2: [-0.02, 0.10, 0.04],
-  head: [0.02, -0.22, 0.32], // chin lifted watching high clear
-  rightShoulder: [-0.26, 0.14, 0.22],
-  rightArm: [-0.22, 0.08, 2.30], // tall full overhead reach
-  rightForeArm: [0.02, 0.06, 0.12],
-  rightHand: [0.06, -0.08, 0.14], // smooth upward-forward clear snap
-  leftShoulder: [0.06, -0.14, -0.06],
-  leftArm: [0.14, -0.22, 0.42],
-  leftForeArm: [0, -0.18, 0.98],
+  ...SMASH_CONTACT,
+  hips: [-0.02, 0.12, 0.02],
+  spine: [-0.02, 0.09, 0.04],
+  spine1: [-0.02, 0.07, 0.03],
+  spine2: [-0.02, 0.05, 0.03],
+  head: [0.02, -0.14, 0.30], // chin lifted watching high clear
+  rightShoulder: [-0.20, 0.10, 0.22],
+  rightArm: [-0.45, -0.65, 2.40], // tall full overhead reach
+  rightForeArm: [0.02, 0.04, 0.12],
+  rightHand: [-0.29, 1.01, -1.82], // crisp high FOREHAND face driving shuttle deep & upward!
   rightUpLeg: [-0.12, 0, 0.24], // tall extended legs pushing upward
   rightLeg: [0, 0, -0.24],
   rightFoot: [0, 0, -0.14],
@@ -2296,45 +2273,31 @@ const CLEAR_CONTACT = {
 };
 
 const CLEAR_FOLLOW = {
-  ...POSE_READY,
-  hips: [-0.05, 0.42, -0.10],
-  spine: [-0.04, 0.26, -0.09],
-  spine1: [-0.03, 0.18, -0.07],
-  spine2: [-0.03, 0.14, -0.06],
-  head: [0.03, -0.40, 0.20],
-  rightShoulder: [0.12, 0.44, -0.08],
-  rightArm: [0.48, 1.04, 0.46], // finishes diagonally across left hip
-  rightForeArm: [0.18, 0.36, 0.58],
-  rightHand: [0.14, 0.22, 0.42],
-  leftArm: [0.30, -0.24, -0.36],
-  leftForeArm: [0, 0, 0.40],
-  rightUpLeg: [-0.14, 0, 0.44],
-  rightLeg: [0, 0, -0.52],
-  leftUpLeg: [0.16, 0, -0.10],
-  leftLeg: [0, 0, -0.34],
+  ...SMASH_FOLLOW,
+  hips: [-0.05, 0.24, -0.10],
+  spine: [-0.04, 0.16, -0.09],
+  spine1: [-0.03, 0.12, -0.07],
+  spine2: [-0.03, 0.08, -0.06],
   trail: 0.25,
 };
 
-// ---- 4. DROP SHOT / SLICE (Bỏ nhỏ: IDENTICAL smash prep to deceive -> braked soft sliced touch!) ----
+// ---- 4. DROP SHOT / SLICE (Bỏ nhỏ: IDENTICAL Forehand smash prep to deceive -> braked soft sliced Forehand touch!) ----
 const DROP_PREP = {
   ...SMASH_PREP,
   trail: 0.15,
 };
 
 const DROP_CONTACT = {
-  ...POSE_READY,
-  hips: [-0.02, 0.14, -0.05],
-  spine: [-0.02, 0.10, -0.05],
-  spine1: [-0.02, 0.08, -0.04],
-  spine2: [-0.02, 0.06, -0.04],
-  head: [0.01, -0.18, 0.16],
-  rightShoulder: [-0.20, 0.12, 0.16],
-  rightArm: [-0.24, 0.12, 1.94], // controlled overhead reach (braked before full whip)
-  rightForeArm: [0.08, 0.14, 0.36],
-  rightHand: [-0.28, 0.38, 0.14], // tilted sliced racket face for feather-soft drop!
-  leftShoulder: [0.06, -0.12, -0.04],
-  leftArm: [0.16, -0.20, 0.52],
-  leftForeArm: [0, -0.16, 0.88],
+  ...SMASH_CONTACT,
+  hips: [-0.02, 0.12, -0.04],
+  spine: [-0.02, 0.09, -0.04],
+  spine1: [-0.02, 0.07, -0.03],
+  spine2: [-0.02, 0.05, -0.03],
+  head: [0.01, -0.14, 0.18],
+  rightShoulder: [-0.20, 0.10, 0.20],
+  rightArm: [-0.20, -0.65, 2.40], // controlled overhead reach (braked before full whip)
+  rightForeArm: [0.06, 0.10, 0.32],
+  rightHand: [-0.24, 0.84, -1.77], // softly sliced FOREHAND face for feather-soft drop!
   rightUpLeg: [-0.12, 0, 0.34],
   rightLeg: [0, 0, -0.44],
   leftUpLeg: [0.14, 0, 0.14],
@@ -3331,6 +3294,15 @@ export class PlayerRig {
       activeSpec = SWING_SPECS[type] || SWING_SPECS.clear;
       this.state = type.toUpperCase();
       evaluateThreePhaseSwing(this.pose, elapsed, activeSpec, trailScale);
+
+      // Authentic round-the-head Forehand tilt when an overhead Smash/Clear/Drop contacts a shuttle slightly to the left (-Z):
+      // Keeps 100% Forehand overhead snap instead of twisting into a backhand smash!
+      if ((type === 'jumpSmash' || type === 'smash' || type === 'clear' || type === 'drop') && shActive && slz < -0.08) {
+        const rth = clamp((-slz - 0.08) / 0.85, 0, 1) * Math.sin(clamp(elapsed / activeSpec.totalS, 0, 1) * Math.PI);
+        this.pose.spine[0] -= rth * 0.18;
+        this.pose.spine1[0] -= rth * 0.14;
+        this.pose.hips[1] += rth * 0.10;
+      }
 
       if (elapsed >= activeSpec.totalS && !sw) {
         this.swingAnim = null;

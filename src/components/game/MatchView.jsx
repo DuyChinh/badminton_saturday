@@ -91,6 +91,7 @@ export default function MatchView({
   caps,
   rewards,
   tournamentRound = null,
+  isPractice = false,
 }) {
   const matchType = online?.start?.matchType === 'doubles' || matchTypeProp === 'doubles' ? 'doubles' : 'singles';
   const isDoubles = matchType === 'doubles';
@@ -1059,7 +1060,7 @@ export default function MatchView({
             {mode === 'online'
               ? (online?.start?.ranked ? 'XẾP HẠNG' : 'GIAO HỮU')
               : tournamentRound
-                ? `🏆 ${tournamentRound.toUpperCase()}`
+                ? `${isPractice ? '🤖' : '🏆'} ${tournamentRound.toUpperCase()}`
                 : `ĐẤU MÁY · ${botInfo?.name.toUpperCase()}`} · {fmt.label.toUpperCase()}
           </div>
           {[0, 1].map((i) => (
@@ -1511,7 +1512,7 @@ export default function MatchView({
               </div>
             )}
             <div className="px-6 pb-6 flex flex-col gap-2">
-              {tournamentRound ? (
+              {tournamentRound && !isPractice ? (
                 <button onClick={() => onExit?.(result)} className="btn-primary w-full py-3 font-extrabold">
                   🏆 Tiếp tục giải đấu →
                 </button>
@@ -1544,7 +1545,7 @@ export default function MatchView({
                 </button>
               )}
               <button onClick={() => onExit?.(result)} className="w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5">
-                Về sảnh
+                {isPractice ? 'Chọn cấp Bot khác' : 'Về sảnh'}
               </button>
             </div>
           </div>
