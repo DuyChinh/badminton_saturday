@@ -4,14 +4,36 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../api/axios';
 import MatchView from '../components/game/MatchView';
+import TrainingView from '../components/game/TrainingView';
 import Leaderboard, { Avatar, TierBadge } from '../components/game/Leaderboard';
 import IdentityGate from '../components/game/IdentityGate';
 import ShopPanel, { GearArt } from '../components/game/ShopPanel';
+import ArenaScreen from '../components/game/ArenaScreen';
+import TournamentScreen from '../components/game/TournamentScreen';
+import TournamentAwardsModal from '../components/game/TournamentAwardsModal';
 import AthleteStage from '../components/game/AthleteStage';
 import HowToPlayContent from '../components/game/HowToPlayContent';
 import { getGuest, registerGuest, clearGuest, guestHeaders } from '../game/guest';
-import { BOT_LEVELS, BOT_DAILY_CAP } from '../game/ai';
+import { BOT_LEVELS } from '../game/ai';
+import {
+  TOURNAMENTS,
+  MAX_TOURNAMENT_STARS,
+  tournamentByLevel,
+  tournamentById,
+  totalStarsOf,
+  tournamentStatus,
+  highestUnlockedLevel,
+} from '../game/tournaments';
+import {
+  loadTourStore,
+  saveTourStore,
+  createTournamentRun,
+  getNextUserMatch,
+  recordTournamentMatchResult,
+  finalizeAndResetRun,
+} from '../game/tournamentEngine';
 import { FORMATS } from '../game/physics';
+import { findPlayerCountry, pickSameCountryPartner } from '../game/flags';
 import { connectGame, closeGame } from '../game/net';
 import { tierOf } from '../game/ranks';
 import { lookOf } from '../game/gearUtil';
@@ -39,47 +61,29 @@ const HUB_ICONS = {
   coins: '/icon_game_10.png',
 };
 const roomLink = (code) => `${window.location.origin}/game?room=${code}`;
-
-function HubModal({ title, subtitle, icon, onClose, maxWidth = 'max-w-3xl', children }) {
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  return (
-    <div className="hub-modal-backdrop" onClick={onClose}>
-      <div className={`hub-modal-panel ${maxWidth}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-        <div className="hub-modal-head">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {icon && (
-              typeof icon === 'string' && icon.startsWith('/') ? (
-                <img src={icon} alt="" className="w-10 h-10 object-contain shrink-0 drop-shadow" draggable="false" />
-              ) : (
-                <span className="text-2xl leading-none shrink-0">{icon}</span>
-              )
-            )}
-            <div className="min-w-0">
-              <h2 className="font-display text-lg sm:text-xl font-extrabold text-main m-0 leading-tight truncate">{title}</h2>
-              {subtitle && <p className="text-xs text-muted m-0 mt-0.5 truncate">{subtitle}</p>}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 rounded-xl border border-border-color bg-surface hover:bg-surface-hover text-main flex items-center justify-center font-bold cursor-pointer shrink-0"
-            aria-label="Đóng"
-          >
-            ✕
-          </button>
-        </div>
-        <div className="hub-modal-body">{children}</div>
-      </div>
-    </div>
-  );
-}
+const hasZeroMatches = (p) =>
+  !p ||
+  ((p.wins || 0) === 0 &&
+    (p.losses || 0) === 0 &&
+    (p.botLosses || 0) === 0 &&
+    !(p.botWins || []).some((w) => w > 0));
+const isTutorialDoneFor = (id) => {
+  try {
+    if (id && localStorage.getItem(`game_tutorial_done:${id}`) === '1') return true;
+    return localStorage.getItem('game_tutorial_done') === '1';
+  } catch {
+    return false;
+  }
+};
+const markTutorialDoneFor = (id) => {
+  try {
+    localStorage.setItem('game_tutorial_done', '1');
+    localStorage.setItem('game_help_seen', '1');
+    if (id) localStorage.setItem(`game_tutorial_done:${id}`, '1');
+  } catch {
+    /* ignore storage errors */
+  }
+};
 
 export default function GamePage() {
   const { user, isAuthenticated } = useAuth();
@@ -92,11 +96,40 @@ export default function GamePage() {
 
   const [active, setActive] = useState(null);
   const [format, setFormat] = useState('quick');
+  const [matchType, setMatchType] = useState(() => (localStorage.getItem('game_match_type') === 'doubles' ? 'doubles' : 'singles'));
+  const [partnerBotLevel, setPartnerBotLevel] = useState(0); // 0 = same level as opponents, 1..5 = custom
   const [selectedBotLevel, setSelectedBotLevel] = useState(1);
+  const selectMatchType = (t) => {
+    const next = t === 'doubles' ? 'doubles' : 'singles';
+    setMatchType(next);
+    try {
+      localStorage.setItem('game_match_type', next);
+    } catch {
+      /* ignore */
+    }
+  };
   const botLevelInitRef = useRef(false);
-  const [modal, setModal] = useState(null); // null | 'shop' | 'bots' | 'online' | 'leaderboard' | 'recent' | 'profile'
+  // Full-screen view navigation stack: [] = 3D Lobby Home; last item = active full screen
+  const [screenStack, setScreenStack] = useState([]);
+  const modal = screenStack.length ? screenStack[screenStack.length - 1] : null;
+  const setModal = useCallback((next) => {
+    if (!next) {
+      setScreenStack([]);
+      return;
+    }
+    setScreenStack((prev) => (prev[prev.length - 1] === next ? prev : [...prev, next]));
+  }, []);
+  const goBack = useCallback(() => {
+    setScreenStack((prev) => (prev.length > 0 ? prev.slice(0, -1) : []));
+  }, []);
+  const goHome = useCallback(() => {
+    setScreenStack([]);
+  }, []);
   const [profile, setProfile] = useState(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [myRank, setMyRank] = useState(null);
+  const autoTrainedRef = useRef(false);
+  const afterTrainingRef = useRef(null);
   const [recent, setRecent] = useState([]);
   const [board, setBoard] = useState([]);
   const [records, setRecords] = useState({});
@@ -122,6 +155,10 @@ export default function GamePage() {
   const [shirtOrder, setShirtOrder] = useState([]);
   const [switchingShirt, setSwitchingShirt] = useState(false);
   const [inviteFilter, setInviteFilter] = useState('');
+  // Persistent BWF World Tour state (active runs, history, best stars) + focused tournament hub + awards ceremony
+  const [tourStore, setTourStore] = useState(() => loadTourStore('guest'));
+  const [focusedTournamentId, setFocusedTournamentId] = useState(null);
+  const [awardRun, setAwardRun] = useState(null);
 
   // Fullscreen state + F11 hint
   const [isFullscreen, setIsFullscreen] = useState(() =>
@@ -186,10 +223,10 @@ export default function GamePage() {
   useEffect(() => {
     if (!botLevelInitRef.current && profile) {
       botLevelInitRef.current = true;
-      const unlocked = Math.max(1, Math.min(BOT_LEVELS.length, profile.botLevel || 1));
+      const unlocked = highestUnlockedLevel({ botWins: profile.botWins, coins: shop?.coins ?? 0 });
       setSelectedBotLevel(unlocked);
     }
-  }, [profile]);
+  }, [profile, shop?.coins]);
 
   const loadBoard = useCallback(() => {
     api
@@ -204,7 +241,10 @@ export default function GamePage() {
   const reclaimRef = useRef(null);
 
   const loadMe = useCallback(() => {
-    if (!hasPlayer) return;
+    if (!hasPlayer) {
+      setProfileLoaded(false);
+      return;
+    }
     api
       .get('/game/me', { headers: guestHeaders(guestPlayer) })
       .then((r) => {
@@ -212,6 +252,7 @@ export default function GamePage() {
         setProfile(r.data.profile);
         setMyRank(r.data.rank);
         setRecent(r.data.recent || []);
+        setProfileLoaded(true);
       })
       .catch((err) => {
         // If this browser holds a stale/merged guest token, auto-reclaim the unified profile by name once.
@@ -223,6 +264,8 @@ export default function GamePage() {
               clearGuest();
               setGuest(null);
             });
+        } else {
+          setProfileLoaded(true);
         }
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -363,6 +406,9 @@ export default function GamePage() {
         setConn('error');
         setConnError('Phiên chơi đã chuyển sang tab khác.');
       },
+      'room:updated': (r) => {
+        setRoom(r);
+      },
       'room:closed': (d) => {
         setRoom(null);
         if (d?.reason === 'expired') toast('Phòng đã hết hạn sau 15 phút', { icon: '⌛' });
@@ -374,12 +420,19 @@ export default function GamePage() {
         setIncoming(null);
         setChallengeTarget(null);
         setModal(null);
-        const opp = start.players[1 - start.you];
+        const isDbl = start.matchType === 'doubles';
+        const youTeam = (start.you ?? 0) & 1;
+        const opp = isDbl ? start.players[youTeam ^ 1] : start.players[1 - start.you];
+        const opp2 = isDbl ? start.players[(youTeam ^ 1) | 2] : null;
+        const partner = isDbl ? start.players[(start.you ?? 0) ^ 2] : null;
         setActive({
           mode: 'online',
+          matchType: isDbl ? 'doubles' : 'singles',
           key: `${start.id}-${Date.now()}`,
           online: { socket, start },
-          opponent: { name: opp.name, avatarUrl: opp.avatarUrl, rating: opp.rating },
+          partner: partner ? { name: partner.name, avatarUrl: partner.avatarUrl, rating: partner.rating } : null,
+          opponent: { name: opp?.name || 'Đối thủ', avatarUrl: opp?.avatarUrl, rating: opp?.rating },
+          opponent2: opp2 ? { name: opp2.name, avatarUrl: opp2.avatarUrl, rating: opp2.rating } : null,
         });
       },
       'invite:received': (inv) => {
@@ -411,10 +464,10 @@ export default function GamePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasPlayer, guestPlayer?.token]);
 
-  // Tell the lobby while we're in a bot match so nobody sends a challenge mid-rally.
+  // Tell the lobby while we're in a bot or training match so nobody sends a challenge mid-rally.
   useEffect(() => {
     const s = socketRef.current;
-    if (s?.connected) s.emit('presence', { busy: active?.mode === 'bot' });
+    if (s?.connected) s.emit('presence', { busy: active?.mode === 'bot' || active?.mode === 'training' });
   }, [active]);
 
   // Opened from a shared /game?room=CODE link: ask for a name first if needed, then join as soon as connected.
@@ -430,8 +483,12 @@ export default function GamePage() {
     setSearchParams({}, { replace: true });
     socketRef.current.emit('room:join', { code }, (r) => {
       if (!r?.ok) toast.error(r?.message || 'Không vào được phòng');
+      else if (r.room) {
+        setRoom(r.room);
+        setModal('online');
+      }
     });
-  }, [pendingRoom, hasPlayer, conn, setSearchParams]);
+  }, [pendingRoom, hasPlayer, conn, setSearchParams, setModal]);
 
   // Live countdowns for matchmaking and invites.
   useEffect(() => {
@@ -445,20 +502,53 @@ export default function GamePage() {
   }, [searching, incoming, outgoing]);
 
   const myId = isMember ? String(user?.id || user?._id || '') : guestPlayer ? String(guestPlayer.id) : '';
+  const tourPlayerKey = myId || 'guest';
+
+  // Load persisted tournament progress & history for the active player
+  useEffect(() => {
+    setTourStore(loadTourStore(tourPlayerKey));
+  }, [tourPlayerKey]);
+
+  const updateTourStore = useCallback(
+    (updater) => {
+      setTourStore((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        saveTourStore(tourPlayerKey, next);
+        return next;
+      });
+    },
+    [tourPlayerKey],
+  );
+
   const others = useMemo(() => lobby.players.filter((p) => p.userId !== myId), [lobby.players, myId]);
 
-  // Pick a bot opponent name: usually a random club member with " bot", otherwise the level's joke list.
-  const pickBot = (lvl) => {
-    const pool = clubNames.filter((m) => m.name !== user?.name);
-    if (pool.length && Math.random() < 0.65) {
-      const m = pool[Math.floor(Math.random() * pool.length)];
-      return { name: `${m.name} bot`, avatarUrl: m.avatarUrl };
+  const startTraining = useCallback((afterFn = null) => {
+    afterTrainingRef.current = typeof afterFn === 'function' ? afterFn : null;
+    setModal(null);
+    setActive({ mode: 'training', key: `training-${Date.now()}` });
+  }, [setModal]);
+
+  // First-time players with 0 recorded matches are routed straight into Interactive 3D Training once.
+  useEffect(() => {
+    if (!hasPlayer || !profileLoaded || active || pendingRoom || autoTrainedRef.current) return;
+    if (!isTutorialDoneFor(myId) && hasZeroMatches(profile)) {
+      autoTrainedRef.current = true;
+      startTraining();
     }
-    const names = BOT_LEVELS[lvl - 1].bots;
-    return { name: names[Math.floor(Math.random() * names.length)] };
+  }, [hasPlayer, profileLoaded, active, pendingRoom, myId, profile, startTraining]);
+
+  // Pick a real Vietnamese or international pro player name from the tournament's official roster (no "bot" suffix!)
+  const pickBot = (lvl, used = new Set()) => {
+    const tour = tournamentByLevel(lvl);
+    const rosterNames = (tour?.roster || []).map((p) => p.name).filter((n) => !used.has(n));
+    const levelNames = rosterNames.length ? rosterNames : BOT_LEVELS[lvl - 1].bots.filter((n) => !used.has(n));
+    const fallbackPool = levelNames.length ? levelNames : BOT_LEVELS.flatMap((l) => l.bots).filter((n) => !used.has(n));
+    const name = fallbackPool.length ? fallbackPool[Math.floor(Math.random() * fallbackPool.length)] : 'Nguyễn Tiến Minh';
+    used.add(name);
+    return { name };
   };
 
-  const startBot = (lvl) => {
+  const startTournamentMatch = (tour, run, nextMatch, mt = matchType) => {
     if (searching) {
       socketRef.current?.emit('queue:leave');
       setSearching(null);
@@ -471,9 +561,112 @@ export default function GamePage() {
       socketRef.current?.emit('invite:cancel', { id: outgoing.id });
       setOutgoing(null);
     }
+    const lvl = tour.level;
     setModal(null);
     setSelectedBotLevel(lvl);
-    setActive({ mode: 'bot', level: lvl, format, key: `bot-${lvl}-${Date.now()}`, opponent: pickBot(lvl) });
+    const used = new Set([me.name, nextMatch.opponent.name]);
+    const oppCountry = nextMatch.opponent.country || findPlayerCountry(nextMatch.opponent.name).country;
+    const oppFlag = nextMatch.opponent.flag || findPlayerCountry(nextMatch.opponent.name).flag;
+    const opp1 = { name: nextMatch.opponent.name, country: oppCountry, flag: oppFlag };
+    if (mt === 'doubles') {
+      const pLvl = partnerBotLevel > 0 ? partnerBotLevel : lvl;
+      // Same-country rule: user's doubles partner is ALWAYS Vietnamese (VIE),
+      // and the opponent pair are ALWAYS two male pros from the SAME country!
+      const partner =
+        nextMatch.userPartner && !used.has(nextMatch.userPartner.name)
+          ? { ...nextMatch.userPartner, country: 'VIE', flag: '🇻🇳' }
+          : pickSameCountryPartner('VIE', used, `${tour.id}:${me.name}`);
+      used.add(partner.name);
+      const opp2 =
+        nextMatch.opponentPartner && nextMatch.opponentPartner.country === oppCountry && !used.has(nextMatch.opponentPartner.name)
+          ? { ...nextMatch.opponentPartner }
+          : pickSameCountryPartner(oppCountry, used, `${tour.id}:${opp1.name}`);
+      used.add(opp2.name);
+      setActive({
+        mode: 'bot',
+        matchType: 'doubles',
+        level: lvl,
+        partnerLevel: pLvl,
+        format,
+        tournamentId: tour.id,
+        roundLabel: nextMatch.roundLabel,
+        key: `tour-2v2-${tour.id}-${nextMatch.roundCode}-${Date.now()}`,
+        partner,
+        opponent: opp1,
+        opponent2: opp2,
+      });
+    } else {
+      setActive({
+        mode: 'bot',
+        matchType: 'singles',
+        level: lvl,
+        format,
+        tournamentId: tour.id,
+        roundLabel: nextMatch.roundLabel,
+        key: `tour-${tour.id}-${nextMatch.roundCode}-${Date.now()}`,
+        opponent: opp1,
+      });
+    }
+  };
+
+  const openOrStartTournament = (tour) => {
+    requirePlayer(() => {
+      const existing = tourStore.activeRuns?.[tour.id];
+      if (!existing || existing.phase === 'finished') {
+        const fresh = createTournamentRun(tour, me.name);
+        updateTourStore((prev) => ({
+          ...prev,
+          activeRuns: { ...(prev.activeRuns || {}), [tour.id]: fresh },
+        }));
+      }
+      setSelectedBotLevel(tour.level);
+      setFocusedTournamentId(tour.id);
+      if (modal !== 'bots') setModal('bots');
+    });
+  };
+
+  const resetTournamentRun = (tournamentId) => {
+    const tour = tournamentById(tournamentId);
+    const fresh = createTournamentRun(tour, me.name);
+    updateTourStore((prev) => ({
+      ...prev,
+      activeRuns: { ...(prev.activeRuns || {}), [tournamentId]: fresh },
+    }));
+    toast.success(`Đã làm mới giải ${tour.name}!`);
+  };
+
+  const startBot = (lvl, mt = matchType) => {
+    const targetTour = tournamentByLevel(lvl);
+    const tStatus = tournamentStatus(targetTour, {
+      botWins: profile?.botWins,
+      coins: shop?.coins ?? 0,
+      tourStarsById: tourStore.bestStars,
+    });
+    if (!tStatus.unlocked) {
+      toast.error(
+        `Cần ${targetTour.reqStars} ★ và ${targetTour.reqCoins.toLocaleString('vi-VN')} xu để tham dự ${targetTour.name}!`,
+        { icon: '🔒' },
+      );
+      setFocusedTournamentId(null);
+      setModal('bots');
+      return;
+    }
+    // Launch directly into the next scheduled match of this tournament (creating a fresh run if none exists)
+    let run = tourStore.activeRuns?.[targetTour.id];
+    if (!run || run.phase === 'finished') {
+      run = createTournamentRun(targetTour, me.name);
+      updateTourStore((prev) => ({
+        ...prev,
+        activeRuns: { ...(prev.activeRuns || {}), [targetTour.id]: run },
+      }));
+    }
+    const nextMatch = getNextUserMatch(run);
+    if (nextMatch) {
+      startTournamentMatch(targetTour, run, nextMatch, mt);
+    } else {
+      setFocusedTournamentId(targetTour.id);
+      setModal('bots');
+    }
   };
 
   // Anyone can open the hub; playing needs an identity (account or a name).
@@ -481,7 +674,15 @@ export default function GamePage() {
     if (hasPlayer) fn();
     else setGate({ pending: fn });
   };
-  const playBot = (lvl) => requirePlayer(() => startBot(lvl));
+  const playBot = (lvl, mt = matchType) =>
+    requirePlayer(() => {
+      if (!isTutorialDoneFor(myId) && hasZeroMatches(profile) && !autoTrainedRef.current) {
+        autoTrainedRef.current = true;
+        startTraining(() => startBot(lvl, mt));
+        return;
+      }
+      startBot(lvl, mt);
+    });
 
   const submitGuest = async (name) => {
     const g = await registerGuest(name);
@@ -493,6 +694,11 @@ export default function GamePage() {
         ? `Chào mừng ${g.name} quay lại! Đã tải lại hồ sơ của bạn.`
         : `Chào ${g.name}! Thành tích của bạn sẽ được lưu.`
     );
+    if (!g.resumed && !isTutorialDoneFor(String(g.id)) && !pendingRoom) {
+      autoTrainedRef.current = true;
+      startTraining(pending || null);
+      return;
+    }
     if (pending) pending();
   };
 
@@ -532,16 +738,32 @@ export default function GamePage() {
     });
   };
 
-  const createRoom = () => {
+  const createRoom = (roomMatchType = 'singles') => {
     if (!hasPlayer) {
       setGate({});
       return;
     }
     const s = socketRef.current;
     if (!s?.connected) return toast.error('Chưa kết nối được máy chủ game');
-    s.emit('room:create', { format, ranked: false }, (r) => {
+    s.emit('room:create', { format, ranked: false, matchType: roomMatchType, botLevel: selectedBotLevel || 3 }, (r) => {
       if (!r?.ok) return toast.error(r?.message || 'Không tạo được phòng');
-      setRoom({ code: r.code, format: r.format });
+      setRoom(r);
+    });
+  };
+
+  const swapRoomSeat = (seat) => {
+    socketRef.current?.emit('room:swap-seat', { seat }, (r) => {
+      if (r && !r.ok && r.message) toast.error(r.message);
+    });
+  };
+
+  const setRoomBotLevel = (lvl) => {
+    socketRef.current?.emit('room:set-bot-level', { level: lvl });
+  };
+
+  const startDoublesRoom = () => {
+    socketRef.current?.emit('room:start', {}, (r) => {
+      if (r && !r.ok) toast.error(r.message || 'Không thể bắt đầu trận');
     });
   };
 
@@ -561,6 +783,7 @@ export default function GamePage() {
     if (!s?.connected) return toast.error('Chưa kết nối được máy chủ game');
     s.emit('room:join', { code: c }, (r) => {
       if (!r?.ok) toast.error(r?.message || 'Không vào được phòng');
+      else if (r.room) setRoom(r.room);
     });
   };
 
@@ -605,11 +828,55 @@ export default function GamePage() {
     setIncoming(null);
   };
 
-  const exitMatch = () => {
+  const handleTournamentResult = (tourId, result) => {
+    if (!tourId || !result) return;
+    const prevRun = tourStore.activeRuns?.[tourId];
+    if (!prevRun || prevRun.phase === 'finished') return;
+
+    const games = Array.isArray(result.games) ? result.games : [];
+    const myPoints = games.reduce((sum, g) => sum + Number(g?.[0] || 0), 0);
+    const oppPoints = games.reduce((sum, g) => sum + Number(g?.[1] || 0), 0);
+    const scoreText = games.length ? games.map((g) => `${g[0]}-${g[1]}`).join(' · ') : '';
+
+    const nextRun = recordTournamentMatchResult(prevRun, {
+      won: !!result.won,
+      myPoints,
+      oppPoints,
+      scoreText,
+      matchCoins: result.coinsGained || 0,
+    });
+
+    updateTourStore((prev) => ({
+      ...prev,
+      activeRuns: { ...(prev.activeRuns || {}), [tourId]: nextRun },
+    }));
+
+    if (nextRun.phase === 'finished') {
+      setAwardRun(nextRun);
+    } else {
+      setFocusedTournamentId(tourId);
+      setModal('bots');
+      if (prevRun.phase === 'group' && nextRun.phase === 'semifinal') {
+        toast.success('🔥 Chúc mừng! Bạn đã vượt qua Vòng bảng vào BÁN KẾT!', { duration: 4000 });
+      } else if (prevRun.phase === 'semifinal' && nextRun.phase === 'final') {
+        toast.success('🏆 Xuất sắc! Bạn đã giành vé vào CHUNG KẾT!', { duration: 4000 });
+      }
+    }
+  };
+
+  const exitMatch = (result = null) => {
+    const finishedTourId = active?.tournamentId;
     setActive(null);
     loadMe();
     loadBoard();
     loadShop();
+    if (finishedTourId && result) {
+      handleTournamentResult(finishedTourId, result);
+    } else if (finishedTourId) {
+      // Stopped mid-match: return cleanly to Tournament Hub with progress preserved!
+      setFocusedTournamentId(finishedTourId);
+      setModal('bots');
+    }
   };
 
   const cycleFormat = () => {
@@ -618,8 +885,8 @@ export default function GamePage() {
   };
 
   const me = guestPlayer
-    ? { name: guestPlayer.name, avatarUrl: '', rating: profile?.rating }
-    : { name: profile?.nickname || user?.name || user?.username || 'Khách', avatarUrl: user?.avatarUrl, rating: profile?.rating };
+    ? { name: guestPlayer.name, avatarUrl: '', rating: profile?.rating, country: 'VIE', flag: '🇻🇳' }
+    : { name: profile?.nickname || user?.name || user?.username || 'Khách', avatarUrl: user?.avatarUrl, rating: profile?.rating, country: 'VIE', flag: '🇻🇳' };
 
   const onlineById = new Map(others.map((p) => [p.userId, p]));
   const invitees = clubNames
@@ -631,15 +898,47 @@ export default function GamePage() {
   const currentBot = BOT_LEVELS[selectedBotLevel - 1] || BOT_LEVELS[0];
   const currentBotCoins = shop?.botCoins?.[selectedBotLevel - 1];
 
+  if (active?.mode === 'training') {
+    return (
+      <TrainingView
+        key={active.key}
+        me={me}
+        gear={shop?.equipped ? { stats: gearStats, ids: shop.equipped } : null}
+        catalog={catalog}
+        onComplete={(next) => {
+          markTutorialDoneFor(myId);
+          toast.success('Chúc mừng bạn tốt nghiệp sân luyện tập! 🏆');
+          const after = afterTrainingRef.current;
+          afterTrainingRef.current = null;
+          if (next === 'play') {
+            if (after) after();
+            else startBot(selectedBotLevel);
+          } else {
+            setActive(null);
+          }
+        }}
+        onSkip={() => {
+          markTutorialDoneFor(myId);
+          afterTrainingRef.current = null;
+          setActive(null);
+        }}
+      />
+    );
+  }
+
   if (active) {
     return (
       <MatchView
         key={active.key}
         mode={active.mode}
+        matchType={active.matchType || 'singles'}
         level={active.level}
+        partnerLevel={active.partnerLevel}
         format={active.format}
         me={me}
+        partner={active.partner}
         opponent={active.opponent}
+        opponent2={active.opponent2}
         online={active.online}
         loggedIn={hasPlayer}
         guestToken={guestPlayer?.token}
@@ -651,16 +950,28 @@ export default function GamePage() {
         revivePrice={shop?.revivePrice ?? 10}
         onCoins={setCoins}
         onExit={exitMatch}
+        tournamentRound={active.roundLabel || null}
         onPlayAgain={(lvl) => {
           loadMe();
-          playBot(lvl);
+          playBot(lvl || active.level || selectedBotLevel, active.matchType || matchType);
         }}
       />
     );
   }
 
-  // Keep only 1 WebGL context alive: unmount the hub 3D arena while ShopPanel's own 3D try-on stage is open.
-  const showHubArena = modal !== 'shop';
+  // Unmount the Lobby 3D arena while any full-screen view is active so GPU stays light & Shop 3D owns the WebGL context.
+  const showHubArena = !modal;
+  const totalStars = totalStarsOf(profile?.botWins, tourStore.bestStars);
+  const currentTour = tournamentByLevel(selectedBotLevel);
+  const screenNavProps = {
+    coins: shop?.coins ?? 0,
+    stars: totalStars,
+    isFullscreen,
+    onToggleFullscreen: toggleFullscreen,
+    onBack: goBack,
+    onHome: goHome,
+    onNavigate: setModal,
+  };
 
   return (
     <div className="hub-root">
@@ -758,6 +1069,16 @@ export default function GamePage() {
             <span className={`w-2 h-2 rounded-full shrink-0 ${conn === 'on' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
             <span className="text-xs sm:text-sm font-extrabold text-emerald-300 tabular-nums">{lobby.players.length}</span>
             <span className="hidden md:inline text-xs text-emerald-100/90 font-bold">online</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => startTraining()}
+            className="hub-pill h-10 sm:h-11 px-2.5 sm:px-3.5 text-xs font-extrabold text-emerald-200 cursor-pointer"
+            title="Vào sân luyện tập kỹ thuật 3D cùng HLV"
+          >
+            <span className="text-sm leading-none shrink-0">🎓</span>
+            <span className="hidden sm:inline">Luyện tập</span>
           </button>
 
           <button
@@ -877,7 +1198,8 @@ export default function GamePage() {
             className="hub-side-icon drop-shadow-[0_4px_10px_rgba(56,189,248,0.42)]"
             draggable="false"
           />
-          <span className="hub-side-tile-label">Chọn Bot</span>
+          <span className="hub-side-tile-label">Giải đấu</span>
+          <span className="hub-side-badge !bg-amber-400 !text-slate-950">★{totalStars}</span>
         </button>
 
         {hubShirts.length === 2 && (
@@ -978,45 +1300,56 @@ export default function GamePage() {
 
         {/* Center 4 Horizontal Game Cards */}
         <div className="hub-slots">
-          {/* Slot 1: Format cycler */}
-          <button type="button" onClick={cycleFormat} className="hub-slot" title="Bấm để đổi thể thức điểm">
+          {/* Slot 1: Singles / Doubles quick toggle (with format badge) */}
+          <button
+            type="button"
+            onClick={() => selectMatchType(matchType === 'doubles' ? 'singles' : 'doubles')}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              cycleFormat();
+            }}
+            className={`hub-slot ${matchType === 'doubles' ? 'ring-1 ring-sky-400/70' : ''}`}
+            title="Bấm để chuyển nhanh giữa Đánh Đơn 1v1 và Đánh Đôi 2v2"
+          >
             <span className="hub-slot-icon">
               <img src={HUB_ICONS.format} alt="" className="hub-slot-img" draggable="false" />
-              {format !== 'quick' && (
-                <span className="absolute -bottom-0.5 -right-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[8.5px] font-black leading-none shadow border border-amber-100">
-                  {FORMAT_BADGE[format]}
-                </span>
-              )}
+              <span className={`absolute -bottom-0.5 -right-0.5 px-1.5 py-0.5 rounded-full text-[8.5px] font-black leading-none shadow border ${matchType === 'doubles' ? 'bg-sky-400 text-slate-950 border-sky-100' : 'bg-emerald-400 text-slate-950 border-emerald-100'}`}>
+                {matchType === 'doubles' ? '2V2' : FORMAT_BADGE[format] || '1V1'}
+              </span>
             </span>
             <span className="hub-slot-body">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">Thể thức</span>
-              <span className="font-display text-xs sm:text-sm font-black text-white leading-tight">{FORMAT_SHORT[format]}</span>
-              <span className="text-[10px] text-slate-300/80 hidden lg:inline">Bấm để đổi ↻</span>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">Chế độ sân</span>
+              <span className="font-display text-xs sm:text-sm font-black text-white leading-tight">
+                {matchType === 'doubles' ? 'Đánh Đôi 2v2' : 'Đánh Đơn 1v1'}
+              </span>
+              <span className="text-[10px] text-slate-300/80 hidden lg:inline">
+                {matchType === 'doubles' ? 'Bạn + 1 Bot vs 2 Bot ↻' : 'Bấm đổi sang 2v2 ↻'}
+              </span>
             </span>
           </button>
 
-          {/* Slot 2: Bot level picker */}
+          {/* Slot 2: BWF World Tour Tournament Picker */}
           <button
             type="button"
             onClick={() => setModal('bots')}
             className="hub-slot is-active"
-            title="Chọn cấp độ máy (1–5)"
+            title="Mở hệ thống 5 Giải Đấu Quốc Tế (Vietnam Open → World Cup)"
           >
             <span className="hub-slot-icon flex-col">
-              <img src={HUB_ICONS.bot} alt="" className="hub-slot-img -mt-2" draggable="false" />
-              <span className="-mt-2 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[8.5px] font-black leading-none shadow">
-                CẤP {currentBot.id}
+              <span className="text-2xl sm:text-3xl leading-none drop-shadow">{currentTour.flag}</span>
+              <span className="mt-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[8.5px] font-black leading-none shadow">
+                ★ {totalStars}/{MAX_TOURNAMENT_STARS}
               </span>
             </span>
             <span className="hub-slot-body">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
-                Đấu Máy · Cấp {currentBot.id}
+                Giải đấu · {currentTour.tier}
               </span>
               <span className="font-display text-xs sm:text-sm font-black text-white leading-tight truncate max-w-full">
-                {currentBot.name}
+                {currentTour.name}
               </span>
               <span className="text-[10px] text-amber-200 font-bold hidden lg:inline">
-                +{currentBot.points}đ{currentBotCoins != null ? ` · +${currentBotCoins} xu` : ''}
+                {FORMAT_SHORT[format]} · +{currentBot.points}đ{currentBotCoins != null ? ` · +${currentBotCoins} xu` : ''}
               </span>
             </span>
           </button>
@@ -1081,23 +1414,24 @@ export default function GamePage() {
             <span>PLAY</span>
           </span>
           <span className="hub-play-sub">
-            Đấu Máy Cấp {currentBot.id} · {FORMAT_SHORT[format]}
+            {currentTour.flag} {currentTour.name} · {matchType === 'doubles' ? '2v2' : '1v1'} · {FORMAT_SHORT[format]}
           </span>
         </button>
       </footer>
 
       {/* ===================================================================== */}
-      {/* MODALS FOR EVERY FEATURE (NO PAGE SCROLL NEEDED)                      */}
+      {/* FULL-SCREEN ARENA VIEWS (WITH BACK & HOME NAVIGATION)                 */}
       {/* ===================================================================== */}
 
-      {/* 1. SHOP OVERLAY */}
+      {/* 1. SHOP FULL SCREEN */}
       {modal === 'shop' && shop?.items && (
-        <HubModal
+        <ArenaScreen
+          screenId="shop"
           title="Cửa hàng trang bị"
-          subtitle="Dùng xu thắng trận để mua vợt, giày, áo, quần & thử trực tiếp 3D"
+          subtitle="Sắm vợt, giày, áo, quần từ các hãng & xoay thử 360° trực tiếp"
           icon={HUB_ICONS.shop}
           maxWidth="max-w-7xl"
-          onClose={() => setModal(null)}
+          {...screenNavProps}
         >
           <ShopPanel
             shop={shop}
@@ -1107,90 +1441,88 @@ export default function GamePage() {
             onEquip={equipItem}
             onNeedPlayer={() => setGate({})}
           />
-        </HubModal>
+        </ArenaScreen>
       )}
 
-      {/* 2. BOT LEVEL PICKER MODAL */}
+      {/* 2. BWF WORLD TOUR — 5 TOURNAMENTS FULL SCREEN */}
       {modal === 'bots' && (
-        <HubModal
-          title="Đấu với máy (5 cấp độ)"
-          subtitle="Chọn đối thủ vừa sức — cấp càng cao thưởng càng nhiều điểm hạng và xu"
-          icon={HUB_ICONS.bot}
-          maxWidth="max-w-3xl"
-          onClose={() => setModal(null)}
+        <ArenaScreen
+          screenId="bots"
+          title="Giải đấu Quốc tế"
+          subtitle="Vietnam Open → Malaysia Open → China Open → Asian Cup → BWF World Cup"
+          icon="🏆"
+          maxWidth="max-w-7xl"
+          fullStage
+          {...screenNavProps}
         >
-          <div className="flex flex-wrap items-center gap-2 mb-4">
-            <span className="text-xs font-bold uppercase tracking-wider text-muted">Thể thức:</span>
-            {Object.values(FORMATS).map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFormat(f.id)}
-                className={`rounded-full px-3 py-1 text-xs font-bold border transition-colors cursor-pointer ${
-                  format === f.id
-                    ? 'bg-primary text-on-primary border-transparent'
-                    : 'border-border-color text-main hover:bg-surface-hover'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-3">
-            {BOT_LEVELS.map((l) => {
-              const wins = profile?.botWins?.[l.id - 1] || 0;
-              const isSelected = selectedBotLevel === l.id;
-              return (
-                <button
-                  key={l.id}
-                  type="button"
-                  onClick={() => playBot(l.id)}
-                  className={`group relative text-left rounded-2xl border p-4 transition-all cursor-pointer hover:-translate-y-0.5 hover:shadow-lg ${
-                    isSelected ? 'border-primary ring-1 ring-primary/40' : 'border-border-color'
-                  } ${l.id === BOT_LEVELS.length ? 'sm:col-span-2' : ''}`}
-                  style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${l.color} 18%, transparent), transparent 72%)` }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-extrabold tracking-[0.16em]" style={{ color: l.color }}>
-                      CẤP {l.id}
-                    </span>
-                    <span className="rounded-full px-2 py-0.5 text-[11px] font-extrabold" style={{ background: `color-mix(in srgb, ${l.color} 22%, transparent)`, color: l.color }}>
-                      +{l.points} điểm
-                    </span>
-                  </div>
-                  <div className="font-display text-lg font-extrabold text-main mt-1">{l.name}</div>
-                  {shop?.botCoins?.[l.id - 1] != null && (
-                    <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-yellow-400/15 px-2 py-0.5 text-[11px] font-extrabold text-yellow-500">
-                      💰 +{shop.botCoins[l.id - 1]} xu mỗi trận thắng
-                    </div>
-                  )}
-                  <div className="text-[13px] text-muted mt-1 break-words leading-snug">{l.bots.join(', ')}</div>
-                  <div className="text-[12px] text-muted mt-1.5 leading-snug">{l.desc}</div>
-                  <div className="mt-2.5 flex items-center justify-between text-xs">
-                    {wins > 0 ? <span className="font-bold text-primary">✅ Đã thắng {wins} lần</span> : <span className="text-muted">Chưa thắng</span>}
-                    <span className="font-extrabold text-primary group-hover:translate-x-0.5 transition-transform">Đấu ngay →</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-3 text-[11px] text-muted">
-            Điểm cộng khi thắng máy tối đa {BOT_DAILY_CAP}/ngày. Thua máy không bị trừ điểm.
-            {shop?.botCoinsCap ? ` Thắng máy được tối đa ${shop.botCoinsCap} xu/ngày.` : ''}
-            {clubNames.length > 0 && ' Đôi khi bạn sẽ gặp bot mang tên thành viên CLB.'}
-          </div>
-        </HubModal>
+          <TournamentScreen
+            botWins={profile?.botWins}
+            coins={shop?.coins ?? 0}
+            botCoins={shop?.botCoins}
+            tourStore={tourStore}
+            focusedTournamentId={focusedTournamentId}
+            onFocusTournament={setFocusedTournamentId}
+            selectedLevel={selectedBotLevel}
+            matchType={matchType}
+            partnerBotLevel={partnerBotLevel}
+            format={format}
+            onSelectMatchType={selectMatchType}
+            onSelectPartnerBotLevel={setPartnerBotLevel}
+            onSelectFormat={setFormat}
+            onStartOrResumeTournament={openOrStartTournament}
+            onPlayNextTournamentMatch={(tour, run, nextMatch) =>
+              requirePlayer(() => startTournamentMatch(tour, run, nextMatch))
+            }
+            onResetTournamentRun={resetTournamentRun}
+            onPreviewAwards={(tour) => {
+              const r0 = tour.roster?.[0] || { name: 'Nguyễn Tiến Minh', flag: '🇻🇳' };
+              const r1 = tour.roster?.[1] || { name: 'Lê Đức Phát', flag: '🇻🇳' };
+              setAwardRun({
+                id: `preview-${tour.id}`,
+                tournamentId: tour.id,
+                isPreview: true,
+                placement: 'champion',
+                userWins: (tour.groupMatches || 2) + 2,
+                userLosses: 0,
+                coinsEarned: tour.prizePool?.champion || 180,
+                starsEarned: tour.starReward?.champion || 3,
+                podium: {
+                  first: { name: me.name || 'Bạn', flag: '🇻🇳', isUser: true },
+                  second: { name: r0.name, flag: r0.flag, isUser: false },
+                  third: { name: r1.name, flag: r1.flag, isUser: false },
+                },
+              });
+            }}
+          />
+        </ArenaScreen>
       )}
 
-      {/* 3. ONLINE LOBBY & PRIVATE ROOMS MODAL */}
+      {/* INTERNATIONAL BWF PODIUM AWARDS CEREMONY MODAL */}
+      {awardRun && (
+        <TournamentAwardsModal
+          run={awardRun}
+          userLook={myLook?.[0] || null}
+          onConfirm={() => {
+            const finished = awardRun;
+            setAwardRun(null);
+            if (finished.isPreview) return;
+            updateTourStore((prev) => finalizeAndResetRun(prev, finished));
+            setFocusedTournamentId(null);
+            setModal('bots');
+            toast.success('Đã lưu lịch sử giải đấu & làm mới bảng đấu!');
+          }}
+        />
+      )}
+
+      {/* 3. ONLINE LOBBY & PRIVATE ROOMS FULL SCREEN */}
       {modal === 'online' && (
-        <HubModal
+        <ArenaScreen
+          screenId="online"
           title="Đấu Online & Phòng riêng"
           subtitle="Tìm trận xếp hạng ELO, tạo phòng giao hữu hoặc thách đấu thành viên CLB"
           icon={HUB_ICONS.online}
-          maxWidth="max-w-2xl"
-          onClose={() => setModal(null)}
+          maxWidth="max-w-4xl"
+          {...screenNavProps}
         >
           <div className="flex items-center justify-between gap-2 mb-4">
             <span className="text-xs font-bold text-muted">
@@ -1255,12 +1587,18 @@ export default function GamePage() {
                 </button>
               )}
 
-              {/* Private room */}
+              {/* Private room (Singles 1v1 or Doubles 2v2 with flexible 2-4 players + auto-bot fill) */}
               {room ? (
                 <div className="mt-4 rounded-2xl border border-sky-400/40 bg-sky-400/10 p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="text-xs font-bold tracking-[0.14em] text-muted">PHÒNG CỦA BẠN · {FORMATS[room.format]?.label}</div>
-                    <span className="text-[11px] text-muted">Đang chờ người vào…</span>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="text-xs font-bold tracking-[0.14em] text-muted">
+                      {room.matchType === 'doubles' ? '👥 PHÒNG ĐÁNH ĐÔI 2V2' : 'PHÒNG CỦA BẠN'} · {FORMATS[room.format]?.label}
+                    </div>
+                    <span className="text-[11px] text-sky-300 font-semibold">
+                      {room.matchType === 'doubles'
+                        ? `${(room.seats || []).filter(Boolean).length}/4 người trong phòng`
+                        : 'Đang chờ người vào…'}
+                    </span>
                   </div>
                   <div className="mt-2 flex items-center gap-3">
                     <div className="font-mono text-3xl font-extrabold tracking-[0.3em] text-main select-all">{room.code}</div>
@@ -1269,26 +1607,104 @@ export default function GamePage() {
                       <span className="relative w-3 h-3 rounded-full bg-sky-400" />
                     </span>
                   </div>
-                  <div className="mt-3 flex gap-2">
+
+                  {room.matchType === 'doubles' && (
+                    <div className="mt-3 space-y-2.5">
+                      <div className="grid grid-cols-2 gap-2">
+                        {[
+                          { label: 'ĐỘI A (XANH)', color: 'border-emerald-400/35 bg-emerald-500/10', seats: [0, 2] },
+                          { label: 'ĐỘI B (CAM)', color: 'border-orange-400/35 bg-orange-500/10', seats: [1, 3] },
+                        ].map((team) => (
+                          <div key={team.label} className={`rounded-xl border p-2.5 ${team.color}`}>
+                            <div className="text-[10px] font-extrabold tracking-wider text-muted mb-1.5">{team.label}</div>
+                            <div className="space-y-1.5">
+                              {team.seats.map((seatIdx) => {
+                                const p = room.seats?.[seatIdx];
+                                return p ? (
+                                  <div key={seatIdx} className="flex items-center gap-2 rounded-lg bg-black/25 px-2 py-1.5 text-xs font-bold text-main">
+                                    <Avatar src={p.avatarUrl} name={p.name} size={22} />
+                                    <span className="truncate flex-1">{p.name}{p.userId === room.host ? ' 👑' : ''}</span>
+                                  </div>
+                                ) : (
+                                  <button
+                                    key={seatIdx}
+                                    type="button"
+                                    onClick={() => swapRoomSeat(seatIdx)}
+                                    className="w-full text-left rounded-lg border border-dashed border-white/20 hover:border-sky-300/60 hover:bg-white/5 px-2 py-1.5 text-[11px] font-semibold text-muted transition-colors cursor-pointer"
+                                  >
+                                    🤖 Ghế trống (Bot Cấp {room.botLevel || 3}) · Bấm để chuyển
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {room.host === myId && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="font-bold text-muted">Cấp Bot bù chỗ trống:</span>
+                          {[1, 2, 3, 4, 5].map((lvl) => (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() => setRoomBotLevel(lvl)}
+                              className={`rounded-full px-2 py-0.5 font-bold border cursor-pointer ${
+                                (room.botLevel || 3) === lvl ? 'bg-sky-400 text-slate-950 border-transparent' : 'border-border-color text-main'
+                              }`}
+                            >
+                              C{lvl}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {room.matchType === 'doubles' && room.host === myId && (
+                      <button
+                        type="button"
+                        onClick={startDoublesRoom}
+                        disabled={(room.seats || []).filter(Boolean).length < 2}
+                        className="btn-primary flex-1 py-2 text-sm disabled:opacity-45"
+                      >
+                        ▶ Bắt đầu trận 2v2
+                      </button>
+                    )}
                     <button type="button" onClick={() => shareRoom()} className="btn-primary flex-1 py-2 text-sm">
                       🔗 Gửi link mời
                     </button>
                     <button type="button" onClick={closeRoom} className="btn-secondary px-4 py-2 text-sm cursor-pointer">
-                      Đóng phòng
+                      {room.host === myId ? 'Đóng phòng' : 'Rời phòng'}
                     </button>
                   </div>
-                  <div className="mt-2 text-[11px] text-muted">Giao hữu, không tính hạng. Ai mở link hoặc nhập mã trước sẽ vào đấu với bạn.</div>
+                  <div className="mt-2 text-[11px] text-muted">
+                    {room.matchType === 'doubles'
+                      ? 'Phòng Đôi 2–4 người: bấm vào ghế trống để đổi đội (2 người cùng phe đánh 2 Bot, hoặc 1+Bot vs 1+Bot, hoặc đủ 4 người). Ghế trống tự bù Bot khi bắt đầu!'
+                      : 'Giao hữu, không tính hạng. Ai mở link hoặc nhập mã trước sẽ vào đấu với bạn.'}
+                  </div>
                 </div>
               ) : (
-                <div className="mt-4 grid sm:grid-cols-[auto_1fr] gap-2">
-                  <button
-                    type="button"
-                    onClick={createRoom}
-                    disabled={conn !== 'on' || !!searching}
-                    className="btn-secondary px-4 py-2 text-sm cursor-pointer disabled:opacity-50"
-                  >
-                    🏠 Tạo phòng riêng
-                  </button>
+                <div className="mt-4 space-y-2">
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => createRoom('singles')}
+                      disabled={conn !== 'on' || !!searching}
+                      className="btn-secondary px-3 py-2 text-sm cursor-pointer disabled:opacity-50"
+                    >
+                      🏠 Tạo phòng Đơn 1v1
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => createRoom('doubles')}
+                      disabled={conn !== 'on' || !!searching}
+                      className="btn-secondary px-3 py-2 text-sm cursor-pointer disabled:opacity-50 border-sky-400/40 text-sky-300"
+                    >
+                      👥 Tạo phòng Đôi 2v2
+                    </button>
+                  </div>
                   <form
                     className="flex gap-1.5"
                     onSubmit={(e) => {
@@ -1391,19 +1807,33 @@ export default function GamePage() {
               )}
             </>
           )}
-        </HubModal>
+        </ArenaScreen>
       )}
 
-      {/* 4. LEADERBOARD MODAL */}
+      {/* 4. LEADERBOARD FULL SCREEN */}
       {modal === 'leaderboard' && (
-        <HubModal title="Bảng xếp hạng CLB" subtitle="Cập nhật trực tiếp sau mỗi trận đấu" icon={HUB_ICONS.trophy} maxWidth="max-w-3xl" onClose={() => setModal(null)}>
+        <ArenaScreen
+          screenId="leaderboard"
+          title="Bảng xếp hạng CLB"
+          subtitle="Cập nhật trực tiếp sau mỗi trận đấu"
+          icon={HUB_ICONS.trophy}
+          maxWidth="max-w-5xl"
+          {...screenNavProps}
+        >
           <Leaderboard board={board} records={records} myId={myId} myRank={myRank} profile={profile} isMember={hasPlayer} />
-        </HubModal>
+        </ArenaScreen>
       )}
 
-      {/* 5. RECENT MATCHES MODAL */}
+      {/* 5. RECENT MATCHES FULL SCREEN */}
       {modal === 'recent' && (
-        <HubModal title="Lịch sử trận gần đây" subtitle="10 trận đấu gần nhất của bạn" icon={HUB_ICONS.history} maxWidth="max-w-xl" onClose={() => setModal(null)}>
+        <ArenaScreen
+          screenId="recent"
+          title="Lịch sử trận gần đây"
+          subtitle="10 trận đấu gần nhất của bạn"
+          icon={HUB_ICONS.history}
+          maxWidth="max-w-4xl"
+          {...screenNavProps}
+        >
           {!hasPlayer ? (
             <div className="text-sm text-muted py-8 text-center">Đăng nhập hoặc đặt tên để lưu và xem lịch sử thi đấu của bạn.</div>
           ) : recent.length === 0 ? (
@@ -1413,18 +1843,27 @@ export default function GamePage() {
               {recent.map((m) => {
                 const rawIdx = m.players.findIndex((p) => String(p.member) === myId);
                 const myIdx = rawIdx >= 0 ? rawIdx : 0;
-                const won = m.winner === myIdx;
-                const opp = m.players[1 - myIdx] || {};
-                const g = (m.games || []).map((x) => (myIdx === 0 ? x : [x[1], x[0]]));
+                const isDbl = m.matchType === 'doubles' || m.players.length >= 4;
+                const myTeam = m.players[myIdx]?.team ?? (myIdx & 1);
+                const won = m.winner === myTeam;
+                const g = (m.games || []).map((x) => (myTeam === 0 ? x : [x[1], x[0]]));
+                let title;
+                if (isDbl) {
+                  const partner = m.players.find((p, i) => i !== myIdx && (p.team ?? (i & 1)) === myTeam);
+                  const opps = m.players.filter((p, i) => (p.team ?? (i & 1)) !== myTeam);
+                  const oppLabel = opps.map((o) => o.name || `Bot C${o.bot || 1}`).join(' & ');
+                  title = `👥 Đôi${partner?.name ? ` (+${partner.name})` : ''} vs ${oppLabel}`;
+                } else {
+                  const opp = m.players[1 - myIdx] || {};
+                  title = m.mode === 'bot' ? `🤖 ${opp.name && !/^Bot cấp \d$/.test(opp.name) ? opp.name : BOT_LEVELS[(opp.bot || 1) - 1]?.bots[0]}` : `vs ${opp.name}`;
+                }
                 return (
                   <div key={m._id} className="flex items-center gap-3 rounded-xl bg-surface px-3 py-2.5">
                     <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-extrabold ${won ? 'bg-primary/20 text-primary' : 'bg-danger/15 text-danger'}`}>
                       {won ? 'T' : 'B'}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-main break-words leading-snug">
-                        {m.mode === 'bot' ? `🤖 ${opp.name && !/^Bot cấp \d$/.test(opp.name) ? opp.name : BOT_LEVELS[(opp.bot || 1) - 1]?.bots[0]}` : `vs ${opp.name}`}
-                      </div>
+                      <div className="text-sm font-semibold text-main break-words leading-snug">{title}</div>
                       <div className="text-[11px] text-muted font-mono">
                         {g.map((x) => x.join('-')).join(' · ')} {m.endedBy === 'forfeit' ? '· bỏ cuộc' : ''}
                       </div>
@@ -1440,12 +1879,20 @@ export default function GamePage() {
               })}
             </div>
           )}
-        </HubModal>
+        </ArenaScreen>
       )}
 
-      {/* 6. PLAYER PROFILE MODAL */}
+      {/* 6. PLAYER PROFILE FULL SCREEN */}
       {modal === 'profile' && hasPlayer && (
-        <HubModal title="Hồ sơ tay vợt" subtitle="Thành tích, điểm hạng và biệt danh trên sân" icon={HUB_ICONS.profile} maxWidth="max-w-md" onClose={() => setModal(null)}>
+        <ArenaScreen
+          screenId="profile"
+          title="Hồ sơ tay vợt"
+          subtitle="Thành tích, điểm hạng, cúp giải đấu và biệt danh trên sân"
+          icon={HUB_ICONS.profile}
+          maxWidth="max-w-4xl"
+          {...screenNavProps}
+        >
+          <div className="glass-card p-5 sm:p-6">
           <div className="flex items-center gap-3">
             <Avatar src={user?.avatarUrl} name={me.name} size={56} />
             <div className="min-w-0 flex-1">
@@ -1510,6 +1957,37 @@ export default function GamePage() {
             </div>
           </div>
 
+          {/* Tournament Trophy Cabinet inside Profile */}
+          <div className="mt-5 pt-4 border-t border-white/10">
+            <div className="flex items-center justify-between mb-2.5">
+              <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300">🏆 Thành tích Giải đấu BWF</span>
+              <span className="text-xs font-bold text-slate-300 tabular-nums">★ {totalStars} / {MAX_TOURNAMENT_STARS}</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {TOURNAMENTS.map((t) => {
+                const st = tournamentStatus(t, { botWins: profile?.botWins, coins: shop?.coins ?? 0 });
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setModal('bots')}
+                    className={`rounded-xl border p-2.5 text-center transition-colors cursor-pointer ${
+                      st.conquered
+                        ? 'border-amber-400/40 bg-amber-400/10 hover:bg-amber-400/15'
+                        : 'border-white/10 bg-white/[0.03] opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    <div className="text-xl leading-none">{st.unlocked ? t.flag : '🔒'}</div>
+                    <div className="text-[11px] font-extrabold text-white mt-1 truncate">{t.name}</div>
+                    <div className="text-[10.5px] font-bold text-amber-300 mt-0.5 tabular-nums">
+                      ★ {st.stars}/{t.maxStars}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {guestPlayer && (
             <div className="mt-4 rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs text-muted leading-relaxed">
               Bạn đang chơi với tên <b className="text-main">{guestPlayer.name}</b> (khách). Thành tích vẫn được lưu; <b className="text-primary">đăng nhập</b> để gắn với tài khoản CLB và không lo mất khi đổi máy.
@@ -1530,25 +2008,44 @@ export default function GamePage() {
               </div>
             </div>
           )}
-        </HubModal>
+          </div>
+        </ArenaScreen>
       )}
 
-      {/* 7. HOW TO PLAY MODAL */}
+      {/* 7. HOW TO PLAY FULL SCREEN */}
       {modal === 'guide' && (
-        <HubModal
+        <ArenaScreen
+          screenId="guide"
           title="Cách chơi & Hướng dẫn"
-          subtitle="Phím điều khiển, mẹo chỉnh hướng cầu không cần giữ phím và luật thi đấu"
+          subtitle="Phím điều khiển, kỹ thuật đánh cầu và luật thi đấu"
           icon={HUB_ICONS.play}
-          maxWidth="max-w-xl"
-          onClose={() => setModal(null)}
+          maxWidth="max-w-4xl"
+          {...screenNavProps}
         >
-          <HowToPlayContent
-            isTouch={isTouchDevice}
-            revivePrice={shop?.revivePrice ?? 10}
-            variant="hub"
-            onClose={() => setModal(null)}
-          />
-        </HubModal>
+          <div className="glass-card p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-4">
+              <div>
+                <div className="font-display text-base font-extrabold text-emerald-300">🎓 Sân luyện tập tương tác 3D</div>
+                <div className="text-xs text-muted mt-0.5">
+                  Thực hành từng động tác (Di chuyển, Phông, Bỏ nhỏ, Đập, Nhảy đập) và đấu thực chiến 2 quả cùng HLV.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => startTraining()}
+                className="btn-primary px-4 py-2 text-xs sm:text-sm font-extrabold shrink-0 cursor-pointer"
+              >
+                🏸 Luyện tập ngay
+              </button>
+            </div>
+            <HowToPlayContent
+              isTouch={isTouchDevice}
+              revivePrice={shop?.revivePrice ?? 10}
+              variant="hub"
+              onClose={goBack}
+            />
+          </div>
+        </ArenaScreen>
       )}
 
       {/* Challenge setup */}

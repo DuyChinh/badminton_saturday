@@ -18,24 +18,47 @@ export function colorDistance(hexA, hexB) {
   return Math.sqrt(2 * dr * dr + 4 * dg * dg + 3 * db * db) * 0.55;
 }
 
-// Pick a non-clashing shirt + matching kit for Bot matches (Home player keeps their chosen shirt).
+function hashSeed(input) {
+  if (typeof input === 'number' && Number.isFinite(input)) return Math.abs(Math.floor(input * 2654435761)) >>> 0;
+  const str = String(input || '1');
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// Pick a non-clashing shirt + randomized pro racket, shoes & shorts for each opponent (unique per player name!)
 export function pickContrastingBotGear(playerIds, catalog, seed = 1) {
   if (!catalog) return null;
   const myShirt = catalog.get(playerIds?.shirt);
   const myColor = myShirt?.look?.color || '#F8FAFC';
   const shirts = [];
+  const rackets = [];
+  const shoes = [];
+  const shorts = [];
   for (const it of catalog.values()) {
     if (it.type === 'shirt' && it.id !== playerIds?.shirt) shirts.push(it);
+    else if (it.type === 'racket' && it.id !== 'basic-racket') rackets.push(it);
+    else if (it.type === 'shoes' && it.id !== 'basic-shoes') shoes.push(it);
+    else if (it.type === 'shorts' && it.id !== 'basic-shorts') shorts.push(it);
   }
   const contrasting = shirts.filter((s) => colorDistance(myColor, s.look?.color) >= 145);
-  const pool = contrasting.length ? contrasting : shirts;
-  if (!pool.length) return null;
-  const chosen = pool[Math.abs(Math.floor(seed)) % pool.length];
+  const shirtPool = contrasting.length ? contrasting : shirts;
+  if (!shirtPool.length) return null;
+
+  const h = hashSeed(seed);
+  const chosenShirt = shirtPool[h % shirtPool.length];
+  const chosenRacket = rackets.length ? rackets[(h >>> 4) % rackets.length] : null;
+  const chosenShoes = shoes.length ? shoes[(h >>> 8) % shoes.length] : null;
+  const chosenShorts = shorts.length ? shorts[(h >>> 12) % shorts.length] : null;
+
   return {
-    racket: 'basic-racket',
-    shoes: 'basic-shoes',
-    shirt: chosen.id,
-    shorts: 'basic-shorts',
+    racket: chosenRacket?.id || 'basic-racket',
+    shoes: chosenShoes?.id || 'basic-shoes',
+    shirt: chosenShirt.id,
+    shorts: chosenShorts?.id || 'basic-shorts',
   };
 }
 

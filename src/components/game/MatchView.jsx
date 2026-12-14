@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { Engine } from '../../game/engine';
 import { Renderer3D } from '../../game/renderer3d';
 import { ArenaAudio } from '../../game/audio';
-import { Bot, BOT_LEVELS, MAX_BOT_LEVEL } from '../../game/ai';
-import { FORMATS } from '../../game/physics';
+import { Bot, DoublesCoordinator, BOT_LEVELS, MAX_BOT_LEVEL } from '../../game/ai';
+import { FORMATS, teamOf } from '../../game/physics';
 import { commentate, streakLine } from '../../game/commentary';
 import { getRtt } from '../../game/net';
 import { tierOf } from '../../game/ranks';
@@ -13,6 +13,7 @@ import VictoryCelebration from './VictoryCelebration';
 import VersusIntro from './VersusIntro';
 import HowToPlayContent from './HowToPlayContent';
 import { lookOf, statsOf, pickContrastingBotGear } from '../../game/gearUtil';
+import { findPlayerCountry, countryEmoji } from '../../game/flags';
 
 // Movement is relative to the screen: up = toward the net, right = screen right.
 const KEYMAP = {
@@ -67,7 +68,33 @@ function Avatar({ src, name, color, size = 28 }) {
 // mode 'bot': { level, format }. mode 'online': { socket, start } where start is the server's match:start payload.
 // gear: { stats: {power, control, speed, endurance}, ids: {racket, shoes, shirt, shorts} } of the local player
 // catalog: Map itemId -> shop item (for colours of both players' gear); coins: balance for Revive.
-export default function MatchView({ mode, level = 1, format = 'quick', me, opponent, online, onExit, onPlayAgain, loggedIn, guestToken, gear, catalog, coins: coinsIn = 0, revivePrice = 10, onCoins, caps, rewards }) {
+export default function MatchView({
+  mode,
+  matchType: matchTypeProp = 'singles',
+  level = 1,
+  partnerLevel = null,
+  format = 'quick',
+  me,
+  partner = null,
+  opponent,
+  opponent2 = null,
+  online,
+  onExit,
+  onPlayAgain,
+  loggedIn,
+  guestToken,
+  gear,
+  catalog,
+  coins: coinsIn = 0,
+  revivePrice = 10,
+  onCoins,
+  caps,
+  rewards,
+  tournamentRound = null,
+}) {
+  const matchType = online?.start?.matchType === 'doubles' || matchTypeProp === 'doubles' ? 'doubles' : 'singles';
+  const isDoubles = matchType === 'doubles';
+  const effPartnerLevel = partnerLevel || level;
   const wrapRef = useRef(null);
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
   const joyRef = useRef({ x: 0, y: 0 });
@@ -76,24 +103,77 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const engineRef = useRef(null);
   const rendererRef = useRef(null);
   const audioRef = useRef(null);
-  const botRef = useRef(null);
+  const botsRef = useRef([]);
   const seqRef = useRef(0);
   const youRef = useRef(online?.start?.you ?? 0);
-  const namesRef = useRef([me.name, opponent.name]);
+
+  // Build exact canonical <-> local slot maps so local player is ALWAYS slot 0 on Team 0 (x < 0)
+  const slotMapRef = useRef(null);
+  if (!slotMapRef.current) {
+    const you = online?.start?.you ?? 0;
+    const youTeam = teamOf(you);
+    if (isDoubles) {
+      const toCanon = [you, youTeam ^ 1, you ^ 2, (youTeam ^ 1) | 2];
+      const toLocal = [0, 0, 0, 0];
+      toCanon.forEach((c, l) => {
+        toLocal[c] = l;
+      });
+      slotMapRef.current = { toCanon, toLocal, youTeam, mir: youTeam === 0 ? 1 : -1 };
+    } else {
+      const toCanon = [you, 1 - you];
+      const toLocal = [0, 0];
+      toCanon.forEach((c, l) => {
+        toLocal[c] = l;
+      });
+      slotMapRef.current = { toCanon, toLocal, youTeam, mir: youTeam === 0 ? 1 : -1 };
+    }
+  }
+
+  const slotPlayers = (() => {
+    if (online?.start?.players?.length >= 4 && isDoubles) {
+      return slotMapRef.current.toCanon.map((c) => online.start.players[c]);
+    }
+    if (isDoubles) {
+      return [
+        me,
+        opponent || { name: 'Đối thủ 1' },
+        partner || { name: 'Đồng đội bot' },
+        opponent2 || { name: 'Đối thủ 2' },
+      ];
+    }
+    return [me, opponent || { name: 'Đối thủ' }];
+  })();
+
+  const teamDisplayNames = isDoubles
+    ? [`${slotPlayers[0]?.name || 'Bạn'} / ${slotPlayers[2]?.name || 'Đồng đội'}`, `${slotPlayers[1]?.name || 'Đối thủ 1'} / ${slotPlayers[3]?.name || 'Đối thủ 2'}`]
+    : [slotPlayers[0]?.name || 'Bạn', slotPlayers[1]?.name || 'Đối thủ'];
+
+  const namesRef = useRef(teamDisplayNames);
+  const slotNamesRef = useRef(slotPlayers.map((p) => p?.name || 'VĐV'));
+  const slotCountries = slotPlayers.map((p, idx) => {
+    if (p?.country) return { country: p.country, flag: p.flag || countryEmoji(p.country) };
+    if (idx === 0) return { country: 'VIE', flag: '🇻🇳' };
+    return findPlayerCountry(p?.name, idx === 2 ? 'VIE' : 'VIE');
+  });
+  const slotCountryCodesRef = useRef(slotCountries.map((c) => c.country));
+  const teamCountryInfo = [slotCountries[0] || { country: 'VIE', flag: '🇻🇳' }, slotCountries[1] || { country: 'VIE', flag: '🇻🇳' }];
 
   const [score, setScore] = useState(() => {
     if (online?.start?.resumed) {
       const s = online.start;
-      const y = s.you ?? 0;
+      const yt = teamOf(s.you ?? 0);
       return {
-        points: [s.points?.[y] ?? 0, s.points?.[1 - y] ?? 0],
-        games: [s.games?.[y] ?? 0, s.games?.[1 - y] ?? 0],
-        server: s.server === y ? 0 : 1,
+        points: [s.points?.[yt] ?? 0, s.points?.[1 - yt] ?? 0],
+        games: [s.games?.[yt] ?? 0, s.games?.[1 - yt] ?? 0],
+        server: s.server === yt ? 0 : 1,
+        serverSlot: slotMapRef.current.toLocal[s.serverSlot ?? s.server ?? 0] ?? 0,
+        receiverSlot: slotMapRef.current.toLocal[s.receiverSlot ?? (1 - (s.server ?? 0))] ?? 1,
         status: [null, null],
       };
     }
-    return { points: [0, 0], games: [0, 0], server: 0, status: [null, null] };
+    return { points: [0, 0], games: [0, 0], server: 0, serverSlot: 0, receiverSlot: 1, status: [null, null] };
   });
+  const [phase, setPhase] = useState('countdown');
   const [banner, setBanner] = useState(null);
   const [sub, setSub] = useState(null);
   const [rally, setRally] = useState(0);
@@ -109,7 +189,11 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
   const [coins, setCoins] = useState(coinsIn);
   const [muted, setMuted] = useState(() => localStorage.getItem('game_muted') === '1');
   const [voice, setVoice] = useState(() => localStorage.getItem('game_voice') !== '0');
-  const [assist, setAssist] = useState(mode === 'bot' && level === 1);
+  // Landing-spot assist is OFF by default; automatically turns ON if the user whiffs / misses 3+ times!
+  const [assist, setAssist] = useState(false);
+  const autoAssistUsedRef = useRef(false);
+  const userMissStreakRef = useRef(0);
+  const userPendingSwingRef = useRef(false);
   const [paused, setPaused] = useState(false);
   const [intro, setIntro] = useState(() => !online?.start?.resumed); // versus splash during the opening countdown
   const endIntro = useCallback(() => setIntro(false), []);
@@ -157,19 +241,28 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
 
   const fmt = FORMATS[online?.start?.format || format] || FORMATS.quick;
   const botInfo = mode === 'bot' ? BOT_LEVELS.find((l) => l.id === level) : null;
-  const colors = ['#10B981', botInfo?.color || '#FF7A45'];
+  const colors = isDoubles ? ['#10B981', botInfo?.color || '#FF7A45', '#38BDF8', '#FB7185'] : ['#10B981', botInfo?.color || '#FF7A45'];
   const botGearRef = useRef(null);
   if (mode === 'bot' && !botGearRef.current && catalog) {
-    botGearRef.current = pickContrastingBotGear(gear?.ids, catalog, (level || 1) + (opponent?.name?.length || 0));
+    const opp1G = pickContrastingBotGear(gear?.ids, catalog, `${level || 1}:${slotPlayers[1]?.name || 'opp1'}`);
+    const opp2G = pickContrastingBotGear(gear?.ids, catalog, `${level || 1}:${slotPlayers[3]?.name || 'opp2'}:2`);
+    const partnerRand = pickContrastingBotGear(gear?.ids, catalog, `partner:${slotPlayers[2]?.name || 'p2'}`);
+    // Partner shares your team jersey/shorts while wielding their own unique pro racket & shoes!
+    const partnerG = gear?.ids
+      ? { ...gear.ids, racket: partnerRand?.racket || gear.ids.racket, shoes: partnerRand?.shoes || gear.ids.shoes }
+      : partnerRand;
+    botGearRef.current = isDoubles ? [gear?.ids, opp1G, partnerG, opp2G] : [gear?.ids, opp1G];
   }
 
   // Data for the versus splash: gear looks, a stat comparison and what the win pays.
   // Home player always keeps their chosen jersey; Away player / Bot automatically switches if colors clash!
   const [introData] = useState(() => {
     const ranked = mode === 'online' && !!online?.start?.ranked;
-    const youIdx = online?.start?.you ?? 0;
-    const myIds = online?.start ? online.start.players[youIdx]?.gear || gear?.ids : gear?.ids;
-    const oppIds = online?.start ? online.start.players[1 - youIdx]?.gear : botGearRef.current;
+    const gearIdsList = online?.start
+      ? slotPlayers.map((pl, idx) => pl?.gear || (idx === 0 ? gear?.ids : null))
+      : botGearRef.current || [gear?.ids, null];
+    const myIds = gearIdsList[0];
+    const oppIds = gearIdsList[1];
     const base = (v) => ({ power: v, control: v, speed: v, endurance: v });
     const withGear = (ids) => {
       if (ranked || !ids) return base(50);
@@ -190,12 +283,24 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     } else {
       prize = `Giao hữu${rewards?.onlineCoins ? ` · thắng +${rewards.onlineCoins.friendly} xu` : ''}`;
     }
+    const modeTag = isDoubles ? 'Đánh Đôi 2v2 · ' : '';
     return {
       me,
-      opp: { name: opponent?.name || 'Đối thủ', avatarUrl: opponent?.avatarUrl, rating: mode === 'online' ? opponent?.rating : null },
-      looks: [lookOf(myIds, catalog), lookOf(oppIds, catalog)],
+      partner: isDoubles ? slotPlayers[2] : null,
+      opp: {
+        name: slotPlayers[1]?.name || 'Đối thủ',
+        avatarUrl: slotPlayers[1]?.avatarUrl,
+        rating: mode === 'online' ? slotPlayers[1]?.rating : null,
+        flag: teamCountryInfo[1].flag,
+        country: teamCountryInfo[1].country,
+      },
+      opp2: isDoubles ? slotPlayers[3] : null,
+      looks: [
+        { ...lookOf(myIds, catalog), country: slotCountryCodesRef.current[0] || 'VIE' },
+        { ...lookOf(oppIds, catalog), country: slotCountryCodesRef.current[1] || 'VIE' },
+      ],
       stats: [withGear(myIds), oppStats],
-      subtitle: mode === 'bot' ? `Đấu máy · ${botInfo?.name}` : ranked ? 'Xếp hạng' : 'Giao hữu',
+      subtitle: mode === 'bot' ? `${modeTag}Đấu máy · ${botInfo?.name}` : `${modeTag}${ranked ? 'Xếp hạng' : 'Giao hữu'}`,
       prize,
     };
   });
@@ -225,13 +330,22 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       return undefined;
     }
     rendererRef.current = renderer;
-    const youIdx = online?.start?.you ?? 0;
-    const myGear = online?.start ? online.start.players[youIdx]?.gear || gear?.ids : gear?.ids;
-    const oppGear = online?.start ? online.start.players[1 - youIdx]?.gear : botGearRef.current;
-    renderer.setPlayers(namesRef.current, colors, [lookOf(myGear, catalog), lookOf(oppGear, catalog)]);
+    const { toCanon, toLocal, youTeam, mir } = slotMapRef.current;
+    const gearIdsList = online?.start
+      ? slotPlayers.map((pl, idx) => pl?.gear || (idx === 0 ? gear?.ids : null))
+      : botGearRef.current || [gear?.ids, null];
+    renderer.setPlayers(
+      slotNamesRef.current,
+      colors,
+      gearIdsList.map((ids, idx) => ({ ...lookOf(ids, catalog), country: slotCountryCodesRef.current[idx] || 'VIE' })),
+      {
+        teamLabels: namesRef.current,
+        teamCountries: [slotCountryCodesRef.current[0] || 'VIE', slotCountryCodesRef.current[1] || 'VIE'],
+      }
+    );
     const socket = online?.socket;
     const you = youRef.current;
-    const mir = you === 0 ? 1 : -1;
+    const isOnlineHost = !!(online?.start && (online.start.hostSlot ?? 0) === you);
     let lastServer = null;
     let finished = false;
     let replayShown = false;
@@ -257,7 +371,15 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
           break;
         case 'serve': {
           const st = [eng.status(0), eng.status(1)];
-          setScore({ points: [...eng.score.points], games: [...eng.score.games], server: d.server, status: st });
+          setPhase('serve');
+          setScore({
+            points: [...eng.score.points],
+            games: [...eng.score.games],
+            server: d.server,
+            serverSlot: d.serverSlot ?? d.server,
+            receiverSlot: d.receiverSlot ?? (1 - d.server),
+            status: st,
+          });
           setRally(0);
           lastServer = d.server;
           if (st[d.server] === 'match' || st[1 - d.server] === 'match') flashBanner({ text: 'MATCH POINT', kind: 'hot' }, 1500);
@@ -265,11 +387,25 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
           break;
         }
         case 'swing':
-          if (d.player === 0) audio.swing();
+          if (d.player === 0) {
+            audio.swing();
+            // Track whiffed swings: if player 0 swings while shuttle is on their side and fails to connect
+            if (eng?.shuttle?.active && eng.shuttle.x < 0 && teamOf(eng.shuttle.lastHitter ?? 1) === 1) {
+              if (userPendingSwingRef.current) {
+                userMissStreakRef.current += 1;
+              }
+              userPendingSwingRef.current = true;
+            }
+          }
           break;
         case 'hit':
+          setPhase('rally');
           audio.hit(d.shot, d.perfect);
           setRally(d.rally);
+          if (d.player === 0) {
+            userPendingSwingRef.current = false;
+            userMissStreakRef.current = Math.max(0, userMissStreakRef.current - 1);
+          }
           break;
         case 'land':
           if (d.net) audio.net();
@@ -279,6 +415,21 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
           const youWon = d.winner === 0;
           if (youWon) audio.cheer(Math.min(1, 0.45 + d.rally * 0.04));
           else audio.groan();
+          // Auto-enable landing-spot assist when user whiffs or misses incoming shots repeatedly (3+ misses)
+          if (mode === 'bot' && !assistRef.current && !autoAssistUsedRef.current) {
+            const missedIncoming = !youWon && (d.reason === 'in' || userPendingSwingRef.current);
+            if (missedIncoming) {
+              userMissStreakRef.current += 1;
+              if (userMissStreakRef.current >= 3) {
+                autoAssistUsedRef.current = true;
+                setAssist(true);
+                setTimeout(() => flashSub('🎯 Tự động bật hiển thị điểm rơi cầu để hỗ trợ bạn canh nhịp!'), 900);
+              }
+            } else if (youWon) {
+              userMissStreakRef.current = 0;
+            }
+          }
+          userPendingSwingRef.current = false;
           setScore((s) => ({ ...s, points: [...d.points], games: [...d.games], server: d.winner, status: d.status || [null, null] }));
           const c = commentate(d, namesRef.current, 0);
           if (c) flashBanner({ text: c.title, sub: c.sub, kind: c.tone, big: c.big }, d.replay ? 2600 : 1800);
@@ -310,7 +461,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
           break;
         case 'revive':
           audio.cheer(0.4);
-          flashBanner({ text: 'REVIVE!', sub: `${namesRef.current[d.player]} uống Revive, hồi đầy thể lực`, kind: 'info' }, 1800);
+          flashBanner({ text: 'REVIVE!', sub: `${slotNamesRef.current[d.player] || namesRef.current[teamOf(d.player)]} uống Revive, hồi đầy thể lực`, kind: 'info' }, 1800);
           break;
         default:
           break;
@@ -319,35 +470,93 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
 
     const onLocalHit = (h) => {
       if (!socket) return;
-      socket.emit('match:hit', { ...h, x: h.x * mir, z: h.z * mir, vx: h.vx * mir, vz: h.vz * mir, seq: seqRef.current });
+      const canonSlot = toCanon[h.slot ?? 0] ?? you;
+      socket.emit('match:hit', { ...h, slot: canonSlot, x: h.x * mir, z: h.z * mir, vx: h.vx * mir, vz: h.vz * mir, seq: seqRef.current });
     };
 
-    const engine = new Engine({ mode: mode === 'online' ? 'online' : 'local', format: online?.start?.format || format, firstServer: Math.random() < 0.5 ? 0 : 1, onEvent, onLocalHit });
+    // Determine which slots are simulated locally (human slot 0 + bots in local mode, or host-simulated bots in online doubles)
+    const hostBotLocalSlots = [];
+    if (mode === 'online' && isDoubles && isOnlineHost && online?.start?.players) {
+      slotPlayers.forEach((pl, localIdx) => {
+        if (pl?.isBot) hostBotLocalSlots.push(localIdx);
+      });
+    }
+    const localSlots = mode === 'online' ? [0, ...hostBotLocalSlots] : (isDoubles ? [0, 1, 2, 3] : [0, 1]);
+
+    const engine = new Engine({
+      mode: mode === 'online' ? 'online' : 'local',
+      matchType,
+      format: online?.start?.format || format,
+      firstServer: Math.random() < 0.5 ? 0 : 1,
+      localSlots,
+      onEvent,
+      onLocalHit,
+    });
     engineRef.current = engine;
     // Gear stats count in bot and friendly matches, not in ranked ones.
     if (gear?.stats && !(mode === 'online' && online?.start?.ranked)) engine.setGear(0, gear.stats);
     if (online?.start?.resumed) {
       const s = online.start;
-      engine.score.points = [s.points[you], s.points[1 - you]];
-      engine.score.games = [s.games[you], s.games[1 - you]];
+      engine.score.points = [s.points[youTeam], s.points[1 - youTeam]];
+      engine.score.games = [s.games[youTeam], s.games[1 - youTeam]];
+      if (Array.isArray(s.courtSide) && s.courtSide.length === 4) {
+        engine.score.courtSide = toCanon.map((c) => s.courtSide[c]);
+      }
       engine.phaseT = 2.5;
     }
     if (mode === 'bot') {
-      const bot = new Bot(level, 1);
-      bot.attach(engine);
-      engine.players[1].autoRevive = true; // the bot drinks its own Revive when worn out
-      botRef.current = bot;
+      if (isDoubles) {
+        const coord = new DoublesCoordinator([1, 2, 3]);
+        const bOpp1 = new Bot(level, 1, Math.random, coord);
+        const bPartner = new Bot(effPartnerLevel, 2, Math.random, coord);
+        const bOpp2 = new Bot(level, 3, Math.random, coord);
+        for (const b of [bOpp1, bPartner, bOpp2]) {
+          b.attach(engine);
+          engine.players[b.idx].autoRevive = true;
+        }
+        botsRef.current = [bOpp1, bPartner, bOpp2];
+      } else {
+        const bot = new Bot(level, 1);
+        bot.attach(engine);
+        engine.players[1].autoRevive = true; // the bot drinks its own Revive when worn out
+        botsRef.current = [bot];
+      }
+    } else if (hostBotLocalSlots.length > 0) {
+      const coord = new DoublesCoordinator(hostBotLocalSlots);
+      const bLvl = online?.start?.botLevel || 3;
+      botsRef.current = hostBotLocalSlots.map((localIdx) => {
+        const b = new Bot(slotPlayers[localIdx]?.botLevel || bLvl, localIdx, Math.random, coord);
+        b.attach(engine);
+        engine.players[localIdx].autoRevive = true;
+        return b;
+      });
     }
 
     const finishBot = async (d) => {
       const st = d.stats[0];
       const won = d.winner === 0;
-      const res = { won, games: d.score.history.map((g) => [...g]), stats: d.stats, longestRally: d.longestRally };
+      const aggTeam = (team) => {
+        const list = d.stats.filter((_, i) => teamOf(i) === team);
+        return {
+          smashes: list.reduce((a, b) => a + b.smashes, 0),
+          maxSmash: Math.max(...list.map((b) => b.maxSmash), 0),
+          winners: list.reduce((a, b) => a + b.winners, 0),
+          errors: list.reduce((a, b) => a + b.errors, 0),
+          perfects: list.reduce((a, b) => a + b.perfects, 0),
+          points: list[0]?.points || 0,
+        };
+      };
+      const displayStats = isDoubles ? [aggTeam(0), aggTeam(1)] : d.stats;
+      const res = { won, games: d.score.history.map((g) => [...g]), stats: displayStats, longestRally: d.longestRally };
       setResult(res);
       if (loggedIn) {
         try {
           const r = await api.post('/game/bot-result', {
             level,
+            matchType,
+            partnerLevel: isDoubles ? effPartnerLevel : undefined,
+            partnerName: isDoubles ? slotNamesRef.current[2] : undefined,
+            opponentNames: isDoubles ? [slotNamesRef.current[1], slotNamesRef.current[3]] : undefined,
             won,
             format,
             botName: namesRef.current[1],
@@ -371,33 +580,42 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
     const handlers = {};
     let posTimer = null;
     if (socket) {
-      const L = (i) => (i === you ? 0 : 1);
+      const mapTeam = (t) => (t === youTeam ? 0 : 1);
+      const mapSlot = (s) => (s == null ? null : toLocal[s] ?? (s === you ? 0 : 1));
       handlers['match:serve'] = (d) => {
         seqRef.current = d.seq;
-        engine.score.points = [d.points[you], d.points[1 - you]];
-        engine.score.games = [d.games[you], d.games[1 - you]];
-        engine.startServe(L(d.server));
+        engine.score.points = [d.points[youTeam], d.points[1 - youTeam]];
+        engine.score.games = [d.games[youTeam], d.games[1 - youTeam]];
+        const localCourtSide = Array.isArray(d.courtSide) && d.courtSide.length === 4 ? toCanon.map((c) => d.courtSide[c]) : undefined;
+        engine.startServe(mapTeam(d.server), {
+          courtSide: localCourtSide,
+          serverSlot: d.serverSlot != null ? mapSlot(d.serverSlot) : undefined,
+          receiverSlot: d.receiverSlot != null ? mapSlot(d.receiverSlot) : undefined,
+        });
       };
       handlers['match:hit'] = (h) => {
         seqRef.current = h.seq;
-        if (h.hitter === you) return;
+        const localHitter = mapSlot(h.hitter);
+        if (engine.localSlots.has(localHitter)) return;
         const forward = Math.round(((h.lag + getRtt() / 2) / 1000) * 120);
-        engine.applyRemoteHit({ ...h, x: h.x * mir, z: (h.z || 0) * mir, vx: h.vx * mir, vz: (h.vz || 0) * mir }, forward);
+        engine.applyRemoteHit({ ...h, hitter: localHitter, x: h.x * mir, z: (h.z || 0) * mir, vx: h.vx * mir, vz: (h.vz || 0) * mir }, forward);
       };
       handlers['match:point'] = (p) => {
-        const pts = [p.points[you], p.points[1 - you]];
-        const games = [p.games[you], p.games[1 - you]];
+        const pts = [p.points[youTeam], p.points[1 - youTeam]];
+        const games = [p.games[youTeam], p.games[1 - youTeam]];
+        const localCourtSide = Array.isArray(p.courtSide) && p.courtSide.length === 4 ? toCanon.map((c) => p.courtSide[c]) : undefined;
         engine.applyServerPoint({
-          winner: L(p.winner),
+          winner: mapTeam(p.winner),
           reason: p.reason,
-          hitter: p.hitter == null ? null : L(p.hitter),
+          hitter: p.hitter == null ? null : mapSlot(p.hitter),
           landX: p.landX == null ? null : p.landX * mir,
           landZ: p.landZ == null ? null : p.landZ * mir,
           margin: p.margin,
           line: p.line,
           points: pts,
           games,
-          history: (p.history || []).map((g) => [g[you], g[1 - you]]),
+          courtSide: localCourtSide,
+          history: (p.history || []).map((g) => [g[youTeam], g[1 - youTeam]]),
           gameWon: p.gameWon,
           matchWon: p.matchWon,
           interval: p.interval,
@@ -408,10 +626,21 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
         finished = true;
         setPaused(false);
         startReel();
-        const won = r.winner === you;
+        const won = r.winner === youTeam;
         renderer.event('over', { winner: won ? 0 : 1 });
         if (won) audio.cheer(1);
         else audio.groan();
+        const sumSide = (team) => {
+          const idxs = isDoubles ? [team, team + 2] : [team];
+          const list = idxs.map((c) => r.stats[c]).filter(Boolean);
+          return {
+            smashes: list.reduce((a, b) => a + (b.smashes || 0), 0),
+            maxSmash: Math.max(...list.map((b) => b.maxSmash || 0), 0),
+            winners: list.reduce((a, b) => a + (b.winners || 0), 0),
+            errors: list.reduce((a, b) => a + (b.errors || 0), 0),
+            perfects: idxs.reduce((a, c) => a + (engine.stats[toLocal[c]]?.perfects || 0), 0),
+          };
+        };
         setResult({
           won,
           online: true,
@@ -419,14 +648,18 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
           ranked: r.ranked,
           delta: r.deltas[you],
           rating: r.ratings[you],
-          games: (r.games?.length ? r.games : [r.points]).map((g) => [g[you], g[1 - you]]),
-          stats: [r.stats[you], r.stats[1 - you]].map((s, i) => ({ ...s, perfects: engine.stats[i].perfects })),
+          games: (r.games?.length ? r.games : [r.points]).map((g) => [g[youTeam], g[1 - youTeam]]),
+          stats: [sumSide(youTeam), sumSide(1 - youTeam)],
           longestRally: r.longestRally,
           ...(pendingCoinsGained != null ? { coinsGained: pendingCoinsGained } : {}),
         });
       };
-      handlers['match:pos'] = (p) => engine.setRemote({ ...p, x: p.x * mir, z: (p.z || 0) * mir });
-      handlers['match:revive'] = (d) => engine.drinkRevive(d.from === you ? 0 : 1);
+      handlers['match:pos'] = (p) => {
+        const localSlot = p.slot != null ? mapSlot(p.slot) : 1;
+        if (engine.localSlots.has(localSlot)) return;
+        engine.setRemote({ ...p, x: p.x * mir, z: (p.z || 0) * mir }, localSlot);
+      };
+      handlers['match:revive'] = (d) => engine.drinkRevive(mapSlot(d.from));
       handlers['match:coins'] = (d) => {
         pendingCoinsGained = d.gained;
         setResult((cur) => (cur ? { ...cur, coinsGained: d.gained } : cur));
@@ -435,7 +668,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       };
       handlers['match:emote'] = (e) => {
         const key = Math.random();
-        const side = e.from === you ? 0 : 1;
+        const side = mapTeam(teamOf(e.from));
         setEmotes((cur) => [...cur.slice(-4), { key, e: e.e, side }]);
         setTimeout(() => setEmotes((cur) => cur.filter((x) => x.key !== key)), 2200);
       };
@@ -457,8 +690,11 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       handlers.__cleanup = () => clearTimeout(orphanTimer);
       Object.entries(handlers).forEach(([ev, fn]) => ev !== '__cleanup' && socket.on(ev, fn));
       posTimer = setInterval(() => {
-        const s = engine.snapshotForNet();
-        socket.volatile.emit('match:pos', { ...s, x: s.x * mir, z: s.z * mir });
+        for (const localSlot of engine.localSlots) {
+          const s = engine.snapshotForNet(localSlot);
+          const canonSlot = toCanon[localSlot] ?? you;
+          socket.volatile.emit('match:pos', { ...s, slot: canonSlot, x: s.x * mir, z: s.z * mir });
+        }
       }, 50);
     }
 
@@ -495,7 +731,7 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       }
       if (!eng.paused) {
         const slow = mode === 'bot' && renderer.hitStop > 0 ? 0.15 : 1;
-        if (botRef.current) botRef.current.update(eng, dt * slow);
+        for (const bot of botsRef.current) bot.update(eng, dt * slow);
         eng.update(dt * slow);
         audio.setTension(Math.min(1, eng.rallyHits / 16) * (eng.phase === 'rally' ? 1 : 0.4));
       }
@@ -799,22 +1035,43 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
       <div ref={wrapRef} className="absolute inset-0" />
 
       {intro && !result && introData && (
-        <VersusIntro me={introData.me} opp={introData.opp} colors={colors} looks={introData.looks} stats={introData.stats} subtitle={introData.subtitle} prize={introData.prize} seconds={3} onDone={endIntro} />
+        <VersusIntro
+          me={introData.me}
+          partner={introData.partner}
+          opp={introData.opp}
+          opp2={introData.opp2}
+          colors={colors}
+          looks={introData.looks}
+          stats={introData.stats}
+          subtitle={introData.subtitle}
+          prize={introData.prize}
+          seconds={3}
+          onDone={endIntro}
+        />
       )}
 
       {/* Scoreboard */}
       <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 pointer-events-none">
         <div className="rounded-xl overflow-hidden border border-white/10 shadow-2xl" style={{ background: 'rgba(6,14,11,0.88)', backdropFilter: 'blur(8px)' }}>
-          <div className="px-3 py-1 text-[10px] font-bold tracking-[0.18em] text-emerald-300/80 bg-emerald-500/10 flex items-center gap-2 max-w-[300px] sm:max-w-none flex-wrap leading-snug">
+          <div className="px-3 py-1 text-[10px] font-bold tracking-[0.18em] text-emerald-300/80 bg-emerald-500/10 flex items-center gap-2 max-w-[320px] sm:max-w-none flex-wrap leading-snug">
             <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-            {mode === 'online' ? (online?.start?.ranked ? 'XẾP HẠNG' : 'GIAO HỮU') : `ĐẤU MÁY · ${botInfo?.name.toUpperCase()}`} · {fmt.label.toUpperCase()}
+            {isDoubles && <span className="rounded bg-sky-400/25 px-1.5 py-0.5 text-[9px] font-extrabold text-sky-200 tracking-wider">ĐÔI 2V2</span>}
+            {mode === 'online'
+              ? (online?.start?.ranked ? 'XẾP HẠNG' : 'GIAO HỮU')
+              : tournamentRound
+                ? `🏆 ${tournamentRound.toUpperCase()}`
+                : `ĐẤU MÁY · ${botInfo?.name.toUpperCase()}`} · {fmt.label.toUpperCase()}
           </div>
           {[0, 1].map((i) => (
             <div key={i} className={`flex items-center gap-2 px-2.5 py-1.5 ${i === 0 ? 'border-b border-white/5' : ''}`}>
               <span className={`w-2 h-2 rounded-full ${score.server === i ? 'bg-yellow-300 shadow-[0_0_8px_#fde047]' : 'bg-transparent'}`} />
-              <Avatar src={i === 0 ? me.avatarUrl : opponent.avatarUrl} name={names[i]} color={colors[i]} size={22} />
+              <Avatar src={i === 0 ? me.avatarUrl : slotPlayers[1]?.avatarUrl} name={names[i]} color={colors[i]} size={22} />
+              <span className="inline-flex items-center gap-1 rounded bg-white/10 border border-white/15 px-1.5 py-0.5 shrink-0">
+                <span className="text-[13px] leading-none">{teamCountryInfo[i].flag}</span>
+                <span className="text-[9.5px] font-black tracking-wider text-slate-200">{teamCountryInfo[i].country}</span>
+              </span>
               <span className="flex flex-col min-w-0">
-                <span className="text-[13px] font-semibold text-white max-w-[150px] sm:max-w-[220px] break-words leading-tight">{names[i]}</span>
+                <span className="text-[13px] font-semibold text-white max-w-[165px] sm:max-w-[235px] break-words leading-tight">{names[i]}</span>
                 <StaminaBars e={bars[i].e} b={bars[i].b} />
               </span>
               {score.status[i] && (
@@ -831,6 +1088,17 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
             </div>
           ))}
         </div>
+        {isDoubles && phase === 'serve' && !result && (
+          <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold text-sky-100 border border-sky-400/35" style={{ background: 'rgba(6,18,30,0.82)' }}>
+            {score.serverSlot === 0
+              ? '🏸 BẠN GIAO CẦU (J/K)'
+              : score.serverSlot === 2
+                ? `🤝 ${slotNamesRef.current[2]} đang giao cầu…`
+                : score.receiverSlot === 0
+                  ? '🎯 BẠN ĐỠ GIAO CẦU'
+                  : `🤝 ${slotNamesRef.current[2]} đỡ giao cầu`}
+          </div>
+        )}
         {rally >= 4 && (
           <div className="mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold text-white" style={{ background: rally >= 15 ? 'rgba(255,61,90,0.85)' : 'rgba(16,185,129,0.8)' }}>
             RALLY <span className="font-mono text-[13px]">{rally}</span>
@@ -1243,7 +1511,11 @@ export default function MatchView({ mode, level = 1, format = 'quick', me, oppon
               </div>
             )}
             <div className="px-6 pb-6 flex flex-col gap-2">
-              {mode === 'bot' ? (
+              {tournamentRound ? (
+                <button onClick={() => onExit?.(result)} className="btn-primary w-full py-3 font-extrabold">
+                  🏆 Tiếp tục giải đấu →
+                </button>
+              ) : mode === 'bot' ? (
                 <>
                   {result.won && level < MAX_BOT_LEVEL && (
                     <button onClick={() => onPlayAgain?.(level + 1)} className="btn-primary w-full">

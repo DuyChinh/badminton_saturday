@@ -47,6 +47,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, NET_H, SHORT_SERVICE, DOUBLES_LONG_SERVICE, SINGLES_Z, DOUBLES_Z } from './physics.js';
 import { SHOT_INFO } from './shots.js';
 import { PlayerRig, gearLook, stagePose, setMaxAnisotropy } from './athleteRig.js';
+import { drawCountryFlag } from './flags.js';
 
 export { PlayerRig, PlayerRig as Athlete, gearLook, stagePose };
 
@@ -60,8 +61,14 @@ const v3 = (x, y, z) => new Vector3(x, y, z);
 
 const UP = v3(0, 1, 0);
 const tD = new Vector3();
+const tQ = new Quaternion();
 const tHandPos = new Vector3();
 const tHandQuat = new Quaternion();
+const tTrA = new Vector3();
+const tTrB = new Vector3();
+const tTrDir = new Vector3();
+const tTrSide = new Vector3();
+const tTrCam = new Vector3();
 
 function textTexture(w, h, draw) {
   const c = document.createElement('canvas');
@@ -71,6 +78,328 @@ function textTexture(w, h, draw) {
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   return t;
+}
+
+// ------------------------------------------------------------------ Pro BWF Goose-Feather Shuttlecock
+
+function buildShuttlecock() {
+  const root = new Group();
+  const spin = new Group();
+  root.add(spin);
+
+  // 1. Seamless PU-leather cork head (LatheGeometry, y = -0.0135 bottom dome to y = +0.0115 top cap)
+  const corkPts = [];
+  const domeSteps = 10;
+  for (let i = 0; i <= domeSteps; i++) {
+    const a = (i / domeSteps) * (Math.PI / 2);
+    const r = Math.max(0.0001, Math.sin(a) * 0.0135);
+    const y = -Math.cos(a) * 0.0135;
+    corkPts.push(new Vector2(r, y));
+  }
+  corkPts.push(new Vector2(0.0133, 0.0045));
+  corkPts.push(new Vector2(0.0128, 0.0112));
+  corkPts.push(new Vector2(0.0118, 0.0118));
+  corkPts.push(new Vector2(0.0001, 0.0118));
+  const corkGeo = new LatheGeometry(corkPts, 28);
+  const corkMat = new MeshStandardMaterial({
+    color: '#FBFBF8',
+    roughness: 0.34,
+    metalness: 0.04,
+    emissive: '#FFFFFF',
+    emissiveIntensity: 0.12,
+  });
+  const corkMesh = new Mesh(corkGeo, corkMat);
+  corkMesh.castShadow = true;
+  spin.add(corkMesh);
+
+  // 2. Signature tournament emerald & metallic gold foil collar band around upper cork
+  const bandTex = textTexture(256, 64, (g, w, h) => {
+    const grd = g.createLinearGradient(0, 0, 0, h);
+    grd.addColorStop(0, '#047857');
+    grd.addColorStop(0.5, '#10B981');
+    grd.addColorStop(1, '#065F46');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, w, h);
+    // Crisp metallic gold upper & lower borders
+    g.fillStyle = '#FDE047';
+    g.fillRect(0, 2, w, 6);
+    g.fillRect(0, h - 8, w, 6);
+    g.fillStyle = '#FEF9C3';
+    g.fillRect(0, 3, w, 2);
+    g.fillRect(0, h - 7, w, 2);
+    // Subtle diagonal foil sheen & club typography
+    g.fillStyle = 'rgba(255,255,255,0.16)';
+    for (let x = -h; x < w + h; x += 28) {
+      g.beginPath();
+      g.moveTo(x, h);
+      g.lineTo(x + 12, h);
+      g.lineTo(x + 26, 0);
+      g.lineTo(x + 14, 0);
+      g.closePath();
+      g.fill();
+    }
+    g.fillStyle = '#FEF3C7';
+    g.font = '800 18px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('SATURDAY  ★  PRO AS-50', w / 2, h / 2 + 1);
+  });
+  bandTex.wrapS = RepeatWrapping;
+  const bandGeo = new CylinderGeometry(0.01305, 0.01355, 0.0068, 28, 1, true);
+  const bandMat = new MeshStandardMaterial({
+    map: bandTex,
+    roughness: 0.30,
+    metalness: 0.32,
+    emissive: '#065F46',
+    emissiveIntensity: 0.18,
+  });
+  const bandMesh = new Mesh(bandGeo, bandMat);
+  bandMesh.position.y = 0.0076;
+  spin.add(bandMesh);
+
+  // Inner cork top BWF medallion (visible when looking down the open feather cone!)
+  const medTex = textTexture(128, 128, (g, w, h) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    g.fillStyle = '#F5F1E6';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#059669';
+    g.lineWidth = 10;
+    g.beginPath();
+    g.arc(cx, cy, 46, 0, Math.PI * 2);
+    g.stroke();
+    g.strokeStyle = '#EAB308';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(cx, cy, 34, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = '#059669';
+    g.beginPath();
+    g.arc(cx, cy, 18, 0, Math.PI * 2);
+    g.fill();
+  });
+  const medMesh = new Mesh(
+    new CircleGeometry(0.0102, 24),
+    new MeshStandardMaterial({ map: medTex, roughness: 0.55, emissive: '#FFFFFF', emissiveIntensity: 0.08 })
+  );
+  medMesh.rotation.x = -Math.PI / 2;
+  medMesh.position.y = 0.0121;
+  spin.add(medMesh);
+
+  // Glossy white resin glue bead where the 16 quills root into the cork rim
+  const glueBead = new Mesh(
+    new TorusGeometry(0.0113, 0.0014, 8, 28),
+    new MeshStandardMaterial({ color: '#F8F7F2', roughness: 0.26, metalness: 0.04, emissive: '#FFFFFF', emissiveIntensity: 0.14 })
+  );
+  glueBead.rotation.x = Math.PI / 2;
+  glueBead.position.y = 0.0116;
+  spin.add(glueBead);
+
+  // 3. 16 Goose Feather Quills + 16 Overlapping Asymmetric Goose Feather Vanes (true BWF cone)
+  const N = 16;
+  const rBase = 0.0104;
+  const yBase = 0.0098;
+  const rTop = 0.0332;
+  const yTop = 0.0758;
+  const dr = rTop - rBase;
+  const dy = yTop - yBase;
+  const quillLen = Math.hypot(dr, dy);
+  const flareAngle = Math.atan2(dr, dy); // ~19 deg outward flare
+
+  // High-resolution procedural goose-feather vane texture (crisp alpha cutout + diagonal barbs + ivory rachis)
+  const featherTex = textTexture(256, 512, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    // Asymmetric real goose-feather outline (wider trailing edge on right, narrower leading edge on left)
+    const drawShape = () => {
+      g.beginPath();
+      g.moveTo(w * 0.42, h * 0.99);
+      // Left (leading) edge: slimmer curve
+      g.bezierCurveTo(w * 0.24, h * 0.84, w * 0.14, h * 0.48, w * 0.16, h * 0.16);
+      // Asymmetric diagonal-rounded natural feather tip
+      g.bezierCurveTo(w * 0.18, h * 0.04, w * 0.44, h * 0.01, w * 0.68, h * 0.03);
+      g.bezierCurveTo(w * 0.86, h * 0.05, w * 0.94, h * 0.15, w * 0.92, h * 0.30);
+      // Right (trailing) edge: fuller plumage tapering smoothly to base
+      g.bezierCurveTo(w * 0.90, h * 0.56, w * 0.78, h * 0.84, w * 0.52, h * 0.99);
+      g.closePath();
+    };
+
+    g.save();
+    drawShape();
+    g.clip();
+
+    // Pure bright snow-white plumage with subtle warm ivory shading near base
+    const bodyGrd = g.createLinearGradient(0, h, 0, 0);
+    bodyGrd.addColorStop(0, '#EFECE2');
+    bodyGrd.addColorStop(0.22, '#FBFBF8');
+    bodyGrd.addColorStop(0.65, '#FFFFFF');
+    bodyGrd.addColorStop(1, '#F8FAFC');
+    g.fillStyle = bodyGrd;
+    g.fillRect(0, 0, w, h);
+
+    // Delicate diagonal feather barbs radiating from central rachis
+    const rachisX = (y) => w * (0.45 + 0.02 * Math.sin((y / h) * Math.PI));
+    g.lineWidth = 1.4;
+    for (let y = h * 0.96; y > h * 0.05; y -= 5.5) {
+      const rx = rachisX(y);
+      g.strokeStyle = 'rgba(203, 213, 225, 0.42)';
+      // Left barbs
+      g.beginPath();
+      g.moveTo(rx, y);
+      g.quadraticCurveTo(rx - 38, y - 16, rx - 82, y - 42);
+      g.stroke();
+      // Right barbs
+      g.beginPath();
+      g.moveTo(rx, y);
+      g.quadraticCurveTo(rx + 56, y - 20, rx + 124, y - 50);
+      g.stroke();
+    }
+
+    // Subtle soft shading near trailing edge for crisp shingle separation between adjacent feathers
+    const edgeGrd = g.createLinearGradient(0, 0, w, 0);
+    edgeGrd.addColorStop(0, 'rgba(203, 213, 225, 0.22)');
+    edgeGrd.addColorStop(0.18, 'rgba(255, 255, 255, 0)');
+    edgeGrd.addColorStop(0.84, 'rgba(255, 255, 255, 0)');
+    edgeGrd.addColorStop(1, 'rgba(186, 200, 218, 0.34)');
+    g.fillStyle = edgeGrd;
+    g.fillRect(0, 0, w, h);
+
+    // Bright ivory central rachis (quill shaft running through the vane)
+    g.strokeStyle = '#F3EFE4';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.moveTo(w * 0.46, h);
+    g.quadraticCurveTo(w * 0.47, h * 0.5, w * 0.44, h * 0.06);
+    g.stroke();
+    g.strokeStyle = '#FFFFFF';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(w * 0.45, h);
+    g.quadraticCurveTo(w * 0.46, h * 0.5, w * 0.435, h * 0.06);
+    g.stroke();
+
+    // Two subtle natural micro-splits on the right trailing vane edge
+    g.globalCompositeOperation = 'destination-out';
+    g.fillStyle = '#000';
+    for (const ny of [0.34, 0.62]) {
+      g.beginPath();
+      g.moveTo(w, h * ny);
+      g.lineTo(w * 0.78, h * (ny + 0.032));
+      g.lineTo(w, h * (ny + 0.018));
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+  });
+
+  // Build 16 quills + 16 curved shingled feather vanes and merge into 2 lightweight draw calls
+  const quillParts = [];
+  const vaneParts = [];
+  const baseQuill = new CylinderGeometry(0.00044, 0.00095, quillLen, 6, 1);
+  baseQuill.translate(0, quillLen / 2, 0);
+
+  // Curved single feather vane patch (starts at 36% up the quill -> open lattice below, lush crown above!)
+  const vaneH = 0.046;
+  const vaneW = 0.0198;
+  const baseVane = new PlaneGeometry(vaneW, vaneH, 4, 8);
+  const vp = baseVane.attributes.position;
+  for (let k = 0; k < vp.count; k++) {
+    const x = vp.getX(k);
+    const y = vp.getY(k);
+    const u = clamp(x / (vaneW * 0.5), -1, 1); // -1..1
+    const v = clamp((y + vaneH * 0.5) / vaneH, 0, 1); // 0..1
+    // Gentle inward camber across width + subtle graceful outward flare near tip
+    const zCurve = -0.0018 * (1 - u * u) + 0.0022 * Math.pow(v, 2.2);
+    vp.setXYZ(k, x + 0.0012, y, zCurve);
+  }
+  baseVane.computeVertexNormals();
+  // Position vane along upper 64% of the quill
+  baseVane.translate(0, quillLen * 0.37 + vaneH * 0.5, 0.0004);
+  // Shingle twist (+17 deg) around quill axis so each feather overlaps its neighbor clockwise
+  baseVane.rotateY(17 * deg);
+
+  const dummy = new Object3D();
+  for (let i = 0; i < N; i++) {
+    const theta = (i / N) * Math.PI * 2;
+    dummy.position.set(Math.sin(theta) * rBase, yBase, Math.cos(theta) * rBase);
+    dummy.rotation.set(0, theta, 0);
+    dummy.rotateX(flareAngle);
+    dummy.updateMatrix();
+
+    const qg = baseQuill.clone();
+    qg.applyMatrix4(dummy.matrix);
+    quillParts.push(qg);
+
+    const vg = baseVane.clone();
+    vg.applyMatrix4(dummy.matrix);
+    vaneParts.push(vg);
+  }
+  baseQuill.dispose();
+  baseVane.dispose();
+
+  const mergedQuills = mergeGeometries(quillParts, false);
+  for (const g of quillParts) g.dispose();
+  const quillsMesh = new Mesh(
+    mergedQuills,
+    new MeshStandardMaterial({
+      color: '#F4F1E8',
+      roughness: 0.44,
+      metalness: 0.02,
+      emissive: '#FFFFFF',
+      emissiveIntensity: 0.2,
+    })
+  );
+  quillsMesh.castShadow = true;
+  spin.add(quillsMesh);
+
+  const mergedVanes = mergeGeometries(vaneParts, false);
+  for (const g of vaneParts) g.dispose();
+  const vanesMesh = new Mesh(
+    mergedVanes,
+    new MeshStandardMaterial({
+      map: featherTex,
+      alphaTest: 0.36,
+      side: DoubleSide,
+      roughness: 0.52,
+      metalness: 0.0,
+      emissive: '#F4F7FF',
+      emissiveIntensity: 0.30,
+    })
+  );
+  vanesMesh.castShadow = true;
+  spin.add(vanesMesh);
+
+  // 4. Twin woven cotton stitching rings binding the 16 quills (classic BWF double-stitch look)
+  const stitchTex = textTexture(256, 32, (g, w, h) => {
+    g.fillStyle = '#F3F1EA';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#94A3B8';
+    for (let i = 0; i < 16; i++) {
+      const x = (i / 16) * w;
+      g.fillRect(x, 0, 3, h);
+      g.fillStyle = 'rgba(148,163,184,0.38)';
+      g.fillRect(x + 6, 0, 2, h);
+      g.fillStyle = '#94A3B8';
+    }
+  });
+  stitchTex.wrapS = RepeatWrapping;
+  const stitchMat = new MeshStandardMaterial({
+    map: stitchTex,
+    roughness: 0.48,
+    metalness: 0.0,
+    emissive: '#E2E8F0',
+    emissiveIntensity: 0.16,
+  });
+  for (const [yPos, rad, tube] of [
+    [0.0224, 0.0149, 0.0011],
+    [0.0346, 0.0191, 0.00125],
+  ]) {
+    const ring = new Mesh(new TorusGeometry(rad, tube, 6, 32), stitchMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = yPos;
+    spin.add(ring);
+  }
+
+  return { root, spin };
 }
 
 // ------------------------------------------------------------------ Tournament Officials & Chairs
@@ -540,6 +869,7 @@ function buildDigitalScoreboard() {
 
   const state = {
     names: ['Bạn', 'Đối thủ'],
+    countries: ['VIE', 'VIE'],
     p0: 0,
     p1: 0,
     g0: 0,
@@ -614,12 +944,15 @@ function buildDigitalScoreboard() {
         g.fill();
       }
 
+      // Crisp vector national flag badge right beside the serving dot
+      drawCountryFlag(g, state.countries[idx] || 'VIE', x0 + 46, 92, 42, 28);
+
       g.fillStyle = '#f8fafc';
-      g.font = `800 30px ${FONT}`;
+      g.font = `800 28px ${FONT}`;
       g.textAlign = 'left';
       g.textBaseline = 'middle';
-      const label = fitName(g, state.names[idx], panelW - (isSrv ? 132 : 62));
-      g.fillText(label, x0 + 50, 107);
+      const label = fitName(g, state.names[idx], panelW - (isSrv ? 182 : 112));
+      g.fillText(label, x0 + 98, 107);
 
       if (isSrv) {
         g.fillStyle = '#fde047';
@@ -682,11 +1015,14 @@ function buildDigitalScoreboard() {
 
   return {
     root,
-    setNames(names) {
+    setNames(names, countries) {
       const n0 = names?.[0] || 'Bạn';
       const n1 = names?.[1] || 'Đối thủ';
-      if (state.names[0] !== n0 || state.names[1] !== n1) {
+      const c0 = countries?.[0] || state.countries[0] || 'VIE';
+      const c1 = countries?.[1] || state.countries[1] || 'VIE';
+      if (state.names[0] !== n0 || state.names[1] !== n1 || state.countries[0] !== c0 || state.countries[1] !== c1) {
         state.names = [n0, n1];
+        state.countries = [c0, c1];
         state.dirty = true;
       }
     },
@@ -932,22 +1268,46 @@ export class Renderer3D {
   }
 
   // looks[i] (optional): { shirt, shorts, shoes, racket, racketAccent } colours from equipped gear
-  setPlayers(names, colors, looks) {
+  // Supports both 2-player singles and 4-player doubles ([0: You, 1: OppA, 2: Partner, 3: OppB]).
+  setPlayers(names, colors, looks, opts = {}) {
     this.names = names;
-    if (colors) this.colors = colors;
+    const fallbackCols = ['#10B981', '#FF7A45', '#38BDF8', '#FB7185'];
+    this.colors = names.map((_, i) => (colors && colors[i]) || fallbackCols[i % fallbackCols.length]);
     if (looks) this.looks = looks;
     const L = this.looks || [];
     for (const a of this.athletes) {
       this.scene.remove(a.root);
       a.dispose();
     }
-    this.athletes = [
-      new PlayerRig({ name: names[0], color: this.colors[0], ...gearLook(L[0]) }),
-      new PlayerRig({ name: names[1], color: this.colors[1], isBot: true, ...gearLook(L[1]) }),
-    ];
+    this.athletes = names.map((nm, i) => new PlayerRig({
+      name: nm,
+      color: this.colors[i],
+      isBot: (i & 1) === 1,
+      ...gearLook(L[i]),
+    }));
     for (const a of this.athletes) this.scene.add(a.root);
-    for (const r of this.playerRings || []) r.material.color.set(this.colors[this.playerRings.indexOf(r)]);
-    this.digitalBoard?.setNames(names);
+
+    // Rebuild floor rings to match exact athlete count (2 in singles, 4 in doubles)
+    for (const r of this.playerRings || []) {
+      this.scene.remove(r);
+      r.geometry?.dispose();
+      r.material?.dispose();
+    }
+    this.playerRings = names.map((_, i) => {
+      const r = new Mesh(
+        new RingGeometry(0.34, 0.4, 40),
+        new MeshBasicMaterial({ color: this.colors[i], transparent: true, opacity: i === 0 ? 0.65 : 0.42, depthWrite: false })
+      );
+      r.rotation.x = -Math.PI / 2;
+      r.position.y = 0.012;
+      this.scene.add(r);
+      return r;
+    });
+
+    const boardNames = opts.teamLabels || (names.length >= 4
+      ? [`${names[0]} / ${names[2]}`, `${names[1]} / ${names[3]}`]
+      : [names[0], names[1]]);
+    this.digitalBoard?.setNames(boardNames, opts.teamCountries);
   }
 
   resize(w, h, dpr) {
@@ -1532,43 +1892,52 @@ export class Renderer3D {
     this.landRing.visible = false;
     S.add(this.landRing);
 
-    // shuttle
-    this.shuttle = new Group();
-    const cork = new Mesh(new SphereGeometry(0.0145, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new MeshStandardMaterial({ color: '#F7F4EC', roughness: 0.5 }));
-    const corkBand = new Mesh(new CylinderGeometry(0.0145, 0.0145, 0.012, 12), new MeshStandardMaterial({ color: '#E6E1D3', roughness: 0.6 }));
-    corkBand.position.y = 0.006;
-    const skirt = new Mesh(new CylinderGeometry(0.034, 0.013, 0.062, 16, 1, true), new MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.7, side: DoubleSide, transparent: true, opacity: 0.94 }));
-    skirt.position.y = 0.012 + 0.031;
-    const thread = new Mesh(new TorusGeometry(0.022, 0.0016, 4, 20), new MeshBasicMaterial({ color: '#2B2B2B' }));
-    thread.rotation.x = Math.PI / 2;
-    thread.position.y = 0.035;
-    this.shuttle.add(cork, corkBand, skirt, thread);
-    this.shuttle.scale.setScalar(isMobile ? 2.2 : 1.8);
-    for (const m of this.shuttle.children) m.castShadow = true;
+    // Pro BWF 16-feather goose shuttlecock
+    const shuttleBuilt = buildShuttlecock();
+    this.shuttle = shuttleBuilt.root;
+    this.shuttleSpin = shuttleBuilt.spin;
+    this.shuttleWasActive = false;
+    this.shuttle.scale.setScalar(isMobile ? 2.3 : 1.95);
     S.add(this.shuttle);
     const glowTex = textTexture(64, 64, (g, w) => {
       const grd = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
-      grd.addColorStop(0, 'rgba(255,255,255,1)');
-      grd.addColorStop(0.35, 'rgba(255,250,220,0.45)');
-      grd.addColorStop(1, 'rgba(255,250,220,0)');
+      grd.addColorStop(0, 'rgba(255,255,255,0.95)');
+      grd.addColorStop(0.38, 'rgba(255,250,224,0.36)');
+      grd.addColorStop(1, 'rgba(255,250,224,0)');
       g.fillStyle = grd;
       g.fillRect(0, 0, w, w);
     });
     this.glowTex = glowTex;
-    this.glow = new Sprite(new SpriteMaterial({ map: glowTex, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }));
-    this.glow.scale.setScalar(0.34);
+    this.glow = new Sprite(new SpriteMaterial({ map: glowTex, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.28 }));
+    this.glow.scale.setScalar(0.22);
     S.add(this.glow);
     this.shadow = new Mesh(new CircleGeometry(0.06, 20), new MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.45, depthWrite: false }));
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.position.y = 0.013;
     S.add(this.shadow);
 
-    // trail and particles
-    const TRAIL = 22;
+    // Smooth tapered aerodynamic 3D ribbon trail + impact particles
+    this.TRAIL_N = 24;
     this.trailGeo = new BufferGeometry();
-    this.trailGeo.setAttribute('position', new BufferAttribute(new Float32Array(TRAIL * 3), 3));
-    this.trailGeo.setAttribute('color', new BufferAttribute(new Float32Array(TRAIL * 3), 3));
-    this.trail = new Points(this.trailGeo, new PointsMaterial({ size: 0.07, map: glowTex, vertexColors: true, blending: AdditiveBlending, depthWrite: false, transparent: true }));
+    this.trailGeo.setAttribute('position', new BufferAttribute(new Float32Array(this.TRAIL_N * 2 * 3), 3));
+    this.trailGeo.setAttribute('color', new BufferAttribute(new Float32Array(this.TRAIL_N * 2 * 3), 3));
+    const trailIdx = [];
+    for (let i = 0; i < this.TRAIL_N - 1; i++) {
+      const a = i * 2;
+      trailIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    this.trailGeo.setIndex(trailIdx);
+    this.trail = new Mesh(
+      this.trailGeo,
+      new MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.88,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide,
+      })
+    );
     this.trail.frustumCulled = false;
     S.add(this.trail);
     this.PMAX = 420;
@@ -1687,6 +2056,12 @@ export class Renderer3D {
         this.triggerCrowdFlashes(d.shot === 'jumpSmash' ? 14 : 9);
       }
       this.excite = Math.min(1, this.excite + 0.05 + (d.rally > 8 ? 0.05 : 0));
+    } else if (type === 'callout') {
+      const a = this.athletes[d.player];
+      const pos = a?.root?.position;
+      if (pos && d.text) {
+        this.texts.push({ x: pos.x, y: 2.1, z: pos.z, text: d.text, color: '#38BDF8', t: 0, life: 1.05, size: 0.9, glow: true });
+      }
     } else if (type === 'revive') {
       // a Revive: a burst of electrolyte blue around the player (the HUD banner says what happened)
       this.burst(d.x, 1.2, d.z ?? 0, 30, 2.6, '#7DD3FC', 2, 0.7);
@@ -1746,9 +2121,10 @@ export class Renderer3D {
           y: fp.y,
           z: fp.z ?? 0,
           vx: fp.vx,
+          vy: fp.vy ?? 0,
           vz: fp.vz ?? 0,
           run: fp.run,
-          swing: fp.sw != null ? { t: fp.sw, kind: fp.k, style: fp.st || 'over' } : null,
+          swing: fp.sw != null ? { t: fp.sw, kind: fp.k, style: fp.st || 'over', shot: fp.sh || null, airborne: fp.y > 0.03 || fp.sh === 'jumpSmash' } : null,
           celebrate: 0,
           slump: 0,
           onGround: fp.y <= 0.001,
@@ -1757,11 +2133,11 @@ export class Renderer3D {
     if (frame && !this.prevReplay) for (const a of this.athletes) a.hasContact = false;
     this.prevReplay = !!frame;
 
-    players.forEach((p, i) => this.poseAthlete(this.athletes[i], p, sh, engine, !!frame, dt));
+    players.forEach((p, i) => this.athletes[i] && this.poseAthlete(this.athletes[i], p, sh, engine, !!frame, dt));
     this.updateScoreboards(engine, dt);
     this.updateOfficials(sh, engine, dt);
 
-    this.updateShuttle(sh, engine, frame);
+    this.updateShuttle(sh, engine, frame, dt);
     this.updateMarkers(engine, players, sh, frame, opts, dt);
     this.updateCrowd(dt, sh);
     this.updateParticles(dt);
@@ -1777,20 +2153,26 @@ export class Renderer3D {
     a.updateMatchPose(p, sh, engine, isFrame, dt, this.time);
   }
 
-  updateShuttle(sh, engine, frame) {
+  updateShuttle(sh, engine, frame, dt = 0.016) {
     const visible = sh.active || engine.phase === 'serve' || (frame && frame.s.active);
     this.shuttle.visible = visible;
     this.glow.visible = visible;
     this.shadow.visible = visible;
-    if (!visible) return;
+    this.trail.visible = visible && sh.active && !sh.landed && !frame;
+    if (!visible) {
+      this.shuttleWasActive = false;
+      return;
+    }
     let sx = sh.x;
     let sy = sh.y;
     let sz = sh.z ?? 0;
 
     // During SERVE_READY, lock shuttlecock directly to the server's left-hand bone (Player & Bot)
     // and feed the exact world release coordinates back to the engine so swing contact has zero snap.
-    if (engine.phase === 'serve' && !frame) {
-      const srvIdx = engine.score.server;
+    const isServeReady = engine.phase === 'serve' && !frame;
+    if (isServeReady) {
+      this.shuttleWasActive = false;
+      const srvIdx = engine.score.serverSlot ?? engine.score.server;
       const srvRig = this.athletes[srvIdx];
       if (srvRig?.getLeftHandShuttleTransform(tHandPos, tHandQuat, this.shuttle.scale.x)) {
         this.shuttle.position.copy(tHandPos);
@@ -1808,60 +2190,112 @@ export class Renderer3D {
       const sp = Math.hypot(sh.vx, sh.vy, sh.vz ?? 0);
       if (sp > 0.2) {
         tD.set(-sh.vx, -sh.vy, -(sh.vz ?? 0)).divideScalar(sp);
-        this.shuttle.quaternion.setFromUnitVectors(UP, tD);
+        tQ.setFromUnitVectors(UP, tD);
+        if (this.shuttleWasActive) {
+          this.shuttle.quaternion.slerp(tQ, clamp(dt * 30, 0.28, 0.72));
+        } else {
+          this.shuttle.quaternion.copy(tQ);
+        }
+        // Natural clockwise axial spin driven by the 16 shingled goose feathers
+        if (this.shuttleSpin && !sh.landed) {
+          this.shuttleSpin.rotation.y += clamp(sp * 2.1, 8, 44) * dt;
+        }
       }
+      this.shuttleWasActive = true;
     }
-    this.glow.position.copy(this.shuttle.position);
+
+    // Subtle crisp visibility halo centered along shuttle midpoint (never obscures feathers/cork)
+    const strong = sh.shot === 'smash' || sh.shot === 'jumpSmash' || sh.shot === 'kill';
+    tD.set(0, 0.032 * this.shuttle.scale.x, 0).applyQuaternion(this.shuttle.quaternion);
+    this.glow.position.copy(this.shuttle.position).add(tD);
+    this.glow.scale.setScalar(strong ? 0.30 : 0.21);
+    this.glow.material.opacity = isServeReady ? 0.16 : strong ? 0.42 : 0.24;
+    this.glow.material.color.set(strong ? '#FDBA74' : '#FFFFFF');
+
     this.shadow.position.set(sx, 0.013, sz);
     this.shadow.material.opacity = clamp(0.5 - sy * 0.05, 0.12, 0.5);
     this.shadow.scale.setScalar(1 + sy * 0.12);
 
-    // trail
-    const pos = this.trailGeo.attributes.position.array;
-    const colA = this.trailGeo.attributes.color.array;
-    const tr = frame ? [] : engine.trail;
-    const n = pos.length / 3;
-    const have = Math.floor(tr.length / 3);
-    const strong = sh.shot === 'smash' || sh.shot === 'jumpSmash' || sh.shot === 'kill';
-    for (let i = 0; i < n; i++) {
-      const src = have - n + i;
-      if (src >= 0 && sh.active && !sh.landed) {
-        pos[i * 3] = tr[src * 3];
-        pos[i * 3 + 1] = tr[src * 3 + 1];
-        pos[i * 3 + 2] = tr[src * 3 + 2];
-        const k = (i / n) * 0.6;
-        colA[i * 3] = k;
-        colA[i * 3 + 1] = k * (strong ? 0.62 : 0.95);
-        colA[i * 3 + 2] = k * (strong ? 0.35 : 0.9);
+    // Smooth tapered aerodynamic 3D ribbon trail
+    if (this.trail.visible) {
+      const pos = this.trailGeo.attributes.position.array;
+      const colA = this.trailGeo.attributes.color.array;
+      const tr = engine.trail;
+      const n = this.TRAIL_N;
+      const have = Math.floor(tr.length / 3);
+      if (have < 2) {
+        this.trail.visible = false;
       } else {
-        pos[i * 3 + 1] = -10;
+        const count = Math.min(n, have);
+        const startIdx = have - count;
+        const maxHalfW = strong ? 0.088 : 0.042;
+        tTrCam.copy(this.camera.position);
+        for (let i = 0; i < n; i++) {
+          const k = i < n - count ? 0 : clamp((i - (n - count)) / Math.max(1, count - 1), 0, 1);
+          const src = Math.min(have - 1, Math.max(startIdx, startIdx + Math.max(0, i - (n - count))));
+          const px = tr[src * 3];
+          const py = tr[src * 3 + 1];
+          const pz = tr[src * 3 + 2];
+          tTrA.set(px, py, pz);
+          const nextSrc = Math.min(have - 1, src + 1);
+          const prevSrc = Math.max(startIdx, src - 1);
+          tTrB.set(tr[nextSrc * 3] - tr[prevSrc * 3], tr[nextSrc * 3 + 1] - tr[prevSrc * 3 + 1], tr[nextSrc * 3 + 2] - tr[prevSrc * 3 + 2]);
+          if (tTrB.lengthSq() < 1e-6) tTrB.set(1, 0, 0);
+          tTrDir.subVectors(tTrCam, tTrA);
+          tTrSide.crossVectors(tTrB, tTrDir);
+          if (tTrSide.lengthSq() < 1e-6) tTrSide.set(0, 0, 1);
+          else tTrSide.normalize();
+
+          const hw = i < n - count ? 0 : maxHalfW * Math.pow(k, 1.25);
+          const vi = i * 6;
+          pos[vi] = px + tTrSide.x * hw;
+          pos[vi + 1] = py + tTrSide.y * hw;
+          pos[vi + 2] = pz + tTrSide.z * hw;
+          pos[vi + 3] = px - tTrSide.x * hw;
+          pos[vi + 4] = py - tTrSide.y * hw;
+          pos[vi + 5] = pz - tTrSide.z * hw;
+
+          const fade = i < n - count ? 0 : Math.pow(k, 1.25) * (strong ? 0.96 : 0.62);
+          const r = fade * (strong ? 1.0 : 0.88);
+          const g = fade * (strong ? 0.52 + 0.42 * k : 0.97);
+          const b = fade * (strong ? 0.14 + 0.34 * k : 1.0);
+          colA[vi] = r;
+          colA[vi + 1] = g;
+          colA[vi + 2] = b;
+          colA[vi + 3] = r;
+          colA[vi + 4] = g;
+          colA[vi + 5] = b;
+        }
+        this.trailGeo.attributes.position.needsUpdate = true;
+        this.trailGeo.attributes.color.needsUpdate = true;
       }
     }
-    this.trailGeo.attributes.position.needsUpdate = true;
-    this.trailGeo.attributes.color.needsUpdate = true;
   }
 
   updateMarkers(engine, players, sh, frame, opts, dt) {
     players.forEach((p, i) => {
       const r = this.playerRings[i];
+      if (!r) return;
       r.position.x = p.x;
       r.position.z = p.z ?? 0;
-      r.material.opacity = i === 0 ? 0.6 : 0.35;
+      r.material.opacity = i === 0 ? 0.65 : (i & 1) === 0 ? 0.48 : 0.36;
     });
-    // service court the serve must land in
+    // service court the serve must land in (exact BWF singles vs doubles dimensions)
     const c = this.courts;
     const zone = this.serveZone;
     zone.visible = !frame && engine.phase === 'serve' && !!c;
     if (zone.visible) {
-      const recv = engine.players[1 - engine.score.server];
-      const len = HALF - SHORT_SERVICE;
-      zone.scale.set(len, SINGLES_Z, 1);
-      zone.position.set(recv.side * (SHORT_SERVICE + len / 2), 0.01, (c.targetSign * SINGLES_Z) / 2);
+      const recv = engine.players[engine.score.receiverSlot ?? (1 - engine.score.server)] || engine.players[1 - engine.score.server];
+      const longLine = engine.isDoubles ? DOUBLES_LONG_SERVICE : HALF;
+      const sideW = engine.isDoubles ? DOUBLES_Z : SINGLES_Z;
+      const len = longLine - SHORT_SERVICE;
+      zone.scale.set(len, sideW, 1);
+      zone.position.set(recv.side * (SHORT_SERVICE + len / 2), 0.01, (c.targetSign * sideW) / 2);
       zone.material.opacity = 0.1 + 0.07 * Math.sin(this.time * 4);
     }
     const s = engine.shuttle;
     const pr = this.predictRing;
-    pr.visible = !!(opts.assist && !frame && s.active && !s.landed && s.lastHitter === 1 && s.predict && !s.predict.net);
+    pr.visible = !!(opts.assist && !frame && s.active && !s.landed && s.lastHitter != null && (s.lastHitter & 1) === 1 && s.predict && !s.predict.net);
     if (pr.visible) {
       pr.position.x = s.predict.x;
       pr.position.z = s.predict.z ?? 0;
@@ -1922,7 +2356,7 @@ export class Renderer3D {
       let tx = sx;
       let tz = sz;
       if (off.role === 'service' && engine.phase === 'serve') {
-        const srv = engine.players[engine.score.server];
+        const srv = engine.players[engine.score.serverSlot ?? engine.score.server];
         if (srv) {
           tx = srv.x;
           tz = srv.z ?? 0;
@@ -2171,9 +2605,10 @@ export class Renderer3D {
           lo = Math.min(lo, ang(sh.x, Math.max(0, sh.y - 0.4)));
           hi = Math.max(hi, ang(sh.x, sh.y + 0.7));
         }
-        // the court must also fit side to side at the near baseline
+        // the court must also fit side to side at the near baseline (wider in doubles)
         const nearD = Math.hypot(-HALF - px, py);
-        const needH = 2 * Math.atan((3.3 + Math.abs(this.camZ)) / nearD);
+        const halfW = engine.isDoubles ? 3.72 : 3.3;
+        const needH = 2 * Math.atan((halfW + Math.abs(this.camZ)) / nearD);
         const fovFromW = (2 * Math.atan(Math.tan(needH / 2) / aspect)) / deg;
         const span = (hi - lo) / deg + 5;
         pitch = (hi + lo) / 2 + 1.2 * deg; // a touch high: the HUD covers the bottom edge
@@ -2361,7 +2796,7 @@ export class Renderer3D {
     g.beginPath();
     g.ellipse(markX, py + ph / 2, 3.5 * cmToPx * grow + 2, 2.5 * cmToPx * grow + 2, 0, 0, Math.PI * 2);
     g.fill();
-    const LINES = { back: 'BIÊN CUỐI', side: 'BIÊN DỌC', short: 'VẠCH GIAO', centre: 'VẠCH GIỮA' };
+    const LINES = { back: 'BIÊN CUỐI', longServe: 'VẠCH GIAO DÀI ĐÔI', side: 'BIÊN DỌC', short: 'VẠCH GIAO', centre: 'VẠCH GIỮA' };
     g.font = `800 13px ${FONT}`;
     g.textAlign = 'left';
     g.fillStyle = '#5EEAD4';

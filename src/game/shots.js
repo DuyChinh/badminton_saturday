@@ -20,6 +20,7 @@ export const SHOT_INFO = {
 const deg = Math.PI / 180;
 
 export const AIM_SIDE = 1.85; // lateral target when aiming down a line (singles sideline is 2.59)
+export const AIM_SIDE_DOUBLES = 2.45; // lateral target in doubles (doubles sideline is 3.05)
 
 // Steepest straight line over the tape from the contact point, plus room for the arc to drop.
 function minClimb(x, y, extra) {
@@ -112,13 +113,15 @@ export function chooseShot({ kind, mod, contactY, contactX, airborne, serve }) {
 // Returns launch velocity for a stroke. quality (0..1) comes from swing timing and widens the error.
 // aimD lets the bot pick its own depth; humans get a random depth inside the stroke's band.
 // aimZ is the lateral target on the far side (world z); it gets a timing-dependent error too.
-export function planShot({ shot, x, y, z = 0, dir, mod = 0, quality = 0.7, stamina = 100, powerMul = null, rng = Math.random, aimD = null, aimZ = 0 }) {
+export function planShot({ shot, x, y, z = 0, dir, mod = 0, quality = 0.7, stamina = 100, powerMul = null, rng = Math.random, aimD = null, aimZ = 0, doubles = false }) {
+  const isServe = shot === 'serveShort' || shot === 'serveHigh';
   const err = 1 - quality;
   AIM.z0 = z;
-  AIM.zt = aimZ + gauss(rng) * (0.08 + 0.55 * err * err);
+  // Serves are a fundamental technique: keep lateral jitter tight so serves stay inside the diagonal box
+  AIM.zt = aimZ + gauss(rng) * (isServe ? 0.035 + 0.14 * err * err : 0.08 + 0.55 * err * err);
   const pick = (a, b) => (aimD != null ? Math.min(b + 0.25, Math.max(a - 0.25, aimD)) : a + (b - a) * rng());
-  const depthErr = gauss(rng) * (0.1 + 0.95 * err * err);
-  const angErr = gauss(rng) * (0.6 + 3.6 * Math.pow(err, 1.5)) * deg;
+  const depthErr = gauss(rng) * (isServe ? 0.04 + 0.22 * err * err : 0.1 + 0.95 * err * err);
+  const angErr = gauss(rng) * (isServe ? 0.22 + 0.9 * Math.pow(err, 1.5) : 0.6 + 3.6 * Math.pow(err, 1.5)) * deg;
   const perfect = quality >= 0.82;
   // powerMul (engine: tiredness and gear) replaces the old stamina factor when given
   const staminaF = powerMul ?? 0.84 + 0.16 * Math.min(1, stamina / 100);
@@ -199,18 +202,20 @@ export function planShot({ shot, x, y, z = 0, dir, mod = 0, quality = 0.7, stami
       break;
     }
     case 'serveShort': {
-      angle = 20 * deg;
-      d = pick(2.1, 2.7) + depthErr * 0.5;
-      speed = solveSpeed(x, y, dir, angle, d);
-      angle += angErr * 0.6;
+      // Guarantee clean net clearance even from doubles close-to-T serve position & varied 3D hand bone heights
+      angle = Math.max((doubles ? 22 : 24) * deg, minClimb(x, y, doubles ? 8 : 9));
+      d = (doubles ? pick(2.34, 2.86) : pick(2.38, 3.05)) + depthErr * 0.35;
+      speed = solveSpeed(x, y, dir, angle, d, 0.16);
+      angle += angErr * 0.25;
       break;
     }
     case 'serveHigh':
     default: {
-      angle = 50 * deg;
-      d = pick(5.7, 6.45) + depthErr * 0.7;
-      speed = solveSpeed(x, y, dir, angle, d);
-      angle += angErr * 0.5;
+      // Doubles flick serve lands safely before DOUBLES_LONG_SERVICE (5.94m); singles deep serve inside HALF (6.7m)
+      angle = Math.max((doubles ? 38 : 50) * deg, minClimb(x, y, 12));
+      d = (doubles ? pick(4.92, 5.48) : pick(5.55, 6.22)) + depthErr * (doubles ? 0.35 : 0.45);
+      speed = solveSpeed(x, y, dir, angle, d, 0.16);
+      angle += angErr * 0.25;
       break;
     }
   }

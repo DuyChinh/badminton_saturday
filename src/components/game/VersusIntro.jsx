@@ -25,7 +25,7 @@ function Bar({ row, a, b, ca, cb }) {
   );
 }
 
-export default function VersusIntro({ me, opp, colors, looks, stats, subtitle, prize, seconds = 3, onDone }) {
+export default function VersusIntro({ me, opp, partner = null, opp2 = null, colors, looks, stats, subtitle, prize, seconds = 3, onDone }) {
   const [left, setLeft] = useState(seconds);
 
   useEffect(() => {
@@ -41,12 +41,13 @@ export default function VersusIntro({ me, opp, colors, looks, stats, subtitle, p
   }, [seconds, onDone]);
 
   const total = (s) => Math.round(ROWS.reduce((sum, r) => sum + s[r.k], 0) / ROWS.length);
+  const isDoubles = !!(partner || opp2);
 
   return (
     <div className="vs-root" onClick={onDone} role="presentation">
       <div className="vs-bg" style={{ '--c0': colors[0], '--c1': colors[1] }} />
       <div className="vs-stage">
-        <AthleteStage count={2} looks={looks} names={[me.name, opp.name]} colors={colors} />
+        <AthleteStage count={2} looks={[looks?.[0], looks?.[1]]} names={[me.name, opp.name]} colors={[colors[0], colors[1]]} />
       </div>
 
       <div className="vs-top">
@@ -56,19 +57,29 @@ export default function VersusIntro({ me, opp, colors, looks, stats, subtitle, p
 
       <div className="vs-side vs-side-l">
         <Avatar src={me.avatarUrl} name={me.name} color={colors[0]} size={46} />
-        <div className="vs-name">{me.name}</div>
+        <div className="vs-name">{me.flag || '🇻🇳'} {me.name}</div>
+        {isDoubles && partner && (
+          <div className="vs-meta" style={{ color: '#7dd3fc', fontWeight: 700 }}>
+            + {partner.name}
+          </div>
+        )}
         {me.rating != null && (
           <div className="vs-meta"><TierBadge rating={me.rating} small /> <span>{me.rating}</span></div>
         )}
-        <div className="vs-total" style={{ color: colors[0] }}>{total(stats[0])}<small>SỨC MẠNH</small></div>
+        <div className="vs-total" style={{ color: colors[0] }}>{total(stats[0])}<small>{isDoubles ? 'SỨC MẠNH ĐỘI' : 'SỨC MẠNH'}</small></div>
       </div>
       <div className="vs-side vs-side-r">
         <Avatar src={opp.avatarUrl} name={opp.name} color={colors[1]} size={46} />
-        <div className="vs-name">{opp.name}</div>
+        <div className="vs-name">{opp.flag || '🇻🇳'} {opp.name}</div>
+        {isDoubles && opp2 && (
+          <div className="vs-meta" style={{ color: '#fda4af', fontWeight: 700 }}>
+            + {opp2.name}
+          </div>
+        )}
         {opp.rating != null && (
           <div className="vs-meta"><TierBadge rating={opp.rating} small /> <span>{opp.rating}</span></div>
         )}
-        <div className="vs-total" style={{ color: colors[1] }}>{total(stats[1])}<small>SỨC MẠNH</small></div>
+        <div className="vs-total" style={{ color: colors[1] }}>{total(stats[1])}<small>{isDoubles ? 'SỨC MẠNH ĐỘI' : 'SỨC MẠNH'}</small></div>
       </div>
 
       <div className="vs-vs" aria-hidden="true">VS</div>

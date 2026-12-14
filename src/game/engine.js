@@ -1,5 +1,5 @@
-import { DT, stepShuttle, simulateFlight, judgeLanding, createScore, addPoint, pointStatus, serviceCourts, rightSign } from './physics.js';
-import { chooseShot, planShot, AIM_SIDE } from './shots.js';
+import { DT, stepShuttle, simulateFlight, judgeLanding, createScore, addPoint, pointStatus, serviceCourts, syncServeSlots, rightSign, teamOf } from './physics.js';
+import { chooseShot, planShot, AIM_SIDE, AIM_SIDE_DOUBLES } from './shots.js';
 
 export const P = {
   speed: 5.1,
@@ -66,15 +66,18 @@ export function newInput() {
   return { mx: 0, mz: 0, jump: false, power: false, soft: false, smash: false, aimD: null, aimZ: null };
 }
 
-function makePlayer(idx) {
-  const side = idx === 0 ? -1 : 1;
+function makePlayer(idx, isDoubles = false) {
+  const team = teamOf(idx);
+  const side = team === 0 ? -1 : 1;
+  const initZ = isDoubles ? rightSign(idx) * (idx < 2 ? 1.25 : -1.25) : 0;
   return {
     idx,
+    team,
     side,
     dir: -side,
     x: side * P.baseX,
     y: 0,
-    z: 0,
+    z: initZ,
     vx: 0,
     vy: 0,
     vz: 0,
@@ -93,7 +96,7 @@ function makePlayer(idx) {
     celebrate: 0,
     slump: 0,
     tx: side * P.baseX, // remote puppet target
-    tz: 0,
+    tz: initZ,
   };
 }
 
@@ -103,20 +106,27 @@ function emptyStats() {
 
 export class Engine {
   // mode 'local': this engine judges rallies and keeps score (bot matches).
-  // mode 'online': player 0 is this browser, player 1 is a network puppet, the server judges.
-  constructor({ mode = 'local', format = 'quick', firstServer = 0, onEvent = () => {}, onLocalHit = () => {}, rng = Math.random }) {
+  // mode 'online': localSlots are driven by this browser (player 0 + any host-simulated bot slots); other slots are network puppets.
+  // matchType: 'singles' (2 players) | 'doubles' (4 players: slots 0,2 = Team 0; slots 1,3 = Team 1).
+  constructor({ mode = 'local', matchType = 'singles', format = 'quick', firstServer = 0, localSlots = null, onEvent = () => {}, onLocalHit = () => {}, rng = Math.random }) {
     this.mode = mode;
+    this.matchType = matchType === 'doubles' ? 'doubles' : 'singles';
+    this.isDoubles = this.matchType === 'doubles';
+    const count = this.isDoubles ? 4 : 2;
+    this.localSlots = new Set(
+      localSlots || (mode === 'online' ? [0] : Array.from({ length: count }, (_, i) => i))
+    );
     this.onEvent = onEvent;
     this.onLocalHit = onLocalHit;
     this.rng = rng;
-    this.players = [makePlayer(0), makePlayer(1)];
-    this.inputs = [newInput(), newInput()];
+    this.players = Array.from({ length: count }, (_, i) => makePlayer(i, this.isDoubles));
+    this.inputs = Array.from({ length: count }, () => newInput());
     this.shuttle = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, active: false, landed: false, net: false, tick: 0, lastHitter: null, serve: false, serveTarget: null, shot: null, seq: 0, predict: null };
-    this.serveHandPos = [null, null]; // live world position of each player's left hand bone during serve ready
+    this.serveHandPos = Array(count).fill(null); // live world position of each player's left hand bone during serve ready
     this.trail = [];
-    this.score = createScore(format, firstServer);
+    this.score = createScore(format, firstServer, this.matchType);
     this.courts = null;
-    this.stats = [emptyStats(), emptyStats()];
+    this.stats = Array.from({ length: count }, () => emptyStats());
     this.rallyHits = 0;
     this.longestRally = 0;
     this.phase = 'countdown';
@@ -189,10 +199,10 @@ export class Engine {
 
   // Sync live world-space coordinates from the server's 3D left-hand bone so release matches 1:1 with zero snap
   setServeHandPos(idx, x, y, z) {
-    if (idx !== 0 && idx !== 1) return;
+    if (idx < 0 || idx >= this.players.length) return;
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
     this.serveHandPos[idx] = { x, y, z };
-    if (this.phase === 'serve' && this.score.server === idx) {
+    if (this.phase === 'serve' && this.score.serverSlot === idx) {
       this.shuttle.x = x;
       this.shuttle.y = y;
       this.shuttle.z = z;
@@ -212,16 +222,26 @@ export class Engine {
     this.onEvent('revive', { player: idx, x: p.x, z: p.z });
   }
 
-  startServe(server) {
-    this.score.server = server;
+  startServe(server, opts = {}) {
+    const srvTeam = teamOf(server);
+    this.score.server = srvTeam;
+    if (Array.isArray(opts.courtSide) && opts.courtSide.length === 4) {
+      this.score.courtSide = [...opts.courtSide];
+    }
+    syncServeSlots(this.score);
+    if (opts.serverSlot != null) this.score.serverSlot = opts.serverSlot;
+    if (opts.receiverSlot != null) this.score.receiverSlot = opts.receiverSlot;
+    const srvSlot = this.score.serverSlot;
+    const rcvSlot = this.score.receiverSlot;
+
     for (const p of this.players) {
       p.breath = 100;
       if (p.autoRevive && p.energy < 30 && this.canRevive(p.idx)) this.drinkRevive(p.idx);
     }
-    this.courts = serviceCourts(server, this.score.points[server]);
+    this.courts = serviceCourts(srvTeam, this.score.points[srvTeam], this.matchType);
     this.phase = 'serve';
     this.phaseT = 0;
-    this.serveHandPos = [null, null];
+    this.serveHandPos = Array(this.players.length).fill(null);
     this.replay = null;
     this.rallyHits = 0;
     const s = this.shuttle;
@@ -234,9 +254,29 @@ export class Engine {
     s.predict = null;
     this.trail = [];
     for (const p of this.players) {
-      const serving = p.idx === server;
-      p.x = p.side * (serving ? P.serveX : P.serveX + 0.3);
-      p.z = (serving ? this.courts.standSign : this.courts.targetSign) * (serving ? 0.55 : 0.9);
+      if (this.isDoubles) {
+        if (p.idx === srvSlot) {
+          // Doubles server stands close to the short-service T inside their active service box
+          p.x = p.side * 2.3;
+          p.z = this.courts.standSign * 0.68;
+        } else if (p.team === srvTeam) {
+          // Server's partner stands behind in the opposite half ready to cover deep returns
+          p.x = p.side * 4.35;
+          p.z = -this.courts.standSign * 0.72;
+        } else if (p.idx === rcvSlot) {
+          // Designated receiver stands poised inside the diagonally opposite doubles box
+          p.x = p.side * 2.8;
+          p.z = this.courts.targetSign * 1.15;
+        } else {
+          // Receiver's partner covers the back/opposite half of the receiving side
+          p.x = p.side * 4.25;
+          p.z = -this.courts.targetSign * 1.15;
+        }
+      } else {
+        const serving = p.idx === srvSlot;
+        p.x = p.side * (serving ? P.serveX : P.serveX + 0.3);
+        p.z = (serving ? this.courts.standSign : this.courts.targetSign) * (serving ? 0.55 : 0.9);
+      }
       p.tx = p.x;
       p.tz = p.z;
       p.y = 0;
@@ -252,15 +292,24 @@ export class Engine {
       p.celebrate = 0;
       p.slump = 0;
     }
-    this.onEvent('serve', { server, courts: this.courts });
+    this.onEvent('serve', { server: srvTeam, serverSlot: srvSlot, receiverSlot: rcvSlot, courts: this.courts, matchType: this.matchType });
   }
 
-  // Online: the opponent's stroke as relayed by the server, already in local coordinates.
+  // Online: a remote slot's stroke as relayed by the server, already in local coordinates.
   applyRemoteHit(h, forwardTicks) {
     const s = this.shuttle;
-    const p = this.players[1];
-    p.swing = { t: P.sweet, kind: h.kind || 'power', hit: true, style: h.style || (h.y > 1.9 ? 'over' : 'under'), serve: !!h.serve };
-    Object.assign(s, { x: h.x, y: h.y, z: h.z, vx: h.vx, vy: h.vy, vz: h.vz, active: true, landed: false, net: false, tick: 0, lastHitter: 1, serve: !!h.serve, shot: h.shot, seq: h.seq });
+    const slot = h.hitter != null && this.players[h.hitter] ? h.hitter : 1;
+    const p = this.players[slot];
+    p.swing = {
+      t: P.sweet,
+      kind: h.kind || 'power',
+      hit: true,
+      style: h.style || (h.y > 1.9 ? 'over' : 'under'),
+      serve: !!h.serve,
+      shot: h.shot || null,
+      airborne: !p.onGround || h.shot === 'jumpSmash',
+    };
+    Object.assign(s, { x: h.x, y: h.y, z: h.z, vx: h.vx, vy: h.vy, vz: h.vz, active: true, landed: false, net: false, tick: 0, lastHitter: slot, serve: !!h.serve, shot: h.shot, seq: h.seq });
     s.serveTarget = h.serve ? this.courts?.targetSign ?? null : null;
     this.trail = [];
     if (this.phase === 'serve') this.phase = 'rally';
@@ -276,8 +325,9 @@ export class Engine {
   }
 
   // Online: remote player's body, sent ~20 times a second.
-  setRemote(r) {
-    const p = this.players[1];
+  setRemote(r, slot = 1) {
+    const p = this.players[slot];
+    if (!p) return;
     p.tx = r.x;
     p.tz = r.z ?? p.tz;
     p.y = r.y;
@@ -287,12 +337,16 @@ export class Engine {
     if (r.sw != null && !p.swing) p.swing = { t: r.sw, kind: r.k || 'power', hit: true, style: r.sv === 'u' ? 'under' : 'over' };
   }
 
-  // Online: the server judged the rally. pt is already in local player order.
+  // Online: the server judged the rally. pt is already in local team/slot order.
   applyServerPoint(pt) {
     this.score.points = pt.points;
     this.score.games = pt.games;
     this.score.history = pt.history || this.score.history;
     this.score.server = pt.winner;
+    if (Array.isArray(pt.courtSide) && pt.courtSide.length === 4) {
+      this.score.courtSide = [...pt.courtSide];
+    }
+    syncServeSlots(this.score);
     const st = this.score.streak;
     this.score.streak = st.who === pt.winner ? { who: pt.winner, n: st.n + 1 } : { who: pt.winner, n: 1 };
     if (pt.matchWon) {
@@ -302,9 +356,9 @@ export class Engine {
     this.finishPoint({ ...pt, fromServer: true });
   }
 
-  snapshotForNet() {
-    const p = this.players[0];
-    return { x: p.x, y: p.y, z: p.z, st: Math.round(p.energy), br: Math.round(p.breath), sw: p.swing ? p.swing.t : null, k: p.swing ? p.swing.kind : null, sv: p.swing?.style === 'under' ? 'u' : 'o' };
+  snapshotForNet(slot = 0) {
+    const p = this.players[slot] || this.players[0];
+    return { slot: p.idx, x: p.x, y: p.y, z: p.z, st: Math.round(p.energy), br: Math.round(p.breath), sw: p.swing ? p.swing.t : null, k: p.swing ? p.swing.kind : null, sv: p.swing?.style === 'under' ? 'u' : 'o' };
   }
 
   status(i) {
@@ -332,13 +386,40 @@ export class Engine {
 
     const movable = this.phase === 'rally' || this.phase === 'dead' || this.phase === 'point' || this.phase === 'waiting';
     for (const p of this.players) {
-      if (this.mode === 'online' && p.idx === 1) this.updatePuppet(p);
+      if (this.mode === 'online' && !this.localSlots.has(p.idx)) this.updatePuppet(p);
       else this.updatePlayer(p, this.inputs[p.idx], movable);
+    }
+
+    // Soft personal-space separation between doubles teammates so they never overlap into one mesh
+    if (this.isDoubles && movable) {
+      for (const [aIdx, bIdx] of [[0, 2], [1, 3]]) {
+        const a = this.players[aIdx];
+        const b = this.players[bIdx];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const dist = Math.hypot(dx, dz);
+        const minSep = 0.82;
+        if (dist > 1e-4 && dist < minSep) {
+          const push = (minSep - dist) * 0.5;
+          const nx = dx / dist;
+          const nz = dz / dist;
+          if (this.localSlots.has(aIdx)) {
+            a.x -= nx * push * 0.45;
+            a.z -= nz * push * 0.45;
+            this.clamp(a);
+          }
+          if (this.localSlots.has(bIdx)) {
+            b.x += nx * push * 0.55;
+            b.z += nz * push * 0.55;
+            this.clamp(b);
+          }
+        }
+      }
     }
 
     const s = this.shuttle;
     if (this.phase === 'serve') {
-      const srv = this.players[this.score.server];
+      const srv = this.players[this.score.serverSlot] || this.players[this.score.server];
       const hp = this.serveHandPos[srv.idx];
       if (hp) {
         s.x = hp.x;
@@ -361,7 +442,7 @@ export class Engine {
 
     if (this.phase === 'rally' && s.active && !s.landed && !s.net) {
       for (const p of this.players) {
-        if (this.mode === 'online' && p.idx === 1) continue;
+        if (this.mode === 'online' && !this.localSlots.has(p.idx)) continue;
         this.tryContact(p);
       }
     }
@@ -468,13 +549,47 @@ export class Engine {
       }
     } else if ((wantsPower || wantsSoft) && p.cd <= 0) {
       const kind = wantsPower ? 'power' : 'soft';
-      if (this.phase === 'serve' && this.score.server === p.idx) {
+      if (this.phase === 'serve' && this.score.serverSlot === p.idx) {
         p.swing = { t: P.sweet, kind, hit: true, style: 'under', serve: true };
         this.doServe(p, kind, inp);
       } else if (this.phase !== 'serve' && this.phase !== 'countdown') {
         const s = this.shuttle;
+        // Dedicated Smash key seamlessly initiates an athletic Jump Smash when shuttle is overhead
+        if (
+          attack &&
+          kind === 'power' &&
+          p.onGround &&
+          movable &&
+          p.energy > 6 &&
+          s.active &&
+          s.y >= 1.92 &&
+          s.x * p.side > -0.4 &&
+          Math.hypot(s.x - p.x, s.z - p.z) < 2.5
+        ) {
+          p.vy = P.jumpV * (p.breath < 15 || p.energy < 15 ? 0.85 : 0.96);
+          p.onGround = false;
+          this.drain(p, STAMINA.energyJump * 0.7, STAMINA.breathJump * 0.7);
+        }
+        const fwd = Math.abs(inp.mx) > 0.3 ? inp.mx : (p.aimFwdT > 0 ? p.aimFwd : 0);
+        const predMod = attack ? 1 : Math.abs(fwd) > 0.3 ? Math.sign(fwd) * p.dir : 0;
+        const predShot = chooseShot({
+          kind,
+          mod: predMod,
+          contactY: s.active ? s.y : p.y + 1.4,
+          contactX: s.active ? s.x : p.x,
+          airborne: !p.onGround,
+          serve: false,
+        });
         const style = s.active && s.y > p.y + 1.75 ? 'over' : 'under';
-        p.swing = { t: 0, kind, hit: false, style, attack: !!attack && kind === 'power' };
+        p.swing = {
+          t: 0,
+          kind,
+          hit: false,
+          style,
+          attack: !!attack && kind === 'power',
+          shot: predShot,
+          airborne: !p.onGround,
+        };
         this.onEvent('swing', { player: p.idx });
       }
     }
@@ -521,8 +636,9 @@ export class Engine {
   aimFor(p, inp, s) {
     if (inp.aimZ != null) return inp.aimZ;
     const lat = Math.abs(inp.mz) > 0.3 ? inp.mz : (p.aimLatT > 0 ? p.aimLat : 0); // world +z; the bot always passes aimZ itself
-    if (Math.abs(lat) > 0.3) return Math.sign(lat) * AIM_SIDE * (0.8 + 0.2 * Math.min(1, Math.abs(lat)));
-    return (this.rng() * 2 - 1) * 1.3 + s.z * 0.15;
+    const sideTarget = this.isDoubles ? AIM_SIDE_DOUBLES : AIM_SIDE;
+    if (Math.abs(lat) > 0.3) return Math.sign(lat) * sideTarget * (0.8 + 0.2 * Math.min(1, Math.abs(lat)));
+    return (this.rng() * 2 - 1) * (this.isDoubles ? 1.7 : 1.3) + s.z * 0.15;
   }
 
   tryContact(p) {
@@ -530,7 +646,9 @@ export class Engine {
     const s = this.shuttle;
     if (!sw || sw.hit) return;
     if (sw.t < P.windowStart || sw.t > P.windowEnd) return;
-    if (s.lastHitter === p.idx) return;
+    if (s.lastHitter != null && teamOf(s.lastHitter) === p.team) return;
+    // BWF doubles rule: only the designated diagonal receiver may return the serve
+    if (this.isDoubles && s.serve && p.idx !== this.score.receiverSlot) return;
     if (s.x * p.side <= 0) return;
     if (!inReachZone(p.x, p.y, p.z, p.dir, s.x, s.y, s.z)) return;
     sw.hit = true;
@@ -546,8 +664,10 @@ export class Engine {
     const mod = sw.attack ? 1 : Math.abs(fwd) > 0.3 ? Math.sign(fwd) * p.dir : 0;
     const prevTick = s.tick;
     const shot = chooseShot({ kind: sw.kind, mod, contactY: s.y, contactX: s.x, airborne: !p.onGround, serve: false });
+    sw.shot = shot;
+    sw.airborne = !p.onGround || shot === 'jumpSmash';
     const big = shot === 'smash' || shot === 'jumpSmash';
-    const plan = planShot({ shot, x: s.x, y: s.y, z: s.z, dir: p.dir, mod, quality, powerMul: this.powerMul(p), rng: this.rng, aimD: inp.aimD, aimZ: this.aimFor(p, inp, s) });
+    const plan = planShot({ shot, x: s.x, y: s.y, z: s.z, dir: p.dir, mod, quality, powerMul: this.powerMul(p), rng: this.rng, aimD: inp.aimD, aimZ: this.aimFor(p, inp, s), doubles: this.isDoubles });
     // Consume buffered aim so a single tap only shapes this stroke.
     p.aimLat = 0;
     p.aimLatT = 0;
@@ -555,8 +675,8 @@ export class Engine {
     p.aimFwdT = 0;
     this.launch(p, plan, false);
     this.drain(p, STAMINA.energyHit + (big ? STAMINA.energySmash : 0), big ? STAMINA.breathSmash : STAMINA.breathHit);
-    if (this.mode === 'online' && p.idx === 0) {
-      this.onLocalHit({ tick: prevTick, x: s.x, y: s.y, z: s.z, vx: plan.vx, vy: plan.vy, vz: plan.vz, shot, kind: sw.kind, style: sw.style, speed: plan.speed, perfect: plan.perfect, serve: false });
+    if (this.mode === 'online' && this.localSlots.has(p.idx)) {
+      this.onLocalHit({ slot: p.idx, tick: prevTick, x: s.x, y: s.y, z: s.z, vx: plan.vx, vy: plan.vy, vz: plan.vz, shot, kind: sw.kind, style: sw.style, speed: plan.speed, perfect: plan.perfect, serve: false });
     }
   }
 
@@ -574,23 +694,38 @@ export class Engine {
       s.z = p.z + rightSign(p.idx) * 0.04;
     }
     const shot = kind === 'soft' ? 'serveShort' : 'serveHigh';
-    // Serve into the diagonal court: toward the sideline or the centre line.
+    // Serve into the diagonal court with reliable margins (serving is a fundamental skill)
+    const minBoxZ = 0.52;
+    const maxBoxZ = this.isDoubles ? 2.42 : 2.02;
     let aimZ = inp.aimZ;
     if (aimZ == null) {
       const latRaw = Math.abs(inp.mz) > 0.3 ? inp.mz : (p.aimLatT > 0 ? p.aimLat : 0);
       const lat = latRaw * c.targetSign;
-      const mag = lat > 0.3 ? 2.0 : lat < -0.3 ? 0.45 : 0.7 + this.rng() * 1.1;
+      const mag = lat > 0.3 ? maxBoxZ : lat < -0.3 ? minBoxZ : 0.85 + this.rng() * (this.isDoubles ? 1.25 : 0.95);
       aimZ = c.targetSign * mag;
+    } else {
+      const clampedMag = Math.max(minBoxZ, Math.min(maxBoxZ, Math.abs(aimZ)));
+      aimZ = c.targetSign * clampedMag;
     }
     p.aimLat = 0;
     p.aimLatT = 0;
     p.aimFwd = 0;
     p.aimFwdT = 0;
-    const plan = planShot({ shot, x: s.x, y: s.y, z: s.z, dir: p.dir, mod: 0, quality: 0.8, powerMul: this.powerMul(p), rng: this.rng, aimD: inp.aimD, aimZ });
+    // Basic serve reliability: high precision quality + safety verification against net/short/long faults
+    let plan = planShot({ shot, x: s.x, y: s.y, z: s.z, dir: p.dir, mod: 0, quality: 0.96, powerMul: this.powerMul(p), rng: this.rng, aimD: inp.aimD, aimZ, doubles: this.isDoubles });
+    const sim = simulateFlight(s.x, s.y, s.z, plan.vx, plan.vy, plan.vz);
+    const check = judgeLanding(sim.x, sim.z, sim.net, p.idx, c.targetSign, this.matchType);
+    // Only allow a rare accidental serve fault (~2.5%) when exhausted; otherwise guarantee a clean legal serve!
+    const allowRareFault = p.energy < 25 && this.rng() < 0.025;
+    if (check.winner !== p.team && !allowRareFault) {
+      const safeD = shot === 'serveShort' ? (this.isDoubles ? 2.6 : 2.72) : (this.isDoubles ? 5.15 : 5.85);
+      const safeZ = c.targetSign * Math.max(0.68, Math.min(this.isDoubles ? 2.18 : 1.82, Math.abs(aimZ)));
+      plan = planShot({ shot, x: s.x, y: Math.max(0.95, s.y), z: s.z, dir: p.dir, mod: 0, quality: 1.0, powerMul: 1.0, rng: () => 0.5, aimD: safeD, aimZ: safeZ, doubles: this.isDoubles });
+    }
     this.phase = 'rally';
     this.launch(p, plan, true);
-    if (this.mode === 'online' && p.idx === 0) {
-      this.onLocalHit({ tick: 0, x: s.x, y: s.y, z: s.z, vx: plan.vx, vy: plan.vy, vz: plan.vz, shot, kind, style: 'under', speed: plan.speed, perfect: false, serve: true });
+    if (this.mode === 'online' && this.localSlots.has(p.idx)) {
+      this.onLocalHit({ slot: p.idx, tick: 0, x: s.x, y: s.y, z: s.z, vx: plan.vx, vy: plan.vy, vz: plan.vz, shot, kind, style: 'under', speed: plan.speed, perfect: false, serve: true });
     }
   }
 
@@ -650,7 +785,7 @@ export class Engine {
 
   judgeLocal() {
     const s = this.shuttle;
-    const j = judgeLanding(s.x, s.z, s.net, s.lastHitter, s.serve ? s.serveTarget : null);
+    const j = judgeLanding(s.x, s.z, s.net, s.lastHitter, s.serve ? s.serveTarget : null, this.matchType);
     const res = addPoint(this.score, j.winner);
     this.finishPoint({
       winner: j.winner,
@@ -663,6 +798,7 @@ export class Engine {
       points: [...this.score.points],
       games: [...this.score.games],
       history: this.score.history,
+      courtSide: [...this.score.courtSide],
       gameWon: res.gameWon,
       matchWon: res.matchWon,
       interval: res.interval,
@@ -674,14 +810,17 @@ export class Engine {
     s.active = false;
     s.landed = true;
     const hitter = pt.hitter ?? s.lastHitter;
-    if (hitter != null) {
+    if (hitter != null && this.stats[hitter]) {
       if (pt.reason === 'in') this.stats[hitter].winners++;
       else this.stats[hitter].errors++;
     }
     this.stats[pt.winner].points++;
+    if (this.isDoubles && this.stats[pt.winner + 2]) this.stats[pt.winner + 2].points++;
     this.longestRally = Math.max(this.longestRally, this.rallyHits);
-    this.players[pt.winner].celebrate = 1.4;
-    this.players[1 - pt.winner].slump = 1.4;
+    for (const p of this.players) {
+      if (p.team === pt.winner) p.celebrate = 1.4;
+      else p.slump = 1.4;
+    }
     this.phase = 'point';
     this.phaseT = 0;
     if (pt.gameWon && !pt.matchWon) for (const p of this.players) p.energy = Math.min(100, p.energy + STAMINA.energyGameRegen);
@@ -798,10 +937,34 @@ export class Engine {
   recordFrame() {
     if (this.replay) return;
     const s = this.shuttle;
-    const snap = (p) => ({ x: p.x, y: p.y, z: p.z, sw: p.swing ? p.swing.t : null, k: p.swing?.kind, st: p.swing?.style, run: p.run, vx: p.vx, vz: p.vz });
+    const snap = (p) => ({
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      sw: p.swing ? p.swing.t : null,
+      k: p.swing?.kind,
+      st: p.swing?.style,
+      sh: p.swing?.shot || null,
+      run: p.run,
+      vx: p.vx,
+      vy: p.vy,
+      vz: p.vz,
+    });
     this.frames.push({
-      s: { x: s.x, y: s.y, z: s.z, vx: s.vx, vy: s.vy, vz: s.vz, active: s.active || this.phase === 'serve', landed: s.landed },
-      p: [snap(this.players[0]), snap(this.players[1])],
+      s: {
+        x: s.x,
+        y: s.y,
+        z: s.z,
+        vx: s.vx,
+        vy: s.vy,
+        vz: s.vz,
+        active: s.active || this.phase === 'serve',
+        landed: s.landed,
+        shot: s.shot,
+        seq: s.seq,
+        lastHitter: s.lastHitter,
+      },
+      p: this.players.map(snap),
     });
     if (this.frames.length > REPLAY_TICKS) this.frames.shift();
   }

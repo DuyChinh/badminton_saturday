@@ -3302,3 +3302,525 @@ body {
   .hub-slot-img { width: 36px; height: 36px; margin: -4px -2px; }
   .hub-rotate-hint { display: none; }
 }
+
+/* ============================================================================
+   Full-Screen Arena Views (ArenaScreen + BWF World Tour TournamentScreen)
+   ============================================================================ */
+
+.arena-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(95% 65% at 50% 0%, #102B4D 0%, #071529 52%, #040B16 100%);
+  color: #F8FAFC;
+  user-select: text;
+  -webkit-user-select: text;
+  animation: fadeIn 0.2s ease-out;
+}
+
+.arena-screen-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+.arena-screen-glow-a {
+  position: absolute;
+  top: -180px;
+  left: -120px;
+  width: 560px;
+  height: 560px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.22), transparent 68%);
+  filter: blur(42px);
+}
+.arena-screen-glow-b {
+  position: absolute;
+  top: -120px;
+  right: -120px;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.18), transparent 68%);
+  filter: blur(42px);
+}
+.arena-screen-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(148, 197, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 197, 255, 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 55% at 50% 0%, #000 18%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 55% at 50% 0%, #000 18%, transparent 80%);
+}
+
+.arena-screen-topbar {
+  position: relative;
+  z-index: 15;
+  flex-shrink: 0;
+  border-bottom: 1px solid rgba(148, 197, 255, 0.18);
+  background: linear-gradient(180deg, rgba(9, 22, 42, 0.94), rgba(6, 15, 30, 0.88));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  padding-top: env(safe-area-inset-top);
+}
+.arena-screen-topbar-inner {
+  width: 100%;
+  max-width: 82rem;
+  margin: 0 auto;
+  padding: 10px clamp(12px, 2.2vw, 28px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.arena-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(148, 197, 255, 0.28);
+  background: linear-gradient(180deg, rgba(22, 46, 82, 0.85), rgba(10, 24, 48, 0.92));
+  color: #F1F5F9;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.arena-nav-btn:hover {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: linear-gradient(180deg, rgba(30, 62, 108, 0.95), rgba(14, 32, 62, 0.95));
+  transform: translateY(-1px);
+}
+.arena-nav-home {
+  border-color: rgba(52, 211, 153, 0.36);
+}
+.arena-nav-home:hover {
+  border-color: rgba(52, 211, 153, 0.85);
+}
+
+.arena-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 11px;
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  background: linear-gradient(180deg, rgba(44, 34, 12, 0.78), rgba(20, 16, 8, 0.92));
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.arena-stat-pill:hover {
+  border-color: rgba(251, 191, 36, 0.85);
+  transform: translateY(-1px);
+}
+
+.arena-screen-body {
+  position: relative;
+  z-index: 5;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ----- BWF World Tour Tournament Screen ----- */
+.tour-hero {
+  position: relative;
+  border-radius: 22px;
+  padding: clamp(16px, 2.5vw, 26px);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  background:
+    radial-gradient(65% 120% at 95% 0%, rgba(245, 158, 11, 0.18), transparent 65%),
+    radial-gradient(60% 100% at 0% 100%, rgba(16, 185, 129, 0.16), transparent 65%),
+    linear-gradient(155deg, rgba(13, 31, 56, 0.92), rgba(7, 17, 32, 0.95));
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.tour-roadmap {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+.tour-roadmap-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.tour-roadmap-line {
+  position: absolute;
+  left: -10px;
+  top: 50%;
+  width: 12px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  z-index: 0;
+}
+.tour-roadmap-line.is-lit {
+  background: linear-gradient(90deg, #34D399, #FBBF24);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.6);
+}
+.tour-roadmap-node {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px 8px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+.tour-roadmap-node:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.08);
+}
+.tour-roadmap-node.is-done {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.18), rgba(6, 36, 28, 0.5));
+}
+.tour-roadmap-node.is-open {
+  border-color: color-mix(in srgb, var(--t-accent) 75%, #FFF);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--t-accent) 22%, transparent), rgba(8, 20, 38, 0.6));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--t-accent) 25%, transparent);
+}
+.tour-roadmap-node.is-locked {
+  opacity: 0.62;
+}
+.tour-roadmap-name {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #F8FAFC;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.tour-roadmap-meta {
+  font-size: 10px;
+  font-weight: 700;
+  color: #FDE68A;
+  font-variant-numeric: tabular-nums;
+}
+
+.tour-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(148, 197, 255, 0.16);
+  background: rgba(9, 22, 42, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.tour-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background:
+    radial-gradient(90% 65% at 100% 0%, var(--t-glow), transparent 68%),
+    linear-gradient(165deg, rgba(14, 30, 52, 0.92), rgba(7, 16, 30, 0.96));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.tour-card.is-unlocked:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--t-accent) 70%, #FFF);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48), 0 0 24px color-mix(in srgb, var(--t-accent) 20%, transparent);
+}
+.tour-card.is-selected {
+  border-color: color-mix(in srgb, var(--t-accent) 85%, #FFF);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-accent) 45%, transparent), 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+.tour-card.is-locked {
+  border-color: rgba(255, 255, 255, 0.09);
+  background:
+    radial-gradient(80% 55% at 100% 0%, color-mix(in srgb, var(--t-accent) 10%, transparent), transparent 68%),
+    linear-gradient(165deg, rgba(11, 22, 38, 0.9), rgba(6, 12, 22, 0.96));
+}
+
+.tour-flag-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  flex-shrink: 0;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--t-accent) 26%, rgba(15, 23, 42, 0.9)), rgba(10, 18, 32, 0.95));
+  border: 1px solid color-mix(in srgb, var(--t-accent) 55%, rgba(255, 255, 255, 0.15));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+
+.tour-tier-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #FFFFFF;
+  background: linear-gradient(90deg, var(--t-accent), var(--t-accent2));
+}
+
+.tour-enter-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 16px;
+  border-radius: 13px;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #041A13;
+  background: linear-gradient(135deg, #34D399, #10B981);
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.tour-enter-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.07);
+}
+
+@media (max-width: 768px) {
+  .tour-roadmap {
+    grid-template-columns: repeat(5, minmax(112px, 1fr));
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+}
+
+/* ============================================================================
+   AAA Sports Game Cover-Flow Tournament Carousel (Badminton League style)
+   ============================================================================ */
+
+.arena-screen.is-arcade-stage {
+  background: radial-gradient(85% 70% at 50% 42%, #1D63D6 0%, #0D3A8C 52%, #071F54 100%);
+}
+.arena-screen-halftone {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(147, 197, 253, 0.22) 2.5px, transparent 2.5px);
+  background-size: 20px 20px;
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.1) 28%, rgba(0, 0, 0, 0.1) 72%, rgba(0, 0, 0, 0.9) 100%);
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.1) 28%, rgba(0, 0, 0, 0.1) 72%, rgba(0, 0, 0, 0.9) 100%);
+}
+
+.tour-arcade-root {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tour-carousel-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 360px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0;
+}
+
+.tour-carousel-track {
+  position: relative;
+  width: 100%;
+  height: min(460px, 60dvh);
+  min-height: 350px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tour-poster {
+  position: absolute;
+  width: clamp(250px, 28vw, 315px);
+  height: min(425px, 56dvh);
+  min-height: 335px;
+  border-radius: 20px;
+  background: var(--poster-bg);
+  border: 3px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 22px 50px rgba(3, 12, 34, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, filter 0.28s ease, box-shadow 0.28s ease;
+}
+
+.tour-poster.is-center {
+  z-index: 10;
+  transform: translateX(0) scale(1.05);
+  box-shadow: 0 28px 65px rgba(2, 10, 32, 0.78), 0 0 0 3px rgba(255, 255, 255, 0.96), 0 0 38px rgba(56, 189, 248, 0.35);
+}
+.tour-poster.is-left {
+  z-index: 5;
+  transform: translateX(calc(-100% - 26px)) scale(0.86);
+  opacity: 0.92;
+  cursor: pointer;
+}
+.tour-poster.is-right {
+  z-index: 5;
+  transform: translateX(calc(100% + 26px)) scale(0.86);
+  opacity: 0.92;
+  cursor: pointer;
+}
+.tour-poster.is-left:hover,
+.tour-poster.is-right:hover {
+  opacity: 1;
+  transform: translateX(calc(-100% - 20px)) scale(0.9);
+}
+.tour-poster.is-right:hover {
+  transform: translateX(calc(100% + 20px)) scale(0.9);
+}
+
+.tour-poster-rays {
+  position: absolute;
+  inset: -40%;
+  z-index: 0;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.14) 0deg 12deg,
+    transparent 12deg 24deg
+  );
+  opacity: 0.55;
+}
+
+.tour-ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--ribbon-ink);
+  background: var(--ribbon-bg);
+  clip-path: polygon(0 0, 95% 0, 100% 100%, 0 100%);
+  border-radius: 6px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
+}
+
+.tour-lock-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px;
+  background: linear-gradient(180deg, rgba(6, 18, 36, 0.72), rgba(4, 12, 26, 0.84));
+  backdrop-filter: blur(1.5px);
+}
+
+.tour-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 20;
+  width: 48px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FACC15;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.65));
+  cursor: pointer;
+  transition: transform 0.15s ease, opacity 0.15s ease, color 0.15s ease;
+}
+.tour-arrow:hover:not(:disabled) {
+  color: #FEF08A;
+  transform: translateY(-50%) scale(1.16);
+}
+.tour-arrow:disabled {
+  opacity: 0.22;
+  cursor: default;
+}
+.tour-arrow-left { left: clamp(4px, 2vw, 24px); }
+.tour-arrow-right { right: clamp(4px, 2vw, 24px); }
+
+.tour-bottom-dock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 4px max(8px, env(safe-area-inset-bottom));
+}
+
+.tour-play-cta {
+  min-width: 210px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 28px;
+  border-radius: 16px;
+  border: 2.5px solid rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+}
+.tour-play-cta.is-ready {
+  color: #052E16;
+  background: linear-gradient(180deg, #86EFAC 0%, #22C55E 52%, #15803D 100%);
+  box-shadow: 0 7px 0 #14532D, 0 14px 28px rgba(0, 0, 0, 0.48), inset 0 2px 0 rgba(255, 255, 255, 0.6);
+}
+.tour-play-cta.is-ready:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+.tour-play-cta.is-ready:active {
+  transform: translateY(3px);
+  box-shadow: 0 3px 0 #14532D, 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+.tour-play-cta.is-locked {
+  color: #CBD5E1;
+  background: linear-gradient(180deg, #64748B 0%, #475569 55%, #334155 100%);
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow: 0 6px 0 #1E293B, 0 12px 24px rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 820px) {
+  .tour-poster.is-left {
+    transform: translateX(-72%) scale(0.76);
+    opacity: 0.55;
+  }
+  .tour-poster.is-right {
+    transform: translateX(72%) scale(0.76);
+    opacity: 0.55;
+  }
+  .tour-bottom-dock {
+    justify-content: center;
+  }
+  .tour-play-cta {
+    width: 100%;
+    max-width: 320px;
+  }
+}
