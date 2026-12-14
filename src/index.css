@@ -2297,6 +2297,7 @@ body {
 }
 @media (min-width: 768px) { .shop-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
 @media (min-width: 1100px) { .shop-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1520px) { .shop-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
 .shop-card {
   position: relative;

@@ -1430,7 +1430,7 @@ export default function GamePage() {
           title="Cửa hàng trang bị"
           subtitle="Sắm vợt, giày, áo, quần từ các hãng & xoay thử 360° trực tiếp"
           icon={HUB_ICONS.shop}
-          maxWidth="max-w-7xl"
+          maxWidth="max-w-none"
           {...screenNavProps}
         >
           <ShopPanel

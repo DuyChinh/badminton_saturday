@@ -1391,7 +1391,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
         </div>
       </div>
 
-      <div className="mt-4 grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
+      <div className="mt-4 grid gap-5 lg:grid-cols-[330px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
       <aside className="shop-fitting lg:sticky lg:top-[92px]">
         <div className="shop-fitting-stage">
           <AthleteStage
@@ -1436,7 +1436,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
             </button>
           </div>
         </div>
-        <div className="mt-2 grid grid-cols-5 gap-1" role="group" aria-label="Góc nhìn chi tiết">
+        <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="Góc nhìn chi tiết">
           {ZOOM_PRESETS.map((z) => {
             const active = stageView.preset === z.id && (z.id !== 'full' ? liveZoom > 1.15 : liveZoom <= 1.15);
             return (
@@ -1444,7 +1444,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
                 key={z.id}
                 type="button"
                 onClick={() => selectZoomPreset(z)}
-                className={`rounded-lg py-1 text-[10.5px] font-bold transition-colors cursor-pointer border whitespace-nowrap ${
+                className={`flex-auto rounded-lg px-2 py-1 text-[11px] font-bold transition-colors cursor-pointer border whitespace-nowrap text-center ${
                   active
                     ? 'bg-sky-500/20 text-sky-300 border-sky-400/50'
                     : 'bg-surface/60 text-muted border-border-color hover:text-main'
@@ -1461,7 +1461,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
               key={p.id}
               type="button"
               onClick={() => setPose(p.id)}
-              className={`rounded-lg py-1 text-[10.5px] font-bold transition-colors cursor-pointer border ${
+              className={`rounded-lg px-1.5 py-1 text-[11px] font-bold transition-colors cursor-pointer border whitespace-nowrap ${
                 pose === p.id
                   ? 'bg-primary/20 text-primary-light border-primary/50'
                   : 'bg-surface/60 text-muted border-border-color hover:text-main'

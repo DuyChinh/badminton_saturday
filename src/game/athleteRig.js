@@ -959,7 +959,7 @@ function detectJerseyCrop(img) {
     if (spanV < 0.45 || spanU < 0.25) return DEFAULT_JERSEY_CROP.clone();
 
     const cropVMin = rawVMin + Math.max(0.015, spanV * 0.022);
-    const cropVMax = rawVMin + spanV * 0.855;
+    const cropVMax = rawVMin + spanV * 0.925;
     const cropUMin = rawUMin + Math.max(0.01, spanU * 0.022);
     const cropUMax = rawUMax - Math.max(0.01, spanU * 0.022);
     return new Vector4(cropUMin, cropUMax, cropVMin, cropVMax);
@@ -1346,7 +1346,7 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = nul
     shortsAsset.listeners.add(onShortsReady);
   }
 
-  material.customProgramCacheKey = () => 'athlete-vip-planar-v10';
+  material.customProgramCacheKey = () => 'athlete-vip-planar-v12';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -1384,6 +1384,7 @@ uniform vec3 uSleeveCuffColor;`,
         `#include <map_fragment>
 #ifdef USE_MAP
 if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5 || uHasFlag > 0.5) {
+  vec3 origClothRgb = diffuseColor.rgb;
   vec4 vipMask = texture2D(uShirtMask, vMapUv);
   float ax = abs(vBindPos.x);
 
@@ -1448,13 +1449,22 @@ if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5 || uHasFlag > 0.5) {
     }
   }
 
-  // Official woven national flag patch on the athlete's FRONT LEFT CHEST (heart side: vBindPos.x > 0, vBindPos.z > 0.015)
-  if (uHasFlag > 0.5 && vBindPos.z > 0.015) {
-    float fU = (vBindPos.x - 0.032) / 0.052;
-    float fV = (vBindPos.y - 0.212) / 0.034;
+  // Sublimated national flag printed flush into the jersey fabric on FRONT LEFT UPPER CHEST
+  // Aligned horizontally at the exact same upper-chest height as the right-chest brand logo!
+  if (uHasFlag > 0.5 && vBindPos.z > 0.015 && vipMask.r > 0.5) {
+    float fU = (vBindPos.x - 0.045) / 0.038;
+    float fV = (vBindPos.y - 0.257) / 0.025;
     if (fU >= 0.0 && fU <= 1.0 && fV >= 0.0 && fV <= 1.0) {
       vec3 flagCol = texture2D(uFlagMap, vec2(fU, fV)).rgb;
-      diffuseColor.rgb = flagCol;
+      // Inherit subtle fabric fold/AO luminance from the jersey + matte sublimated dye factor
+      float clothLum = dot(origClothRgb, vec3(0.299, 0.587, 0.114));
+      float foldShade = mix(0.76, 0.96, clamp(clothLum * 1.4, 0.0, 1.0));
+      vec3 printedInk = flagCol * foldShade * 0.88;
+      // Soft anti-aliased edge so ink blends seamlessly into the knit fabric (zero sticker look!)
+      float ex = smoothstep(0.0, 0.055, fU) * smoothstep(0.0, 0.055, 1.0 - fU);
+      float ey = smoothstep(0.0, 0.075, fV) * smoothstep(0.0, 0.075, 1.0 - fV);
+      float inkMask = ex * ey * 0.93;
+      diffuseColor.rgb = mix(diffuseColor.rgb, printedInk, inkMask);
     }
   }
 }

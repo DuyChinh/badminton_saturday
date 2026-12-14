@@ -89,8 +89,8 @@ function drawStar(g, cx, cy, rOuter, rInner, color) {
   g.fill();
 }
 
-// Crisp vector national flag renderer for HTML5 Canvas (3D Scoreboard + 3D Jersey Patch)
-export function drawCountryFlag(g, country, x, y, w, h) {
+// Crisp vector national flag renderer for HTML5 Canvas (3D Scoreboard + 3D Jersey Print)
+export function drawCountryFlag(g, country, x, y, w, h, border = true) {
   const code = String(country || 'VIE').toUpperCase();
   g.save();
   g.beginPath();
@@ -203,10 +203,12 @@ export function drawCountryFlag(g, country, x, y, w, h) {
   }
 
   g.restore();
-  // Crisp thin woven patch border
-  g.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-  g.lineWidth = Math.max(1, h * 0.045);
-  g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  if (border) {
+    // Crisp thin border for scoreboard badges
+    g.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    g.lineWidth = Math.max(1, h * 0.045);
+    g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  }
 }
 
 const flagPatchTexCache = new Map();
@@ -221,9 +223,13 @@ export function getFlagPatchTexture(country) {
   c.width = W;
   c.height = H;
   const g = c.getContext('2d');
-  g.fillStyle = '#FFFFFF';
-  g.fillRect(0, 0, W, H);
-  drawCountryFlag(g, code, 4, 4, W - 8, H - 8);
+  // Print edge-to-edge directly as sublimated jersey ink (no white sticker border!)
+  drawCountryFlag(g, code, 0, 0, W, H, false);
+  // Subtle micro-mesh polyester knit grain so the flag looks printed directly into the jersey fabric
+  g.fillStyle = 'rgba(0, 0, 0, 0.11)';
+  for (let y = 0; y < H; y += 3) {
+    g.fillRect(0, y, W, 1);
+  }
 
   const tex = new CanvasTexture(c);
   tex.colorSpace = SRGBColorSpace;
