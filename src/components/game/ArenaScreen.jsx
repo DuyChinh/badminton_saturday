@@ -3,7 +3,7 @@ import { MAX_TOURNAMENT_STARS } from '../../game/tournaments';
 
 const QUICK_TABS = [
   { id: 'bots', label: 'Giải đấu', emoji: '🏆' },
-  { id: 'practice', label: 'Tập Bot', emoji: '🤖' },
+  { id: 'practice', label: 'Tập luyện', emoji: '🏸' },
   { id: 'shop', label: 'Cửa hàng', emoji: '🛍️' },
   { id: 'online', label: 'Online', emoji: '⚔️' },
   { id: 'leaderboard', label: 'BXH', emoji: '🏅' },

@@ -52,6 +52,7 @@ const HUB_ICONS = {
   shop: '/icon_game_01.png',
   format: '/icon_game_02.png',
   bot: '/icon_game_03.png',
+  tournament: '/tournament_icon.png',
   trophy: '/icon_game_04.png',
   friends: '/icon_game_05.png',
   play: '/icon_game_06.png',
@@ -709,7 +710,7 @@ export default function GamePage() {
           level: safeLvl,
           partnerLevel: pLvl,
           format,
-          roundLabel: `Tập Bot · Cấp ${safeLvl} (${botMeta.name})`,
+          roundLabel: `Tập luyện · Cấp ${safeLvl} (${botMeta.name})`,
           key: `practice-2v2-${safeLvl}-${Date.now()}`,
           partner,
           opponent: opp1,
@@ -722,7 +723,7 @@ export default function GamePage() {
           matchType: 'singles',
           level: safeLvl,
           format,
-          roundLabel: `Tập Bot · Cấp ${safeLvl} (${botMeta.name})`,
+          roundLabel: `Tập luyện · Cấp ${safeLvl} (${botMeta.name})`,
           key: `practice-1v1-${safeLvl}-${Date.now()}`,
           opponent: opp1,
         });
@@ -1262,9 +1263,9 @@ export default function GamePage() {
         </button>
         <button type="button" onClick={() => setModal('bots')} className="hub-side-tile">
           <img
-            src={HUB_ICONS.bot}
+            src={HUB_ICONS.tournament}
             alt=""
-            className="hub-side-icon drop-shadow-[0_4px_10px_rgba(56,189,248,0.42)]"
+            className="hub-side-icon drop-shadow-[0_4px_12px_rgba(245,184,46,0.5)]"
             draggable="false"
           />
           <span className="hub-side-tile-label">Giải đấu</span>
@@ -1274,12 +1275,15 @@ export default function GamePage() {
           type="button"
           onClick={() => setModal('practice')}
           className="hub-side-tile"
-          title="Đấu tập tự do với Bot — chọn 1 trong 5 cấp độ khó"
+          title="Tập luyện cùng Bot — chọn tự do 1 trong 5 độ khó"
         >
-          <span className="text-[28px] leading-none drop-shadow-[0_4px_10px_rgba(52,211,153,0.5)] select-none" aria-hidden="true">
-            🤖
-          </span>
-          <span className="hub-side-tile-label">Tập Bot</span>
+          <img
+            src={HUB_ICONS.bot}
+            alt=""
+            className="hub-side-icon drop-shadow-[0_4px_10px_rgba(52,211,153,0.48)]"
+            draggable="false"
+          />
+          <span className="hub-side-tile-label">Tập luyện</span>
           <span className="hub-side-badge !bg-emerald-400 !text-slate-950">5 Cấp</span>
         </button>
 
@@ -1531,7 +1535,7 @@ export default function GamePage() {
           screenId="bots"
           title="Giải đấu Quốc tế"
           subtitle="Vietnam Open → Malaysia Open → China Open → Asian Cup → BWF World Cup"
-          icon="🏆"
+          icon={HUB_ICONS.tournament}
           maxWidth="max-w-7xl"
           fullStage
           {...screenNavProps}
@@ -1582,9 +1586,9 @@ export default function GamePage() {
       {modal === 'practice' && (
         <ArenaScreen
           screenId="practice"
-          title="Luyện tập cùng Bot"
-          subtitle="Chọn tự do 1 trong 5 cấp độ khó để rèn kỹ thuật đập cầu, phông cầu và đánh đôi"
-          icon="🤖"
+          title="Tập luyện"
+          subtitle="Chọn tự do 1 trong 5 cấp độ khó để rèn kỹ thuật đập cầu, phông cầu và đánh đôi cùng Bot"
+          icon={HUB_ICONS.bot}
           maxWidth="max-w-5xl"
           {...screenNavProps}
         >
