@@ -159,14 +159,15 @@ function numberFor(name) {
   return 1 + (h % 23);
 }
 
-// Exact 3D sculpted shorts cuff hem planes in FBX bind-pose space (individually fit to right & left cuff-lip normals)
+// Exact 3D sculpted shorts cuff hem planes in FBX bind-pose space (measured directly from player.glb cuff-lip vertices):
+// - Right leg (x < 0): back cuff hangs to y = -0.1771 at z = -0.068, front cuff to y = -0.162 at z = +0.044
+// - Left leg  (x > 0): front cuff hangs to y = -0.1567 at z = +0.045, back cuff to y = -0.1538 at z = -0.064
 function shortsHemY(x, z) {
-  const ax = Math.abs(x);
-  const hr = -0.1650 + 0.255 * ax - 0.110 * z;
-  const hl = -0.1615 + 0.165 * ax - 0.080 * z;
+  const hr = -0.1705 + 0.145 * z; // x < 0 (Right leg)
+  const hl = -0.1615 - 0.030 * z; // x > 0 (Left leg)
   const t = clamp((x + 0.015) / 0.03, 0, 1);
   const s = t * t * (3 - 2 * t);
-  return hl * (1 - s) + hr * s;
+  return hr * (1 - s) + hl * s;
 }
 
 function buildRegionMask(fbx) {
@@ -201,11 +202,11 @@ function buildRegionMask(fbx) {
     ) {
       fill = '#FF00FF'; // 6 = SHIRT collar & short sleeves (skin-guarded for neck/biceps)
       dilate = 0;
-    } else if (cy >= hemY && cy < 0.015 && ax < 0.145) {
-      fill = '#00FF00'; // 2 = SHORTS (exact sculpted 3D cuff hem — 100% cloth, zero thigh bleed)
+    } else if (cy >= hemY + 0.022 && cy < 0.015 && ax < 0.145) {
+      fill = '#00FF00'; // 2 = SHORTS (kept strictly above hem so straddling triangles never paint black onto bare thighs!)
       dilate = 0;
-    } else if (cy >= -0.355 && cy < hemY && ax < 0.148) {
-      fill = '#00FFFF'; // 5 = BARE LEGS (thighs, knees, calves — lifts dark under-hem & knee shadows)
+    } else if (cy >= -0.355 && cy < hemY + 0.022 && ax < 0.148) {
+      fill = '#00FFFF'; // 5 = BARE LEGS (covers up past cuff lip so shader hem cuts razor-clean with zero jagged residue)
       dilate = 0;
     } else if (cy < -0.425) {
       fill = '#0000FF'; // 3 = SHOES
@@ -421,16 +422,28 @@ function getDynamicKitTexture(tpl, opts) {
         !(minC > 135 && chroma < 28) &&
         (luma < 105 || (r >= gr && gr >= b));
 
+      const isLegOrangeRed =
+        zone === 5 &&
+        r > 95 &&
+        r > b * 1.95 &&
+        chroma > 34 &&
+        (r > gr * 1.55 || gr > b * 1.65);
+
       let nr;
       let ng;
       let nb;
-      if (isSkin || isLegSkin) {
+      if (isSkin || isLegSkin || isLegOrangeRed) {
         // Lift shadowed skin smoothly toward natural warm athletic skin (#f1c29b / #e8b48a)
-        const shade = clamp(Math.pow(Math.max(luma, isLegSkin ? 96 : luma) / 195, 0.55), 0.74, 1.08);
+        // Strip 100% of any stray crimson/orange shorts-hem flame streaks bleeding into upper thigh!
+        const shade = clamp(Math.pow(Math.max(luma, isLegSkin || isLegOrangeRed ? 102 : luma) / 195, 0.55), 0.74, 1.08);
         const targetR = 241 * shade;
         const targetG = 194 * shade;
         const targetB = 155 * shade;
-        const wTarget = isLegSkin ? clamp(0.65 + ((125 - luma) / 45) * 0.27, 0.65, 0.92) : 0.65;
+        const wTarget = isLegOrangeRed
+          ? 1.0
+          : isLegSkin
+            ? clamp(0.68 + ((125 - luma) / 45) * 0.28, 0.68, 0.96)
+            : 0.65;
         nr = clamp(r * (1 - wTarget) + targetR * wTarget, 0, 255);
         ng = clamp(gr * (1 - wTarget) + targetG * wTarget, 0, 255);
         nb = clamp(b * (1 - wTarget) + targetB * wTarget, 0, 255);
@@ -530,14 +543,20 @@ function getDynamicKitTexture(tpl, opts) {
   return tex;
 }
 
-// ------------------------------------------------------------------ 3D Curved Back Jersey Nameplate & Number
+// ------------------------------------------------------------------ Sublimated Back Jersey Name & Number Texture (Printed Flush Into Fabric)
 
-function buildBackNameplate({ name = '', shirtColor = '#F8FAFC', accentColor = '#C8102E', brand = 'basic', isBot = false }) {
+const backNameTexCache = new Map();
+const MAX_BACKNAME_CACHE = 48;
+
+function getBackNamePrintTexture({ name = '', shirtColor = '#F8FAFC', accentColor = '#C8102E', brand = 'basic', isBot = false }) {
   const bare = String(name || '').replace(/\s+bot$/i, '').trim();
   const label = (bare.length > 14 ? bare.split(/\s+/).pop() : bare).toUpperCase().slice(0, 14);
-  if (!label) return null;
+  if (!label || typeof document === 'undefined') return null;
 
   const num = numberFor(name);
+  const key = `${label}|${num}|${shirtColor}|${accentColor}|${brand}|${isBot ? 1 : 0}`;
+  if (backNameTexCache.has(key)) return backNameTexCache.get(key);
+
   const bgRgb = parseHexRGB(isBot ? (shirtColor || '#14357A') : (shirtColor || '#F8FAFC'));
   const isLightJersey = colorLuma(bgRgb) > 0.56;
   const ink = isLightJersey ? '#111827' : '#FFFFFF';
@@ -545,76 +564,66 @@ function buildBackNameplate({ name = '', shirtColor = '#F8FAFC', accentColor = '
   const numFill = isLightJersey ? (accentColor && colorLuma(parseHexRGB(accentColor)) < 0.55 ? accentColor : '#B91C1C') : '#FACC15';
 
   const W = 512;
-  const H = 320;
+  const H = 384;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const g = c.getContext('2d');
+  // 100% transparent background — prints lettering directly into the jersey fabric with ZERO floating box!
   g.clearRect(0, 0, W, H);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
 
-  // Subtle clean backing pill across the smudged upper-back area of the original texture
-  const patchRgb = bgRgb;
-  const grad = g.createRadialGradient(W / 2, H * 0.42, 30, W / 2, H * 0.42, W * 0.52);
-  grad.addColorStop(0, `rgba(${patchRgb[0]},${patchRgb[1]},${patchRgb[2]},0.92)`);
-  grad.addColorStop(0.7, `rgba(${patchRgb[0]},${patchRgb[1]},${patchRgb[2]},0.65)`);
-  grad.addColorStop(1, `rgba(${patchRgb[0]},${patchRgb[1]},${patchRgb[2]},0)`);
-  g.fillStyle = grad;
-  g.fillRect(0, 0, W, H);
-
-  // Small brand tag at nape
+  // Small subtle brand/club mark at upper nape
   const brandLabel = brand === 'yonex' ? 'YONEX' : brand === 'lining' ? 'LI-NING' : brand === 'victor' ? 'VICTOR' : 'SDC';
   g.font = `italic 900 22px ${FONT}`;
+  g.lineJoin = 'round';
   g.lineWidth = 4;
   g.strokeStyle = outline;
-  g.strokeText(brandLabel, W / 2, 34);
+  g.strokeText(brandLabel, W / 2, 40);
   g.fillStyle = numFill;
-  g.fillText(brandLabel, W / 2, 34);
+  g.fillText(brandLabel, W / 2, 40);
 
-  // Bold Player Name across shoulder blades
-  let size = 66;
+  // Bold Player Name across upper shoulder blades
+  let size = 70;
   g.font = `900 ${size}px ${FONT}`;
-  while (g.measureText(label).width > W - 44 && size > 28) {
+  while (g.measureText(label).width > W - 40 && size > 28) {
     size -= 2;
     g.font = `900 ${size}px ${FONT}`;
   }
-  g.lineJoin = 'round';
   g.lineWidth = 10;
   g.strokeStyle = outline;
-  g.strokeText(label, W / 2, 102);
+  g.strokeText(label, W / 2, 118);
   g.fillStyle = ink;
-  g.fillText(label, W / 2, 102);
+  g.fillText(label, W / 2, 118);
 
   // Bold Athletic Jersey Number below name
-  g.font = `900 156px ${FONT}`;
+  g.font = `900 176px ${FONT}`;
   g.lineWidth = 14;
   g.strokeStyle = outline;
-  g.strokeText(String(num), W / 2, 224);
+  g.strokeText(String(num), W / 2, 260);
   g.fillStyle = numFill;
-  g.fillText(String(num), W / 2, 224);
+  g.fillText(String(num), W / 2, 260);
+
+  // Subtle knit weave modulation inside printed ink only so it blends flush into polyester jersey
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = 'rgba(0, 0, 0, 0.11)';
+  for (let y = 0; y < H; y += 4) {
+    g.fillRect(0, y, W, 1);
+  }
+  g.globalCompositeOperation = 'source-over';
 
   const tex = new CanvasTexture(c);
   registerTexture(tex);
-
-  // Gently curved cylinder arc hugging the back of the jersey (raw FBX coordinates inside mixamorigSpine2!)
-  // CylinderGeometry already maps UV u=0..1 left-to-right on the exterior face looking at the back (-Z).
-  const radius = 0.142;
-  const arcLen = 1.05; // ~60 degrees across shoulder blades
-  const height = 0.145;
-  const geo = new CylinderGeometry(radius, radius, height, 18, 1, true, Math.PI - arcLen / 2, arcLen);
-
-  const mat = new MeshBasicMaterial({
-    map: tex,
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-  });
-  const mesh = new Mesh(geo, mat);
-  // Spine2 sits at z=-0.021, back jersey surface at z=-0.091 -> cylinder center at z = +0.070 puts arc at z = -0.072!
-  mesh.position.set(0, 0.012, 0.068);
-  return mesh;
+  backNameTexCache.set(key, tex);
+  if (backNameTexCache.size > MAX_BACKNAME_CACHE) {
+    const oldestKey = backNameTexCache.keys().next().value;
+    const oldestTex = backNameTexCache.get(oldestKey);
+    backNameTexCache.delete(oldestKey);
+    trackedTextures.delete(oldestTex);
+    oldestTex?.dispose();
+  }
+  return tex;
 }
 
 // ------------------------------------------------------------------ VIP Real-PNG Jersey Assets & Planar Projection Shader
@@ -1306,11 +1315,12 @@ function buildShirtMaskTexture(fbx, baseImg) {
   return tex;
 }
 
-function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = null) {
+function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = null, backNameTex = null, fallbackShortsColor = null) {
   const shirtAsset = vipKey ? getVipJerseyAsset(vipKey) : null;
   const shortsAsset = vipShortsKey ? getVipShortsAsset(vipShortsKey) : null;
   const flagTex = country ? getFlagPatchTexture(country) : null;
-  if ((!shirtAsset && !shortsAsset && !flagTex) || !tpl.shirtMaskTex) return null;
+  const hasShortsHem = Boolean(shortsAsset || fallbackShortsColor);
+  if ((!shirtAsset && !hasShortsHem && !flagTex && !backNameTex) || !tpl.shirtMaskTex) return null;
   const spec = shirtAsset?.spec || { rightSleeve: '#FFFFFF', leftSleeve: '#FFFFFF', cuff: '#111827' };
 
   const uniforms = {
@@ -1318,9 +1328,13 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = nul
     uJerseyMap: { value: shirtAsset?.ready && shirtAsset.texture ? shirtAsset.texture : getDummyWhiteTexture() },
     uJerseyCrop: { value: (shirtAsset?.crop || DEFAULT_JERSEY_CROP).clone() },
     uHasVipShorts: { value: shortsAsset?.ready ? 1.0 : 0.0 },
+    uHasShortsHem: { value: hasShortsHem ? 1.0 : 0.0 },
+    uShortsFallbackColor: { value: new Color(fallbackShortsColor || '#111827') },
     uShortsMap: { value: shortsAsset?.ready && shortsAsset.texture ? shortsAsset.texture : getDummyWhiteTexture() },
     uHasFlag: { value: flagTex ? 1.0 : 0.0 },
     uFlagMap: { value: flagTex || getDummyWhiteTexture() },
+    uHasBackName: { value: backNameTex ? 1.0 : 0.0 },
+    uBackNameMap: { value: backNameTex || getDummyWhiteTexture() },
     uShirtMask: { value: tpl.shirtMaskTex },
     uRightSleeveColor: { value: new Color(spec.rightSleeve) },
     uLeftSleeveColor: { value: new Color(spec.leftSleeve) },
@@ -1346,7 +1360,7 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = nul
     shortsAsset.listeners.add(onShortsReady);
   }
 
-  material.customProgramCacheKey = () => 'athlete-vip-planar-v12';
+  material.customProgramCacheKey = () => 'athlete-vip-planar-v15';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -1371,9 +1385,13 @@ uniform float uHasVipJersey;
 uniform sampler2D uJerseyMap;
 uniform vec4 uJerseyCrop;
 uniform float uHasVipShorts;
+uniform float uHasShortsHem;
+uniform vec3 uShortsFallbackColor;
 uniform sampler2D uShortsMap;
 uniform float uHasFlag;
 uniform sampler2D uFlagMap;
+uniform float uHasBackName;
+uniform sampler2D uBackNameMap;
 uniform sampler2D uShirtMask;
 uniform vec3 uRightSleeveColor;
 uniform vec3 uLeftSleeveColor;
@@ -1383,7 +1401,7 @@ uniform vec3 uSleeveCuffColor;`,
         '#include <map_fragment>',
         `#include <map_fragment>
 #ifdef USE_MAP
-if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5 || uHasFlag > 0.5) {
+if (uHasVipJersey > 0.5 || uHasShortsHem > 0.5 || uHasFlag > 0.5 || uHasBackName > 0.5) {
   vec3 origClothRgb = diffuseColor.rgb;
   vec4 vipMask = texture2D(uShirtMask, vMapUv);
   float ax = abs(vBindPos.x);
@@ -1420,32 +1438,48 @@ if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5 || uHasFlag > 0.5) {
     }
   }
 
-  if (uHasVipShorts > 0.5) {
-    // Razor-sharp per-fragment 3D sculpted cuff hem (individually fit to right & left cuff-lip normals!)
-    // Zero UV-mask jaggies, zero notches, and zero dark bleed onto front/back bare thighs.
-    float hemR = -0.1650 + 0.255 * ax - 0.110 * vBindPos.z;
-    float hemL = -0.1615 + 0.165 * ax - 0.080 * vBindPos.z;
-    float hemY = mix(hemL, hemR, smoothstep(-0.015, 0.015, vBindPos.x));
+  if (uHasShortsHem > 0.5) {
+    // Exact 3D sculpted cuff hem measured from player.glb cuff-lip vertices:
+    // Covers 100% of the physical shorts cuff lip (front, back & sides) so ZERO beige flaps stick out and
+    // bare thigh skin flows seamlessly below with ZERO horizontal color band!
+    float hemR = -0.1705 + 0.145 * vBindPos.z; // Right leg (x < 0)
+    float hemL = -0.1615 - 0.030 * vBindPos.z; // Left leg  (x > 0)
+    float hemY = mix(hemR, hemL, smoothstep(-0.015, 0.015, vBindPos.x));
     float shortsW =
-      smoothstep(hemY - 0.0018, hemY + 0.0018, vBindPos.y) *
+      smoothstep(hemY - 0.0016, hemY + 0.0016, vBindPos.y) *
       (1.0 - smoothstep(0.013, 0.017, vBindPos.y)) *
       step(ax, 0.148);
     if (shortsW > 0.01) {
-      // Map V directly from the tilted cuff hem (0.0) to waistband (1.0) so brand logos (SDC / Yonex / Li-Ning / Victor)
-      // sit crisply above the lower-left hem without ever being shifted off or clipped!
-      float shVNorm = clamp((vBindPos.y - hemY) / max(0.09, 0.015 - hemY), 0.0, 1.0);
-      float shUSigned = clamp(vBindPos.x / 0.118, -1.0, 1.0);
-      float innerMin = mix(0.18, 0.0, smoothstep(0.0, 0.44, shVNorm));
-      float shUSafe = (shUSigned >= 0.0 ? 1.0 : -1.0) * max(abs(shUSigned), innerMin);
-      float shHalfW = mix(0.362, 0.255, shVNorm);
-      float shUFront = 0.5 + shUSafe * shHalfW;
-      // Back uses clean right-leg side mirrored so logo stays strictly on front left thigh
-      float shUBack = 0.5 - abs(shUSafe) * shHalfW;
-      float shFrontMix = smoothstep(-0.020, 0.008, vBindPos.z);
-      float shProjU = mix(shUBack, shUFront, shFrontMix);
-      float shProjV = mix(0.185, 0.790, shVNorm);
-      vec3 shortsCol = texture2D(uShortsMap, vec2(shProjU, shProjV)).rgb;
-      diffuseColor.rgb = mix(diffuseColor.rgb, shortsCol, shortsW);
+      if (uHasVipShorts > 0.5) {
+        // Map V directly from the tilted cuff hem (0.0) to waistband (1.0)
+        float shVNorm = clamp((vBindPos.y - hemY) / max(0.09, 0.015 - hemY), 0.0, 1.0);
+        float shUSigned = clamp(vBindPos.x / 0.118, -1.0, 1.0);
+        float innerMin = mix(0.18, 0.0, smoothstep(0.0, 0.44, shVNorm));
+        float shUSafe = (shUSigned >= 0.0 ? 1.0 : -1.0) * max(abs(shUSigned), innerMin);
+        float shHalfW = mix(0.362, 0.255, shVNorm);
+        float shUFront = 0.5 + shUSafe * shHalfW;
+        // Back uses clean right-leg side mirrored so logo stays strictly on front left thigh (never wraps around back seam!)
+        float shUBack = 0.5 - abs(shUSafe) * shHalfW;
+        float shFrontMix = smoothstep(0.005, 0.028, vBindPos.z);
+        float shProjU = mix(shUBack, shUFront, shFrontMix);
+        float shProjV = mix(0.195, 0.775, shVNorm);
+        // Enlarge brand logo on lower-left front thigh (~38% bigger & super clear!) with seamless blend
+        if (shFrontMix > 0.5 && vBindPos.x > 0.015 && shVNorm < 0.60) {
+          vec2 logoCenter = vec2(0.768, 0.278);
+          vec2 dLogo = vec2(shProjU, shProjV) - logoCenter;
+          float distLogo = length(dLogo);
+          float zoomW = 1.0 - smoothstep(0.085, 0.145, distLogo);
+          vec2 zoomedUV = logoCenter + dLogo * 0.72;
+          shProjU = mix(shProjU, zoomedUV.x, zoomW);
+          shProjV = mix(shProjV, zoomedUV.y, zoomW);
+        }
+        vec3 shortsCol = texture2D(uShortsMap, vec2(shProjU, shProjV)).rgb;
+        diffuseColor.rgb = mix(diffuseColor.rgb, shortsCol, shortsW);
+      } else {
+        float clothLum = dot(origClothRgb, vec3(0.299, 0.587, 0.114));
+        float foldShade = mix(0.75, 1.08, clamp(clothLum * 1.6, 0.0, 1.0));
+        diffuseColor.rgb = mix(diffuseColor.rgb, uShortsFallbackColor * foldShade, shortsW);
+      }
     }
   }
 
@@ -1465,6 +1499,21 @@ if (uHasVipJersey > 0.5 || uHasVipShorts > 0.5 || uHasFlag > 0.5) {
       float ey = smoothstep(0.0, 0.075, fV) * smoothstep(0.0, 0.075, 1.0 - fV);
       float inkMask = ex * ey * 0.93;
       diffuseColor.rgb = mix(diffuseColor.rgb, printedInk, inkMask);
+    }
+  }
+
+  // Sublimated player name & jersey number printed flush into the BACK UPPER TORSO (zero floating mesh box!)
+  if (uHasBackName > 0.5 && vBindPos.z < -0.015 && vipMask.r > 0.5) {
+    float bU = (0.088 - vBindPos.x) / 0.176;
+    float bV = (vBindPos.y - 0.135) / 0.150;
+    if (bU >= 0.0 && bU <= 1.0 && bV >= 0.0 && bV <= 1.0) {
+      vec4 bn = texture2D(uBackNameMap, vec2(bU, bV));
+      if (bn.a > 0.02) {
+        float clothLum = dot(origClothRgb, vec3(0.299, 0.587, 0.114));
+        float foldShade = mix(0.76, 0.96, clamp(clothLum * 1.4, 0.0, 1.0));
+        vec3 printedText = bn.rgb * foldShade * 0.92;
+        diffuseColor.rgb = mix(diffuseColor.rgb, printedText, bn.a * 0.94);
+      }
     }
   }
 }
@@ -2868,6 +2917,26 @@ export class PlayerRig {
               : null)
       : null;
     const vipShortsKey = !this.isUmpire && VIP_SHORTS_SPECS[this.kitOpts.shortsId] ? this.kitOpts.shortsId : null;
+    const fallbackShortsColor = !this.isUmpire ? (this.kitOpts.shorts || '#111827') : null;
+
+    // Build sublimated back name & jersey number texture printed directly into the back jersey fabric!
+    let backNameTex = null;
+    if (this.name && !this.isUmpire) {
+      const sig = SIGNATURE_KITS[this.kitOpts.shirtKit || this.kitOpts.shirtPattern];
+      const backColor = this.isBot
+        ? (this.kitOpts.shirt || '#14357A')
+        : (sig?.base || (this.kitOpts.shirtIsStarter ? '#F8FAFC' : this.kitOpts.shirt) || '#F8FAFC');
+      const backAccent = this.isBot
+        ? (this.kitOpts.shirtAccent || '#38BDF8')
+        : (sig?.accent || this.kitOpts.shirtAccent || '#C8102E');
+      backNameTex = getBackNamePrintTexture({
+        name: this.name,
+        shirtColor: backColor,
+        accentColor: backAccent,
+        brand: this.kitOpts.shirtBrand,
+        isBot: this.isBot,
+      });
+    }
 
     clone.traverse((o) => {
       if (!o.isMesh) return;
@@ -2881,8 +2950,8 @@ export class PlayerRig {
         if (selectedMap) cm.map = selectedMap;
         if (cm.map) registerTexture(cm.map);
         const flagCountry = !this.isUmpire ? (this.country || 'VIE') : null;
-        if (vipKey || vipShortsKey || flagCountry) {
-          const cleanup = applyVipPlanarShader(cm, tpl, vipKey, vipShortsKey, flagCountry);
+        if (vipKey || vipShortsKey || fallbackShortsColor || flagCountry || backNameTex) {
+          const cleanup = applyVipPlanarShader(cm, tpl, vipKey, vipShortsKey, flagCountry, backNameTex, fallbackShortsColor);
           if (cleanup) this.vipCleanups.push(cleanup);
         }
         return cm;
@@ -2903,25 +2972,6 @@ export class PlayerRig {
     this.bones = bones;
     this.rest = rest;
     this.rightGripFingers = this.withRacket && !this.isUmpire ? computeRightGripQuaternions(bones, rest) : [];
-
-    // Attach crisp 3D curved back nameplate + jersey number to mixamorigSpine2 (visible on 360° back view!)
-    if (bones.spine2 && this.name && !this.isUmpire) {
-      const sig = SIGNATURE_KITS[this.kitOpts.shirtKit || this.kitOpts.shirtPattern];
-      const backColor = this.isBot
-        ? (this.kitOpts.shirt || '#14357A')
-        : (sig?.base || (this.kitOpts.shirtIsStarter ? '#F8FAFC' : this.kitOpts.shirt) || '#F8FAFC');
-      const backAccent = this.isBot
-        ? (this.kitOpts.shirtAccent || '#38BDF8')
-        : (sig?.accent || this.kitOpts.shirtAccent || '#C8102E');
-      this.nameplate = buildBackNameplate({
-        name: this.name,
-        shirtColor: backColor,
-        accentColor: backAccent,
-        brand: this.kitOpts.shirtBrand,
-        isBot: this.isBot,
-      });
-      if (this.nameplate) bones.spine2.add(this.nameplate);
-    }
 
     // Attach 3D badminton racket via a scale-invariant `racketSocket` computed directly from finger bone positions
     // (mixamorigRightHandMiddle1 or fallback mixamorigRightHandIndex1) so it works identically regardless of FBX cm/m units:
