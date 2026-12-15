@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Engine } from '../../game/engine';
 import { Renderer3D } from '../../game/renderer3d';
@@ -85,6 +85,7 @@ export default function MatchView({
   guestToken,
   gear,
   catalog,
+  owned = [],
   coins: coinsIn = 0,
   revivePrice = 10,
   onCoins,
@@ -130,7 +131,7 @@ export default function MatchView({
     }
   }
 
-  const slotPlayers = (() => {
+  const slotPlayers = useMemo(() => {
     if (online?.start?.players?.length >= 4 && isDoubles) {
       return slotMapRef.current.toCanon.map((c) => online.start.players[c]);
     }
@@ -143,7 +144,7 @@ export default function MatchView({
       ];
     }
     return [me, opponent || { name: 'Đối thủ' }];
-  })();
+  }, [online?.start?.players, isDoubles, me, opponent, partner, opponent2]);
 
   const teamDisplayNames = isDoubles
     ? [`${slotPlayers[0]?.name || 'Bạn'} / ${slotPlayers[2]?.name || 'Đồng đội'}`, `${slotPlayers[1]?.name || 'Đối thủ 1'} / ${slotPlayers[3]?.name || 'Đối thủ 2'}`]
@@ -151,13 +152,20 @@ export default function MatchView({
 
   const namesRef = useRef(teamDisplayNames);
   const slotNamesRef = useRef(slotPlayers.map((p) => p?.name || 'VĐV'));
-  const slotCountries = slotPlayers.map((p, idx) => {
-    if (p?.country) return { country: p.country, flag: p.flag || countryEmoji(p.country) };
-    if (idx === 0) return { country: 'VIE', flag: '🇻🇳' };
-    return findPlayerCountry(p?.name, idx === 2 ? 'VIE' : 'VIE');
-  });
+  const slotCountries = useMemo(
+    () =>
+      slotPlayers.map((p, idx) => {
+        if (p?.country) return { country: p.country, flag: p.flag || countryEmoji(p.country) };
+        if (idx === 0) return { country: 'VIE', flag: '🇻🇳' };
+        return findPlayerCountry(p?.name, idx === 2 ? 'VIE' : 'VIE');
+      }),
+    [slotPlayers]
+  );
   const slotCountryCodesRef = useRef(slotCountries.map((c) => c.country));
-  const teamCountryInfo = [slotCountries[0] || { country: 'VIE', flag: '🇻🇳' }, slotCountries[1] || { country: 'VIE', flag: '🇻🇳' }];
+  const teamCountryInfo = useMemo(
+    () => [slotCountries[0] || { country: 'VIE', flag: '🇻🇳' }, slotCountries[1] || { country: 'VIE', flag: '🇻🇳' }],
+    [slotCountries]
+  );
 
   const [score, setScore] = useState(() => {
     if (online?.start?.resumed) {
@@ -196,8 +204,7 @@ export default function MatchView({
   const userMissStreakRef = useRef(0);
   const userPendingSwingRef = useRef(false);
   const [paused, setPaused] = useState(false);
-  const [intro, setIntro] = useState(() => !online?.start?.resumed); // versus splash during the opening countdown
-  const endIntro = useCallback(() => setIntro(false), []);
+  const [intro, setIntro] = useState(() => !online?.start?.resumed); // pre-match broadcast lobby & jersey selector
   const [webglError, setWebglError] = useState(false);
   const [oppOffline, setOppOffline] = useState(null);
   const [emotes, setEmotes] = useState([]);
@@ -242,7 +249,11 @@ export default function MatchView({
 
   const fmt = FORMATS[online?.start?.format || format] || FORMATS.quick;
   const botInfo = mode === 'bot' ? BOT_LEVELS.find((l) => l.id === level) : null;
-  const colors = isDoubles ? ['#10B981', botInfo?.color || '#FF7A45', '#38BDF8', '#FB7185'] : ['#10B981', botInfo?.color || '#FF7A45'];
+  const botColor = botInfo?.color || '#FF7A45';
+  const colors = useMemo(
+    () => (isDoubles ? ['#10B981', botColor, '#38BDF8', '#FB7185'] : ['#10B981', botColor]),
+    [isDoubles, botColor]
+  );
   const botGearRef = useRef(null);
   if (mode === 'bot' && !botGearRef.current && catalog) {
     const opp1G = pickContrastingBotGear(gear?.ids, catalog, `${level || 1}:${slotPlayers[1]?.name || 'opp1'}`);
@@ -255,13 +266,63 @@ export default function MatchView({
     botGearRef.current = isDoubles ? [gear?.ids, opp1G, partnerG, opp2G] : [gear?.ids, opp1G];
   }
 
-  // Data for the versus splash: gear looks, a stat comparison and what the win pays.
-  // Home player always keeps their chosen jersey; Away player / Bot automatically switches if colors clash!
-  const [introData] = useState(() => {
+  // Available shirts for live pre-match jersey selection (User: owned shirts; Bot: full catalog)
+  const allShirts = useMemo(() => {
+    if (!catalog) return [];
+    const list = [];
+    for (const it of catalog.values()) {
+      if (it?.type === 'shirt') list.push(it);
+    }
+    return list;
+  }, [catalog]);
+
+  const userShirts = useMemo(() => {
+    if (!allShirts.length) return [];
+    const ids = new Set([gear?.ids?.shirt, gear?.ids?.shirtAlt, ...(owned || [])].filter(Boolean));
+    const filtered = ids.size ? allShirts.filter((s) => ids.has(s.id)) : allShirts;
+    const list = filtered.length ? filtered : allShirts;
+    // Put currently equipped primary shirt first for clean UX
+    return [...list].sort((a, b) => Number(b.id === gear?.ids?.shirt) - Number(a.id === gear?.ids?.shirt));
+  }, [allShirts, gear?.ids?.shirt, gear?.ids?.shirtAlt, owned]);
+
+  const botShirts = useMemo(() => {
+    if (mode === 'bot') return allShirts;
+    const oppShirtId = slotPlayers[1]?.gear?.shirt;
+    const oppShirt = oppShirtId ? catalog?.get(oppShirtId) : null;
+    return oppShirt ? [oppShirt] : [];
+  }, [mode, allShirts, catalog, slotPlayers]);
+
+  const [selectedUserShirt, setSelectedUserShirt] = useState(() => gear?.ids?.shirt || null);
+  const [selectedBotShirt, setSelectedBotShirt] = useState(() =>
+    (mode === 'bot' ? botGearRef.current?.[1]?.shirt : slotPlayers[1]?.gear?.shirt) || null
+  );
+  const initialShirtsRef = useRef({
+    user: gear?.ids?.shirt || null,
+    bot: (mode === 'bot' ? botGearRef.current?.[1]?.shirt : slotPlayers[1]?.gear?.shirt) || null,
+  });
+
+  const buildMatchGearList = useCallback(
+    (uShirt, bShirt) => {
+      const baseList = online?.start
+        ? slotPlayers.map((pl, idx) => pl?.gear || (idx === 0 ? gear?.ids : null))
+        : botGearRef.current || [gear?.ids, null];
+      return baseList.map((ids, idx) => {
+        const next = ids ? { ...ids } : {};
+        if (idx === 0 || (isDoubles && idx === 2)) {
+          if (uShirt) next.shirt = uShirt;
+        } else if (mode === 'bot' && bShirt) {
+          next.shirt = bShirt;
+        }
+        return Object.keys(next).length ? next : null;
+      });
+    },
+    [online?.start, slotPlayers, gear?.ids, isDoubles, mode]
+  );
+
+  // Live data for the pre-match broadcast lobby: updates 3D preview & stats immediately when shirts change
+  const introData = useMemo(() => {
     const ranked = mode === 'online' && !!online?.start?.ranked;
-    const gearIdsList = online?.start
-      ? slotPlayers.map((pl, idx) => pl?.gear || (idx === 0 ? gear?.ids : null))
-      : botGearRef.current || [gear?.ids, null];
+    const gearIdsList = buildMatchGearList(selectedUserShirt, selectedBotShirt);
     const myIds = gearIdsList[0];
     const oppIds = gearIdsList[1];
     const base = (v) => ({ power: v, control: v, speed: v, endurance: v });
@@ -301,10 +362,53 @@ export default function MatchView({
         { ...lookOf(oppIds, catalog), country: slotCountryCodesRef.current[1] || 'VIE' },
       ],
       stats: [withGear(myIds), oppStats],
-      subtitle: mode === 'bot' ? `${modeTag}Đấu máy · ${botInfo?.name}` : `${modeTag}${ranked ? 'Xếp hạng' : 'Giao hữu'}`,
+      subtitle: tournamentRound
+        ? `${modeTag}${tournamentRound}`
+        : mode === 'bot'
+          ? `${modeTag}Đấu máy · ${botInfo?.name}`
+          : `${modeTag}${ranked ? 'Xếp hạng' : 'Giao hữu'}`,
       prize,
     };
-  });
+  }, [
+    mode,
+    online?.start?.ranked,
+    buildMatchGearList,
+    selectedUserShirt,
+    selectedBotShirt,
+    catalog,
+    caps,
+    level,
+    rewards,
+    botInfo,
+    isDoubles,
+    me,
+    slotPlayers,
+    teamCountryInfo,
+    tournamentRound,
+  ]);
+
+  const endIntro = useCallback(() => {
+    const changed =
+      selectedUserShirt !== initialShirtsRef.current.user ||
+      selectedBotShirt !== initialShirtsRef.current.bot;
+    if (changed && rendererRef.current) {
+      const updatedList = buildMatchGearList(selectedUserShirt, selectedBotShirt);
+      rendererRef.current.setPlayers(
+        slotNamesRef.current,
+        colors,
+        updatedList.map((ids, idx) => ({ ...lookOf(ids, catalog), country: slotCountryCodesRef.current[idx] || 'VIE' })),
+        {
+          teamLabels: namesRef.current,
+          teamCountries: [slotCountryCodesRef.current[0] || 'VIE', slotCountryCodesRef.current[1] || 'VIE'],
+        }
+      );
+      if (engineRef.current && updatedList[0] && !(mode === 'online' && online?.start?.ranked)) {
+        engineRef.current.setGear(0, statsOf(updatedList[0], catalog, caps));
+      }
+      initialShirtsRef.current = { user: selectedUserShirt, bot: selectedBotShirt };
+    }
+    setIntro(false);
+  }, [selectedUserShirt, selectedBotShirt, buildMatchGearList, colors, catalog, caps, mode, online?.start?.ranked]);
 
   const flashBanner = useCallback((b, ms = 1600) => {
     const key = Math.random();
@@ -865,8 +969,8 @@ export default function MatchView({
   }, [coinsIn]);
 
   useEffect(() => {
-    if (engineRef.current) engineRef.current.paused = mode === 'bot' && !result && (paused || showHelp || showGuide || reviveOpen);
-  }, [paused, showHelp, showGuide, reviveOpen, result, mode]);
+    if (engineRef.current) engineRef.current.paused = mode === 'bot' && !result && (paused || showHelp || showGuide || reviveOpen || intro);
+  }, [paused, showHelp, showGuide, reviveOpen, intro, result, mode]);
   useEffect(() => {
     audioRef.current?.setMuted(muted);
   }, [muted]);
@@ -1051,7 +1155,15 @@ export default function MatchView({
           stats={introData.stats}
           subtitle={introData.subtitle}
           prize={introData.prize}
+          requireReady={mode === 'bot'}
           seconds={3}
+          userShirts={userShirts}
+          botShirts={botShirts}
+          userShirtId={selectedUserShirt}
+          botShirtId={selectedBotShirt}
+          onSelectUserShirt={userShirts.length > 1 ? setSelectedUserShirt : null}
+          onSelectBotShirt={mode === 'bot' && botShirts.length > 1 ? setSelectedBotShirt : null}
+          onCancel={mode === 'bot' ? () => onExit?.(null) : null}
           onDone={endIntro}
         />
       )}

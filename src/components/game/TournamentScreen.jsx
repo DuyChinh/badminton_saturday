@@ -33,7 +33,7 @@ function TournamentCrest({ t, compact = false }) {
   return (
     <svg
       viewBox="0 0 220 185"
-      className={`${compact ? 'w-14' : 'w-[172px] sm:w-[198px]'} h-auto drop-shadow-[0_10px_18px_rgba(0,0,0,0.48)] select-none`}
+      className={`${compact ? 'w-14' : 'w-[178px] sm:w-[206px]'} h-auto drop-shadow-[0_12px_24px_rgba(0,0,0,0.6)] select-none`}
       aria-hidden="true"
     >
       <defs>
@@ -42,33 +42,41 @@ function TournamentCrest({ t, compact = false }) {
           <stop offset="100%" stopColor={p.bg2} />
         </linearGradient>
         <linearGradient id={`crest-gold-${t.level}-${compact ? 'c' : 'f'}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#FEF08A" />
-          <stop offset="50%" stopColor={p.rim} />
-          <stop offset="100%" stopColor="#D97706" />
+          <stop offset="0%" stopColor="#FFFBEB" />
+          <stop offset="45%" stopColor={p.rim} />
+          <stop offset="100%" stopColor="#B45309" />
         </linearGradient>
+        <radialGradient id={`crest-halo-${t.level}-${compact ? 'c' : 'f'}`} cx="50%" cy="48%" r="50%">
+          <stop offset="0%" stopColor={p.rim} stopOpacity="0.45" />
+          <stop offset="100%" stopColor={p.rim} stopOpacity="0" />
+        </radialGradient>
       </defs>
+      {!compact && <circle cx="110" cy="96" r="82" fill={`url(#crest-halo-${t.level}-f)`} />}
       <path
         d="M36 44 L110 24 L184 44 L176 122 C173 147 146 168 110 179 C74 168 47 147 44 122 Z"
-        fill="#0B1324"
+        fill="#08101E"
         stroke={`url(#crest-gold-${t.level}-${compact ? 'c' : 'f'})`}
-        strokeWidth="6"
+        strokeWidth="6.5"
         strokeLinejoin="round"
       />
       <path
         d="M46 51 L110 34 L174 51 L167 119 C164 140 141 158 110 168 C79 158 56 140 53 119 Z"
         fill={`url(#crest-bg-${t.level}-${compact ? 'c' : 'f'})`}
+        stroke="rgba(255,255,255,0.28)"
+        strokeWidth="1.4"
       />
       <g opacity="0.22" fill="#FFFFFF">
         <polygon points="110,95 62,48 82,42" />
         <polygon points="110,95 98,38 122,38" />
         <polygon points="110,95 138,42 158,48" />
       </g>
+      {/* Crisp feathered shuttlecock crown */}
       <g transform="translate(110, 40)">
-        <path d="M-24 22 L-16 -14 L-6 -18 L6 -18 L16 -14 L24 22 Z" fill="#F8FAFC" stroke="#0B1324" strokeWidth="3.5" strokeLinejoin="round" />
-        <path d="M-12 20 L-7 -16 M0 20 L0 -17 M12 20 L7 -16" stroke="#94A3B8" strokeWidth="2.2" />
-        <path d="M-18 6 L18 6 M-21 15 L21 15" stroke="#0F172A" strokeWidth="2.4" />
-        <path d="M-13 -16 C-13 -28 13 -28 13 -16 Z" fill="#FFFFFF" stroke="#0B1324" strokeWidth="3.5" />
-        <path d="M-13 -15 L13 -15" stroke={p.rim} strokeWidth="3.2" />
+        <path d="M-24 22 L-16 -14 L-6 -18 L6 -18 L16 -14 L24 22 Z" fill="#FFFFFF" stroke="#08101E" strokeWidth="3.5" strokeLinejoin="round" />
+        <path d="M-12 20 L-7 -16 M0 20 L0 -17 M12 20 L7 -16" stroke="#94A3B8" strokeWidth="2.1" />
+        <path d="M-18 6 L18 6 M-21 15 L21 15" stroke="#1E293B" strokeWidth="2.2" />
+        <path d="M-13 -16 C-13 -28 13 -28 13 -16 Z" fill="#FFFBEB" stroke="#08101E" strokeWidth="3.5" />
+        <path d="M-13 -15 L13 -15" stroke={p.rim} strokeWidth="3.4" />
       </g>
       <text
         x="110"
@@ -76,7 +84,7 @@ function TournamentCrest({ t, compact = false }) {
         textAnchor="middle"
         fill="#FFFFFF"
         stroke="#08101E"
-        strokeWidth="7"
+        strokeWidth="7.5"
         paintOrder="stroke"
         fontWeight="900"
         fontSize={titleTop.length > 7 ? '27' : '31'}
@@ -108,31 +116,66 @@ function TournamentCrest({ t, compact = false }) {
 }
 
 const POSTER_THEMES = {
-  1: { grad: 'linear-gradient(180deg, #F97316 0%, #FACC15 48%, #EA580C 100%)', ribbon: 'rgba(124, 24, 12, 0.88)', ribbonText: '#FFFBEB' },
-  2: { grad: 'linear-gradient(180deg, #38BDF8 0%, #2563EB 52%, #1E3A8A 100%)', ribbon: 'rgba(15, 23, 42, 0.86)', ribbonText: '#EFF6FF' },
-  3: { grad: 'linear-gradient(180deg, #14B8A6 0%, #0F766E 52%, #134E4A 100%)', ribbon: 'rgba(4, 47, 46, 0.88)', ribbonText: '#F0FDFA' },
-  4: { grad: 'linear-gradient(180deg, #F59E0B 0%, #D97706 52%, #78350F 100%)', ribbon: 'rgba(69, 26, 3, 0.88)', ribbonText: '#FFFBEB' },
-  5: { grad: 'linear-gradient(180deg, #EC4899 0%, #7C3AED 52%, #312E81 100%)', ribbon: 'rgba(30, 27, 75, 0.90)', ribbonText: '#FAF5FF' },
+  1: {
+    grad: 'radial-gradient(110% 75% at 50% 24%, #C76D2C 0%, #8C4318 52%, #4C210B 100%)',
+    border: 'rgba(253, 186, 116, 0.72)',
+    glow: 'rgba(249, 115, 22, 0.42)',
+    topGleam: 'linear-gradient(90deg, transparent, #FDBA74, transparent)',
+    ribbon: 'rgba(18, 12, 10, 0.56)',
+    ribbonText: '#FFFBEB',
+  },
+  2: {
+    grad: 'radial-gradient(110% 75% at 50% 22%, #2B89F0 0%, #1759B8 52%, #0B2D6E 100%)',
+    border: 'rgba(125, 211, 252, 0.88)',
+    glow: 'rgba(56, 189, 248, 0.52)',
+    topGleam: 'linear-gradient(90deg, transparent, #BAE6FD, transparent)',
+    ribbon: 'rgba(7, 19, 42, 0.58)',
+    ribbonText: '#EFF6FF',
+  },
+  3: {
+    grad: 'radial-gradient(110% 75% at 50% 24%, #1A9687 0%, #0E6961 52%, #063936 100%)',
+    border: 'rgba(94, 234, 212, 0.72)',
+    glow: 'rgba(45, 212, 191, 0.42)',
+    topGleam: 'linear-gradient(90deg, transparent, #99F6E4, transparent)',
+    ribbon: 'rgba(5, 26, 26, 0.58)',
+    ribbonText: '#F0FDFA',
+  },
+  4: {
+    grad: 'radial-gradient(110% 75% at 50% 24%, #D49218 0%, #92560B 52%, #4E2905 100%)',
+    border: 'rgba(253, 224, 71, 0.76)',
+    glow: 'rgba(250, 204, 21, 0.44)',
+    topGleam: 'linear-gradient(90deg, transparent, #FEF08A, transparent)',
+    ribbon: 'rgba(24, 15, 6, 0.58)',
+    ribbonText: '#FFFBEB',
+  },
+  5: {
+    grad: 'radial-gradient(110% 75% at 50% 24%, #9333EA 0%, #581C87 52%, #260D4A 100%)',
+    border: 'rgba(253, 224, 71, 0.86)',
+    glow: 'rgba(168, 85, 247, 0.54)',
+    topGleam: 'linear-gradient(90deg, #C084FC, #FEF08A, #C084FC)',
+    ribbon: 'rgba(17, 9, 34, 0.60)',
+    ribbonText: '#FAF5FF',
+  },
 };
 
 function GroupStandingsTable({ title, group, highlightTop = 2, isDoubles = false }) {
   const rows = sortGroupStandings(group);
   return (
-    <div className="rounded-2xl border border-white/15 bg-[#06152B]/88 overflow-hidden shadow-xl">
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-white/[0.04]">
-        <span className="font-display text-sm font-black text-white">{title}</span>
-        <span className="text-[10.5px] font-bold text-emerald-300">Top {highlightTop} vào Bán kết</span>
+    <div className="tmh-standings-card">
+      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10 bg-white/[0.03]">
+        <span className="font-display text-[13.5px] sm:text-sm font-black text-white tracking-tight">{title}</span>
+        <span className="text-[11px] font-extrabold text-emerald-300 shrink-0">Top {highlightTop} vào Bán kết</span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-xs">
+        <table className="w-full text-xs border-collapse">
           <thead>
-            <tr className="text-[10px] uppercase tracking-wider text-slate-400 border-b border-white/10">
-              <th className="py-2 px-3 text-left w-8">#</th>
-              <th className="py-2 px-2 text-left">{isDoubles ? 'Cặp Đôi (Cùng QG)' : 'Tay vợt'}</th>
-              <th className="py-2 px-2 text-center">Trận</th>
-              <th className="py-2 px-2 text-center">T-B</th>
-              <th className="py-2 px-2 text-center">Hiệu số</th>
-              <th className="py-2 px-3 text-right">Điểm</th>
+            <tr className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-slate-400 bg-white/[0.04] border-b border-white/10">
+              <th className="py-2.5 pl-4 pr-2 text-left w-10">#</th>
+              <th className="py-2.5 px-2 text-left">{isDoubles ? 'Cặp Đôi (Cùng QG)' : 'Tay vợt'}</th>
+              <th className="py-2.5 px-2 text-center w-12">Trận</th>
+              <th className="py-2.5 px-2 text-center w-14">T-B</th>
+              <th className="py-2.5 px-2 text-center w-16">Hiệu số</th>
+              <th className="py-2.5 pl-2 pr-4 text-right w-14">Điểm</th>
             </tr>
           </thead>
           <tbody>
@@ -143,34 +186,40 @@ function GroupStandingsTable({ title, group, highlightTop = 2, isDoubles = false
               return (
                 <tr
                   key={r.id}
-                  className={`border-b border-white/[0.06] last:border-b-0 ${
-                    r.isUser ? 'bg-emerald-400/15' : ''
+                  className={`border-b border-white/[0.06] last:border-b-0 transition-colors ${
+                    r.isUser ? 'tmh-standings-user-row' : 'hover:bg-white/[0.025]'
                   }`}
                 >
-                  <td className="py-2.5 px-3 font-mono font-black">
-                    <span
-                      className={`inline-flex w-5 h-5 rounded-md items-center justify-center text-[11px] ${
-                        q ? 'bg-emerald-400/25 text-emerald-300' : 'bg-white/10 text-slate-400'
-                      }`}
-                    >
-                      {rank}
-                    </span>
+                  <td className="py-2.5 pl-4 pr-2 font-mono">
+                    <span className={`tmh-rank-badge ${q ? 'is-qualify' : 'is-out'}`}>{rank}</span>
                   </td>
                   <td className="py-2.5 px-2 font-bold text-white whitespace-nowrap">
-                    <span className="mr-1.5">{r.flag}</span>
-                    <span className={r.isUser ? 'text-emerald-300 font-black' : ''}>
-                      {isDoubles && r.partnerName ? `${r.name} / ${r.partnerName}` : r.name}
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="text-sm leading-none">{r.flag}</span>
+                      <span className={r.isUser ? 'text-emerald-300 font-black' : 'text-slate-100'}>
+                        {isDoubles && r.partnerName ? `${r.name} / ${r.partnerName}` : r.name}
+                      </span>
+                      {r.isUser && (
+                        <span className="inline-flex items-center rounded-md bg-emerald-400/22 border border-emerald-300/35 px-1.5 py-0.5 text-[9.5px] leading-none text-emerald-200 font-black tracking-wider">
+                          BẠN
+                        </span>
+                      )}
                     </span>
-                    {r.isUser && <span className="ml-1.5 text-[10px] rounded bg-emerald-400/25 px-1.5 py-0.5 text-emerald-200 font-black">BẠN</span>}
                   </td>
-                  <td className="py-2.5 px-2 text-center font-mono text-slate-300">{r.played}</td>
-                  <td className="py-2.5 px-2 text-center font-mono text-slate-200">
+                  <td className="py-2.5 px-2 text-center font-mono tabular-nums text-slate-300">{r.played}</td>
+                  <td className="py-2.5 px-2 text-center font-mono tabular-nums text-slate-200">
                     {r.wins}-{r.losses}
                   </td>
-                  <td className={`py-2.5 px-2 text-center font-mono font-bold ${diff > 0 ? 'text-emerald-300' : diff < 0 ? 'text-rose-300' : 'text-slate-400'}`}>
+                  <td
+                    className={`py-2.5 px-2 text-center font-mono tabular-nums font-bold ${
+                      diff > 0 ? 'text-emerald-300' : diff < 0 ? 'text-rose-300' : 'text-slate-400'
+                    }`}
+                  >
                     {diff > 0 ? `+${diff}` : diff}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono font-black text-amber-300">{r.pts}</td>
+                  <td className="py-2.5 pl-2 pr-4 text-right font-mono tabular-nums font-black text-amber-300 text-[13px]">
+                    {r.pts}
+                  </td>
                 </tr>
               );
             })}
@@ -254,34 +303,34 @@ export default function TournamentScreen({
     const tourHistory = (tourStore.history || []).filter((h) => h.tournamentId === t.id);
 
     return (
-      <div className="w-full max-w-5xl mx-auto flex flex-col gap-4 pb-6">
+      <div className="tmh-shell">
         {/* Top Tournament Hub Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[#06152B]/85 backdrop-blur-md px-4 py-3 shadow-xl">
+        <div className="tmh-topbar">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => onFocusTournament?.(null)}
-              className="rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 px-3 py-2 text-xs font-extrabold text-white cursor-pointer shrink-0"
+              className="tmh-back-btn shrink-0"
             >
               ← Chọn giải khác
             </button>
             <TournamentCrest t={t} compact />
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black tracking-[0.14em] uppercase px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-black tracking-[0.14em] uppercase px-2.5 py-0.5 rounded-full bg-amber-400/18 text-amber-300 border border-amber-400/38">
                   {t.flag} {t.tier}
                 </span>
-                <span className="text-[11px] font-bold text-slate-300 hidden sm:inline">
+                <span className="text-[11px] font-bold text-slate-300/85 hidden sm:inline">
                   Vòng bảng {t.groupMatches} trận → Bán kết → Chung kết
                 </span>
               </div>
-              <h2 className="font-display text-lg sm:text-xl font-black text-white truncate mt-0.5">
+              <h2 className="font-display text-base sm:text-xl font-black text-white truncate mt-0.5 tracking-tight">
                 {t.name} · {t.viName}
               </h2>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-xl bg-black/40 border border-white/15 p-1">
+          <div className="tmh-tab-group">
             {[
               ['bracket', '⚔️ Sơ đồ & Trận đấu'],
               ['standings', '📊 Bảng xếp hạng'],
@@ -291,9 +340,7 @@ export default function TournamentScreen({
                 key={id}
                 type="button"
                 onClick={() => setHubTab(id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-extrabold transition-colors cursor-pointer ${
-                  hubTab === id ? 'bg-amber-400 text-slate-950 shadow' : 'text-slate-200 hover:text-white'
-                }`}
+                className={`tmh-tab-btn ${hubTab === id ? 'is-active' : ''}`}
               >
                 {lbl}
               </button>
@@ -303,46 +350,61 @@ export default function TournamentScreen({
 
         {/* TAB 1: NEXT MATCH + KNOCKOUT BRACKET */}
         {hubTab === 'bracket' && run && (
-          <div className="grid lg:grid-cols-[1.15fr_0.85fr] gap-4">
-            {/* Next Match Hero Card */}
-            <div className="rounded-2xl border-2 border-amber-300/45 bg-gradient-to-br from-[#0B254B]/95 to-[#061326]/95 p-5 shadow-2xl flex flex-col justify-between">
+          <div className="grid lg:grid-cols-[1.22fr_0.78fr] gap-4 items-start">
+            {/* Main Left Hero Match Card */}
+            <div className="tmh-hero-card">
               <div>
+                {/* Top Pills Row */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="rounded-full bg-emerald-400/20 border border-emerald-400/45 px-3 py-1 text-xs font-black text-emerald-300">
+                    <span className="tmh-round-pill">
                       {nextMatch ? nextMatch.roundLabel : 'Giải đấu đã kết thúc'}
                     </span>
-                    <div className="inline-flex rounded-full bg-black/45 border border-white/15 p-0.5 text-[11px] font-extrabold">
+                    <div className="tmh-mode-toggle">
                       <button
                         type="button"
                         onClick={() => onSelectMatchType?.('singles')}
-                        className={`rounded-full px-2.5 py-0.5 cursor-pointer transition-colors ${!isDoubles ? 'bg-emerald-400 text-slate-950' : 'text-slate-300 hover:text-white'}`}
+                        className={`rounded-full px-2.5 py-1 cursor-pointer transition-all ${
+                          !isDoubles
+                            ? 'bg-emerald-400 text-slate-950 shadow-[0_0_12px_rgba(52,211,153,0.45)]'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
                       >
                         Đơn 1v1
                       </button>
                       <button
                         type="button"
                         onClick={() => onSelectMatchType?.('doubles')}
-                        className={`rounded-full px-2.5 py-0.5 cursor-pointer transition-colors ${isDoubles ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:text-white'}`}
+                        className={`rounded-full px-2.5 py-1 cursor-pointer transition-all ${
+                          isDoubles
+                            ? 'bg-sky-400 text-slate-950 shadow-[0_0_12px_rgba(56,189,248,0.45)]'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
                       >
                         Đôi 2v2
                       </button>
                     </div>
                   </div>
-                  <span className="text-xs font-bold text-amber-300 tabular-nums">
+                  <span className="text-xs font-extrabold text-amber-300 tabular-nums tracking-tight">
                     Thành tích giải: {run.userWins}T - {run.userLosses}B
                   </span>
                 </div>
 
+                {/* Central Matchup VS Box */}
                 {nextMatch && (
-                  <div className="mt-5 rounded-2xl border border-white/15 bg-black/35 p-5 text-center">
-                    <div className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-sky-300 mb-3">
-                      📍 {t.venue} · {t.city} {isDoubles ? '· ĐÔI NAM CÙNG QUỐC GIA' : ''}
+                  <div className="tmh-vs-box text-center">
+                    <div className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.12em] sm:tracking-[0.16em] text-cyan-200/90 mb-3.5 text-center leading-snug">
+                      <span aria-hidden="true" className="mr-1">📍</span>
+                      <span>
+                        {t.venue} · {t.city} {isDoubles ? '· ĐÔI NAM CÙNG QUỐC GIA' : ''}
+                      </span>
                     </div>
-                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-                      <div className="flex flex-col items-center min-w-0">
-                        <span className="text-3xl leading-none">🇻🇳</span>
-                        <span className="font-display text-base sm:text-lg font-black text-emerald-300 mt-1.5 truncate max-w-full">
+
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
+                      {/* Player Side */}
+                      <div className="flex flex-col items-center min-w-0 px-1">
+                        <span className="tmh-flag-badge">🇻🇳</span>
+                        <span className="font-display text-base sm:text-lg font-black text-emerald-300 mt-2 truncate max-w-full drop-shadow-[0_2px_8px_rgba(16,185,129,0.28)]">
                           {run.playerName}
                         </span>
                         {isDoubles && nextMatch.userPartner && (
@@ -350,14 +412,22 @@ export default function TournamentScreen({
                             &amp; {nextMatch.userPartner.name}
                           </span>
                         )}
-                        <span className="text-[10.5px] font-bold text-slate-400 mt-0.5">
+                        <span className="text-[11px] font-bold text-slate-300/80 mt-0.5">
                           {isDoubles ? 'VIE · Cặp đôi của bạn' : 'VIE · Bạn'}
                         </span>
                       </div>
-                      <div className="font-display text-2xl sm:text-3xl font-black italic text-amber-300 px-2">VS</div>
-                      <div className="flex flex-col items-center min-w-0">
-                        <span className="text-3xl leading-none">{nextMatch.opponent.flag}</span>
-                        <span className="font-display text-base sm:text-lg font-black text-white mt-1.5 truncate max-w-full">
+
+                      {/* Electrified VS Centerpiece */}
+                      <div className="tmh-vs-emblem" aria-label="đối đầu">
+                        <span className="tmh-vs-burst" aria-hidden="true" />
+                        <span className="tmh-vs-slash" aria-hidden="true" />
+                        <span className="tmh-vs-text font-display">VS</span>
+                      </div>
+
+                      {/* Opponent Side */}
+                      <div className="flex flex-col items-center min-w-0 px-1">
+                        <span className="tmh-flag-badge">{nextMatch.opponent.flag}</span>
+                        <span className="font-display text-base sm:text-lg font-black text-white mt-2 truncate max-w-full drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">
                           {nextMatch.opponent.name}
                         </span>
                         {isDoubles && nextMatch.opponentPartner && (
@@ -365,7 +435,7 @@ export default function TournamentScreen({
                             &amp; {nextMatch.opponentPartner.name}
                           </span>
                         )}
-                        <span className="text-[10.5px] font-bold text-slate-400 mt-0.5">
+                        <span className="text-[11px] font-bold text-slate-300/80 mt-0.5">
                           {nextMatch.opponent.country} · {isDoubles ? 'Đôi nam · ' : ''}{t.bot.name}
                         </span>
                       </div>
@@ -373,48 +443,55 @@ export default function TournamentScreen({
                   </div>
                 )}
 
-                {/* Prize Pool Preview */}
-                <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
-                  <div className="rounded-xl bg-amber-400/12 border border-amber-400/30 py-2 px-1">
-                    <div className="font-black text-amber-300">🥇 Vô địch</div>
-                    <div className="text-[11px] text-white font-bold mt-0.5">+{fmt(t.prizePool.champion)} xu · +{t.starReward.champion} ★</div>
+                {/* 3 Dark Frosted Glass Prize Pills */}
+                <div className="mt-4 grid grid-cols-3 gap-2.5 text-xs">
+                  <div className="tmh-prize-pill is-gold">
+                    <div className="font-black text-amber-300 text-[12px]">🥇 Vô địch</div>
+                    <div className="text-[11px] text-slate-100 font-extrabold mt-0.5 tabular-nums">
+                      +{fmt(t.prizePool.champion)} xu · +{t.starReward.champion} <span className="text-amber-300">★</span>
+                    </div>
                   </div>
-                  <div className="rounded-xl bg-slate-300/12 border border-slate-300/25 py-2 px-1">
-                    <div className="font-black text-slate-200">🥈 Á quân</div>
-                    <div className="text-[11px] text-white font-bold mt-0.5">+{fmt(t.prizePool.runnerUp)} xu · +{t.starReward.runnerUp} ★</div>
+                  <div className="tmh-prize-pill is-silver">
+                    <div className="font-black text-slate-200 text-[12px]">🥈 Á quân</div>
+                    <div className="text-[11px] text-slate-100 font-extrabold mt-0.5 tabular-nums">
+                      +{fmt(t.prizePool.runnerUp)} xu · +{t.starReward.runnerUp} <span className="text-amber-300">★</span>
+                    </div>
                   </div>
-                  <div className="rounded-xl bg-orange-400/12 border border-orange-400/25 py-2 px-1">
-                    <div className="font-black text-orange-200">🥉 Bán kết</div>
-                    <div className="text-[11px] text-white font-bold mt-0.5">+{fmt(t.prizePool.semifinal)} xu · +{t.starReward.semifinal} ★</div>
+                  <div className="tmh-prize-pill is-bronze">
+                    <div className="font-black text-orange-200 text-[12px]">🥉 Bán kết</div>
+                    <div className="text-[11px] text-slate-100 font-extrabold mt-0.5 tabular-nums">
+                      +{fmt(t.prizePool.semifinal)} xu · +{t.starReward.semifinal} <span className="text-amber-300">★</span>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="mt-5 space-y-2.5">
+              {/* Primary CTA & Utility Footer */}
+              <div className="mt-5 space-y-3">
                 {nextMatch && (
                   <button
                     type="button"
                     onClick={() => onPlayNextTournamentMatch?.(t, run, nextMatch)}
-                    className="tour-play-cta is-ready w-full"
+                    className="tmh-play-cta"
                   >
                     <span className="flex items-center gap-2.5">
-                      <span className="font-display text-xl font-black tracking-wide">VÀO TRẬN NGAY</span>
+                      <span className="font-display text-lg sm:text-xl font-black tracking-wide">VÀO TRẬN NGAY</span>
                       <span className="text-xl leading-none">🏸</span>
                     </span>
-                    <span className="text-[11px] font-extrabold opacity-90">
+                    <span className="text-[11.5px] font-extrabold text-emerald-950/85">
                       {nextMatch.roundLabel} · {matchType === 'doubles' ? 'Đánh Đôi 2v2' : 'Đánh Đơn 1v1'} · {FORMATS[format]?.label}
                     </span>
                   </button>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300/80 pt-1">
-                  <span>💾 Tiến trình giải được tự động lưu — bạn có thể dừng và quay lại bất cứ lúc nào.</span>
-                  <div className="flex items-center gap-3 shrink-0">
+                <div className="flex flex-col gap-1.5 text-[11px] text-slate-300/80 pt-0.5">
+                  <div>💾 Tiến trình giải được tự động lưu — bạn có thể dừng và quay lại bất cứ lúc nào.</div>
+                  <div className="flex flex-wrap items-center gap-4">
                     {onPreviewAwards && (
                       <button
                         type="button"
                         onClick={() => onPreviewAwards(t)}
-                        className="text-amber-300 hover:text-amber-200 font-extrabold underline cursor-pointer"
+                        className="text-amber-300 hover:text-amber-200 font-extrabold underline underline-offset-2 cursor-pointer transition-colors"
                       >
                         🏆 Xem thử lễ trao giải
                       </button>
@@ -422,7 +499,7 @@ export default function TournamentScreen({
                     <button
                       type="button"
                       onClick={() => onResetTournamentRun?.(t.id)}
-                      className="text-rose-300 hover:text-rose-200 font-bold underline cursor-pointer"
+                      className="text-rose-300 hover:text-rose-200 font-bold underline underline-offset-2 cursor-pointer transition-colors"
                     >
                       Làm mới giải
                     </button>
@@ -431,48 +508,52 @@ export default function TournamentScreen({
               </div>
             </div>
 
-            {/* Right Column: Group Progress + Knockout Bracket */}
+            {/* Right Column: Group Schedule + Knockout Bracket */}
             <div className="space-y-4">
-              {/* Group Schedule */}
-              <div className="rounded-2xl border border-white/15 bg-[#06152B]/88 p-4 shadow-xl">
-                <div className="text-xs font-black uppercase tracking-wider text-sky-300 mb-2.5">
-                  Lịch thi đấu Vòng bảng ({run.userSchedule.filter((x) => x.played).length}/{run.groupMatches})
+              {/* Group Schedule Card */}
+              <div className="tmh-side-card p-4">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <h3 className="text-[11.5px] font-black uppercase tracking-[0.08em] text-slate-200">
+                    Lịch thi đấu Vòng bảng ({run.userSchedule.filter((x) => x.played).length}/{run.groupMatches})
+                  </h3>
                 </div>
-                <div className="space-y-1.5">
-                  {run.userSchedule.map((m) => (
-                    <div
-                      key={m.round}
-                      className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs border ${
-                        m.played
-                          ? m.won
-                            ? 'bg-emerald-400/12 border-emerald-400/30'
-                            : 'bg-rose-400/12 border-rose-400/30'
-                          : run.phase === 'group' && run.roundIndex + 1 === m.round
-                            ? 'bg-amber-400/15 border-amber-400/45'
-                            : 'bg-white/[0.03] border-white/10 opacity-75'
-                      }`}
-                    >
-                      <span className="font-bold text-white truncate">
-                        Trận {m.round}: {m.oppFlag} {isDoubles && m.oppPartnerName ? `${m.oppName} / ${m.oppPartnerName}` : m.oppName}
-                      </span>
-                      {m.played ? (
-                        <span className={`font-mono font-black shrink-0 ml-2 ${m.won ? 'text-emerald-300' : 'text-rose-300'}`}>
-                          {m.won ? 'THẮNG' : 'THUA'} ({m.scoreText})
+                <div className="space-y-2">
+                  {run.userSchedule.map((m) => {
+                    const isNext = !m.played && run.phase === 'group' && run.roundIndex + 1 === m.round;
+                    const rowStateCls = m.played
+                      ? m.won
+                        ? 'is-won'
+                        : 'is-lost'
+                      : isNext
+                        ? 'is-next'
+                        : 'is-wait';
+                    return (
+                      <div key={m.round} className={`tmh-sched-row ${rowStateCls}`}>
+                        <span className="font-bold text-slate-100 truncate">
+                          <span className="text-slate-300/85 font-extrabold mr-1">Trận {m.round}:</span>
+                          <span className="mr-1">{m.oppFlag}</span>
+                          <span>{isDoubles && m.oppPartnerName ? `${m.oppName} / ${m.oppPartnerName}` : m.oppName}</span>
                         </span>
-                      ) : run.phase === 'group' && run.roundIndex + 1 === m.round ? (
-                        <span className="text-[10.5px] font-black text-amber-300 shrink-0 ml-2">▶ TIẾP THEO</span>
-                      ) : (
-                        <span className="text-[10.5px] text-slate-400 shrink-0 ml-2">Chờ đấu</span>
-                      )}
-                    </div>
-                  ))}
+                        {m.played ? (
+                          <span className={`font-mono font-black text-[11px] shrink-0 ${m.won ? 'text-emerald-300' : 'text-rose-300'}`}>
+                            {m.won ? 'THẮNG' : 'THUA'} ({m.scoreText})
+                          </span>
+                        ) : isNext ? (
+                          <span className="tmh-next-badge">▶ TIẾP THEO</span>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-slate-400 shrink-0">Chờ đấu</span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Knockout Bracket Card */}
-              <div className="rounded-2xl border border-white/15 bg-[#06152B]/88 p-4 shadow-xl">
-                <div className="text-xs font-black uppercase tracking-wider text-amber-300 mb-2.5">
-                  🏆 Nhánh Vòng Loại Trực Tiếp
+              <div className="tmh-side-card p-4">
+                <div className="text-[11.5px] font-black uppercase tracking-[0.08em] text-amber-300 mb-2.5 flex items-center gap-1.5">
+                  <span>🏆</span>
+                  <span>Nhánh Vòng Loại Trực Tiếp</span>
                 </div>
                 {run.bracket ? (
                   <div className="space-y-2 text-xs">
@@ -481,7 +562,7 @@ export default function TournamentScreen({
                       ['Bán kết 2', run.bracket.sf2],
                       ['🏆 Chung kết', run.bracket.final],
                     ].map(([label, m]) => (
-                      <div key={label} className="rounded-xl border border-white/12 bg-black/30 px-3 py-2">
+                      <div key={label} className="rounded-xl border border-white/10 bg-black/35 px-3 py-2.5">
                         <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">{label}</div>
                         {m ? (
                           <div className="flex items-center justify-between gap-2 font-bold">
@@ -500,14 +581,16 @@ export default function TournamentScreen({
                     ))}
                   </div>
                 ) : (
-                  <div className="text-xs text-slate-400 leading-relaxed">
-                    Hoàn thành {run.groupMatches} trận vòng bảng và xếp <strong className="text-emerald-300">Top 2 Bảng A</strong> để giành vé vào <strong className="text-white">Bán kết</strong> & <strong className="text-amber-300">Chung kết</strong>!
-                  </div>
+                  <p className="text-xs text-slate-300/85 leading-relaxed m-0">
+                    Hoàn thành {run.groupMatches} trận vòng bảng và xếp{' '}
+                    <strong className="text-emerald-300 font-extrabold">Top 2 Bảng A</strong> để giành vé vào{' '}
+                    <strong className="text-white font-extrabold">Bán kết &amp; Chung kết</strong>.
+                  </p>
                 )}
               </div>
             </div>
 
-            {/* Live Group A & Group B Standings directly visible inside the main Tournament screen! */}
+            {/* Live Group A & Group B Standings directly visible inside the main Tournament screen */}
             <div className="lg:col-span-2 grid md:grid-cols-2 gap-4">
               <GroupStandingsTable title="Bảng A (Bảng đấu của bạn)" group={run.groupA} highlightTop={2} isDoubles={isDoubles} />
               <GroupStandingsTable title="Bảng B (Bảng đấu còn lại)" group={run.groupB} highlightTop={2} isDoubles={isDoubles} />
@@ -525,10 +608,10 @@ export default function TournamentScreen({
 
         {/* TAB 3: TOURNAMENT HISTORY */}
         {hubTab === 'history' && (
-          <div className="rounded-2xl border border-white/15 bg-[#06152B]/88 p-4 shadow-xl">
+          <div className="tmh-side-card p-4 sm:p-5">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display text-base font-black text-white">Lịch sử tham dự {t.name}</h3>
-              <span className="text-xs text-slate-400">{tourHistory.length} lần tham dự</span>
+              <span className="text-xs font-bold text-slate-400">{tourHistory.length} lần tham dự</span>
             </div>
             {tourHistory.length === 0 ? (
               <div className="py-10 text-center text-sm text-slate-400">
@@ -581,8 +664,8 @@ export default function TournamentScreen({
           className="tour-arrow tour-arrow-left"
           aria-label="Giải trước"
         >
-          <svg viewBox="0 0 24 24" className="w-7 h-7 sm:w-8 sm:h-8" fill="currentColor">
-            <path d="M16 4 L6 12 L16 20 Z" />
+          <svg viewBox="0 0 24 24" className="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M15 5 L8 12 L15 19" />
           </svg>
         </button>
 
@@ -608,9 +691,20 @@ export default function TournamentScreen({
                 className={`tour-poster ${isCenter ? 'is-center' : offset < 0 ? 'is-left' : 'is-right'} ${
                   st.unlocked ? 'is-unlocked' : 'is-locked'
                 }`}
-                style={{ '--poster-bg': theme.grad, '--ribbon-bg': theme.ribbon, '--ribbon-ink': theme.ribbonText }}
+                style={{
+                  '--poster-bg': theme.grad,
+                  '--poster-border': theme.border,
+                  '--poster-glow': theme.glow,
+                  '--ribbon-bg': theme.ribbon,
+                  '--ribbon-ink': theme.ribbonText,
+                }}
               >
                 <div className="tour-poster-rays" aria-hidden="true" />
+                <div
+                  className="pointer-events-none absolute top-0 left-6 right-6 h-[2.5px] z-[3] opacity-95"
+                  style={{ background: theme.topGleam }}
+                  aria-hidden="true"
+                />
 
                 {/* Top tier badge + Star progress */}
                 <div className="relative z-[2] flex items-center justify-between gap-2 px-3.5 pt-3">
@@ -776,8 +870,8 @@ export default function TournamentScreen({
           className="tour-arrow tour-arrow-right"
           aria-label="Giải tiếp theo"
         >
-          <svg viewBox="0 0 24 24" className="w-7 h-7 sm:w-8 sm:h-8" fill="currentColor">
-            <path d="M8 4 L18 12 L8 20 Z" />
+          <svg viewBox="0 0 24 24" className="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 5 L16 12 L9 19" />
           </svg>
         </button>
       </div>

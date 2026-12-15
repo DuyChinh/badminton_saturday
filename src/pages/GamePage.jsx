@@ -10,6 +10,8 @@ import IdentityGate from '../components/game/IdentityGate';
 import ShopPanel, { GearArt } from '../components/game/ShopPanel';
 import ArenaScreen from '../components/game/ArenaScreen';
 import TournamentScreen from '../components/game/TournamentScreen';
+import PracticeScreen from '../components/game/PracticeScreen';
+import OnlineLobbyScreen from '../components/game/OnlineLobbyScreen';
 import TournamentAwardsModal from '../components/game/TournamentAwardsModal';
 import AthleteStage from '../components/game/AthleteStage';
 import HowToPlayContent from '../components/game/HowToPlayContent';
@@ -38,13 +40,6 @@ import { connectGame, closeGame } from '../game/net';
 import { tierOf } from '../game/ranks';
 import { lookOf } from '../game/gearUtil';
 
-const STATUS_LABEL = {
-  idle: 'Sẵn sàng',
-  queue: 'Đang tìm trận',
-  match: 'Đang thi đấu',
-  bot: 'Đang đấu máy',
-  room: 'Đang chờ trong phòng',
-};
 const FORMAT_ORDER = ['quick', 'standard', 'bo3'];
 const FORMAT_SHORT = { quick: '11 điểm', standard: '21 điểm', bo3: 'BO3 · 11đ' };
 const FORMAT_BADGE = { quick: '11', standard: '21', bo3: 'BO3' };
@@ -954,6 +949,10 @@ export default function GamePage() {
     : { name: profile?.nickname || user?.name || user?.username || 'Khách', avatarUrl: user?.avatarUrl, rating: profile?.rating, country: 'VIE', flag: '🇻🇳' };
 
   const onlineById = new Map(others.map((p) => [p.userId, p]));
+  const boardById = useMemo(
+    () => new Map((board || []).map((r) => [String(r.memberId || r._id || ''), r])),
+    [board]
+  );
   const invitees = clubNames
     .filter((m) => m.id && m.id !== myId)
     .filter((m) => !inviteFilter.trim() || m.name.toLowerCase().includes(inviteFilter.trim().toLowerCase()))
@@ -1009,6 +1008,7 @@ export default function GamePage() {
         guestToken={guestPlayer?.token}
         gear={shop?.equipped ? { stats: gearStats, ids: shop.equipped } : null}
         catalog={catalog}
+        owned={shop?.owned}
         caps={shop?.caps}
         rewards={shop ? { botCoins: shop.botCoins, onlineCoins: shop.onlineCoins } : null}
         coins={shop?.coins ?? 0}
@@ -1589,164 +1589,21 @@ export default function GamePage() {
           title="Tập luyện"
           subtitle="Chọn tự do 1 trong 5 cấp độ khó để rèn kỹ thuật đập cầu, phông cầu và đánh đôi cùng Bot"
           icon={HUB_ICONS.bot}
-          maxWidth="max-w-5xl"
+          maxWidth="max-w-6xl"
           {...screenNavProps}
         >
-          {/* Mode, Partner Level & Format Controls */}
-          <div className="rounded-2xl border border-white/15 bg-[#06152B]/85 backdrop-blur-md p-4 shadow-xl space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300">Chế độ:</span>
-                <div className="inline-flex rounded-xl bg-black/45 border border-white/15 p-1 text-xs font-extrabold">
-                  <button
-                    type="button"
-                    onClick={() => selectMatchType('singles')}
-                    className={`rounded-lg px-3 py-1.5 cursor-pointer transition-colors ${
-                      matchType !== 'doubles' ? 'bg-emerald-400 text-slate-950 shadow' : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    🏸 Đánh Đơn (1v1)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => selectMatchType('doubles')}
-                    className={`rounded-lg px-3 py-1.5 cursor-pointer transition-colors ${
-                      matchType === 'doubles' ? 'bg-sky-400 text-slate-950 shadow' : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    👥 Đánh Đôi (2v2 · Cùng QG)
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => startTraining()}
-                className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-extrabold text-emerald-200 transition-colors cursor-pointer"
-              >
-                🎓 Sân tập cơ bản cùng HLV →
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 border-t border-white/10">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300 mr-1">Thể thức:</span>
-                {FORMAT_ORDER.map((fid) => (
-                  <button
-                    key={fid}
-                    type="button"
-                    onClick={() => setFormat(fid)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-bold border transition-colors cursor-pointer ${
-                      format === fid
-                        ? 'bg-amber-400 text-slate-950 border-amber-300'
-                        : 'bg-white/5 text-slate-300 border-white/15 hover:text-white'
-                    }`}
-                  >
-                    {FORMATS[fid].label}
-                  </button>
-                ))}
-              </div>
-
-              {matchType === 'doubles' && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300 mr-1">🤝 Bot đồng đội:</span>
-                  {[
-                    [0, 'Cùng cấp đối thủ'],
-                    [1, 'Cấp 1'],
-                    [2, 'Cấp 2'],
-                    [3, 'Cấp 3'],
-                    [4, 'Cấp 4'],
-                    [5, 'Cấp 5'],
-                  ].map(([lv, lbl]) => (
-                    <button
-                      key={lv}
-                      type="button"
-                      onClick={() => setPartnerBotLevel(lv)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-bold border transition-colors cursor-pointer ${
-                        partnerBotLevel === lv
-                          ? 'bg-sky-400 text-slate-950 border-sky-300'
-                          : 'bg-white/5 text-slate-300 border-white/15 hover:text-white'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 5 Bot Difficulty Cards — All Unlocked for Free Practice */}
-          <div className="mt-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {BOT_LEVELS.map((lv) => {
-              const winsCount = Number(profile?.botWins?.[lv.id - 1] || 0);
-              const coinReward = shop?.botCoins?.[lv.id - 1];
-              const tourRef = tournamentByLevel(lv.id);
-              return (
-                <article
-                  key={lv.id}
-                  onClick={() => startPracticeBot(lv.id, matchType)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      startPracticeBot(lv.id, matchType);
-                    }
-                  }}
-                  className="group rounded-2xl border border-white/15 bg-gradient-to-br from-[#0A203E]/95 to-[#061224]/95 hover:border-emerald-400/60 p-4 shadow-xl transition-all hover:-translate-y-0.5 cursor-pointer flex flex-col justify-between"
-                  style={{ boxShadow: `inset 0 1px 0 rgba(255,255,255,0.08)` }}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="rounded-full px-2.5 py-0.5 text-[10.5px] font-black uppercase tracking-wider text-slate-950"
-                        style={{ backgroundColor: lv.color }}
-                      >
-                        Độ khó {lv.id} / 5
-                      </span>
-                      <span className="text-amber-300 text-xs tracking-widest" aria-label={`${lv.id} sao`}>
-                        {'★'.repeat(lv.id)}
-                        <span className="text-white/20">{'★'.repeat(5 - lv.id)}</span>
-                      </span>
-                    </div>
-
-                    <h3 className="font-display text-lg font-black text-white mt-2.5 group-hover:text-emerald-300 transition-colors">
-                      {lv.name}
-                    </h3>
-                    <p className="text-xs text-slate-300/85 mt-1 leading-relaxed">{lv.desc}</p>
-
-                    <div className="mt-2.5 flex flex-wrap gap-1">
-                      {(tourRef?.roster || []).slice(0, 3).map((p) => (
-                        <span
-                          key={p.name}
-                          className="rounded-md bg-white/[0.06] border border-white/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-200"
-                        >
-                          {p.flag} {p.name}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between gap-2">
-                    <div className="text-[11px] font-bold text-slate-300">
-                      {winsCount > 0 ? (
-                        <span className="text-emerald-300">✓ Đã thắng {winsCount} lần</span>
-                      ) : (
-                        <span className="text-slate-400">Chưa thắng</span>
-                      )}
-                      {coinReward != null && (
-                        <span className="ml-2 text-amber-300 font-mono">+{coinReward} xu</span>
-                      )}
-                    </div>
-                    <span className="rounded-lg bg-emerald-400 group-hover:bg-emerald-300 text-slate-950 px-3 py-1.5 text-xs font-black shadow">
-                      Đấu tập →
-                    </span>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+          <PracticeScreen
+            matchType={matchType}
+            format={format}
+            partnerBotLevel={partnerBotLevel}
+            profile={profile}
+            botCoins={shop?.botCoins}
+            onSelectMatchType={selectMatchType}
+            onSelectFormat={setFormat}
+            onSelectPartnerBotLevel={setPartnerBotLevel}
+            onStartPracticeBot={startPracticeBot}
+            onStartBasicTraining={() => startTraining()}
+          />
         </ArenaScreen>
       )}
 
@@ -1774,292 +1631,46 @@ export default function GamePage() {
           title="Đấu Online & Phòng riêng"
           subtitle="Tìm trận xếp hạng ELO, tạo phòng giao hữu hoặc thách đấu thành viên CLB"
           icon={HUB_ICONS.online}
-          maxWidth="max-w-4xl"
+          maxWidth="max-w-6xl"
+          fullStage
           {...screenNavProps}
         >
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <span className="text-xs font-bold text-muted">
-              {lobby.players.length} người online{lobby.matches > 0 ? ` · ${lobby.matches} trận đang diễn ra` : ''}
-            </span>
-            <span
-              className={`text-[11px] font-bold rounded-full px-2.5 py-1 ${
-                conn === 'on' ? 'bg-primary/15 text-primary' : conn === 'off' ? 'bg-surface text-muted' : 'bg-warn/15 text-warn'
-              }`}
-            >
-              {conn === 'on' ? '● Đã kết nối' : conn === 'off' ? 'Cần có tên' : conn === 'error' ? 'Lỗi kết nối' : 'Đang kết nối…'}
-            </span>
-          </div>
-
-          {!hasPlayer ? (
-            <div className="flex flex-col items-center justify-center text-center rounded-2xl bg-surface p-6">
-              <div className="text-4xl mb-2">🏸</div>
-              <div className="font-bold text-main">Đăng nhập hoặc đặt tên để đấu online</div>
-              <p className="text-sm text-muted mt-1">Tìm trận xếp hạng, thách đấu bạn bè, leo từ Đồng lên Thách đấu.</p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                {!isAuthenticated && (
-                  <Link to="/login" className="btn-primary">
-                    Đăng nhập (khuyên dùng)
-                  </Link>
-                )}
-                <button type="button" onClick={() => setGate({})} className="btn-secondary cursor-pointer">
-                  Đặt tên để chơi
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              {connError && <div className="mb-3 rounded-xl bg-warn/10 border border-warn/30 px-3 py-2 text-sm text-warn">{connError}</div>}
-
-              {searching ? (
-                <div className="rounded-2xl border border-primary/40 bg-primary/10 p-4 text-center">
-                  <div className="font-bold text-main">Đang tìm đối thủ cân sức… {searchSecs}s</div>
-                  <div className="text-xs text-muted mt-0.5">
-                    {lobby.queue > 1 ? `${lobby.queue} người đang chờ ghép` : 'Mời bạn bè vào game để ghép nhanh hơn'}
-                  </div>
-                  <div className="mt-3 flex gap-2 justify-center">
-                    <button type="button" onClick={cancelFind} className="btn-secondary px-4 py-2 text-sm cursor-pointer">
-                      Huỷ tìm trận
-                    </button>
-                    {searchSecs >= 25 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          cancelFind();
-                          playBot(comfyLevel);
-                        }}
-                        className="btn-primary px-4 py-2 text-sm"
-                      >
-                        Đánh với máy trong lúc chờ
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <button type="button" onClick={findMatch} disabled={conn !== 'on'} className="btn-primary w-full py-3 text-base disabled:opacity-50">
-                  ⚔️ Tìm trận xếp hạng (1 ván · 11 điểm)
-                </button>
-              )}
-
-              {/* Private room (Singles 1v1 or Doubles 2v2 with flexible 2-4 players + auto-bot fill) */}
-              {room ? (
-                <div className="mt-4 rounded-2xl border border-sky-400/40 bg-sky-400/10 p-4">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="text-xs font-bold tracking-[0.14em] text-muted">
-                      {room.matchType === 'doubles' ? '👥 PHÒNG ĐÁNH ĐÔI 2V2' : 'PHÒNG CỦA BẠN'} · {FORMATS[room.format]?.label}
-                    </div>
-                    <span className="text-[11px] text-sky-300 font-semibold">
-                      {room.matchType === 'doubles'
-                        ? `${(room.seats || []).filter(Boolean).length}/4 người trong phòng`
-                        : 'Đang chờ người vào…'}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex items-center gap-3">
-                    <div className="font-mono text-3xl font-extrabold tracking-[0.3em] text-main select-all">{room.code}</div>
-                    <span className="relative flex w-3 h-3">
-                      <span className="absolute inset-0 rounded-full bg-sky-400 animate-ping" />
-                      <span className="relative w-3 h-3 rounded-full bg-sky-400" />
-                    </span>
-                  </div>
-
-                  {room.matchType === 'doubles' && (
-                    <div className="mt-3 space-y-2.5">
-                      <div className="grid grid-cols-2 gap-2">
-                        {[
-                          { label: 'ĐỘI A (XANH)', color: 'border-emerald-400/35 bg-emerald-500/10', seats: [0, 2] },
-                          { label: 'ĐỘI B (CAM)', color: 'border-orange-400/35 bg-orange-500/10', seats: [1, 3] },
-                        ].map((team) => (
-                          <div key={team.label} className={`rounded-xl border p-2.5 ${team.color}`}>
-                            <div className="text-[10px] font-extrabold tracking-wider text-muted mb-1.5">{team.label}</div>
-                            <div className="space-y-1.5">
-                              {team.seats.map((seatIdx) => {
-                                const p = room.seats?.[seatIdx];
-                                return p ? (
-                                  <div key={seatIdx} className="flex items-center gap-2 rounded-lg bg-black/25 px-2 py-1.5 text-xs font-bold text-main">
-                                    <Avatar src={p.avatarUrl} name={p.name} size={22} />
-                                    <span className="truncate flex-1">{p.name}{p.userId === room.host ? ' 👑' : ''}</span>
-                                  </div>
-                                ) : (
-                                  <button
-                                    key={seatIdx}
-                                    type="button"
-                                    onClick={() => swapRoomSeat(seatIdx)}
-                                    className="w-full text-left rounded-lg border border-dashed border-white/20 hover:border-sky-300/60 hover:bg-white/5 px-2 py-1.5 text-[11px] font-semibold text-muted transition-colors cursor-pointer"
-                                  >
-                                    🤖 Ghế trống (Bot Cấp {room.botLevel || 3}) · Bấm để chuyển
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      {room.host === myId && (
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className="font-bold text-muted">Cấp Bot bù chỗ trống:</span>
-                          {[1, 2, 3, 4, 5].map((lvl) => (
-                            <button
-                              key={lvl}
-                              type="button"
-                              onClick={() => setRoomBotLevel(lvl)}
-                              className={`rounded-full px-2 py-0.5 font-bold border cursor-pointer ${
-                                (room.botLevel || 3) === lvl ? 'bg-sky-400 text-slate-950 border-transparent' : 'border-border-color text-main'
-                              }`}
-                            >
-                              C{lvl}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {room.matchType === 'doubles' && room.host === myId && (
-                      <button
-                        type="button"
-                        onClick={startDoublesRoom}
-                        disabled={(room.seats || []).filter(Boolean).length < 2}
-                        className="btn-primary flex-1 py-2 text-sm disabled:opacity-45"
-                      >
-                        ▶ Bắt đầu trận 2v2
-                      </button>
-                    )}
-                    <button type="button" onClick={() => shareRoom()} className="btn-primary flex-1 py-2 text-sm">
-                      🔗 Gửi link mời
-                    </button>
-                    <button type="button" onClick={closeRoom} className="btn-secondary px-4 py-2 text-sm cursor-pointer">
-                      {room.host === myId ? 'Đóng phòng' : 'Rời phòng'}
-                    </button>
-                  </div>
-                  <div className="mt-2 text-[11px] text-muted">
-                    {room.matchType === 'doubles'
-                      ? 'Phòng Đôi 2–4 người: bấm vào ghế trống để đổi đội (2 người cùng phe đánh 2 Bot, hoặc 1+Bot vs 1+Bot, hoặc đủ 4 người). Ghế trống tự bù Bot khi bắt đầu!'
-                      : 'Giao hữu, không tính hạng. Ai mở link hoặc nhập mã trước sẽ vào đấu với bạn.'}
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-4 space-y-2">
-                  <div className="grid sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => createRoom('singles')}
-                      disabled={conn !== 'on' || !!searching}
-                      className="btn-secondary px-3 py-2 text-sm cursor-pointer disabled:opacity-50"
-                    >
-                      🏠 Tạo phòng Đơn 1v1
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => createRoom('doubles')}
-                      disabled={conn !== 'on' || !!searching}
-                      className="btn-secondary px-3 py-2 text-sm cursor-pointer disabled:opacity-50 border-sky-400/40 text-sky-300"
-                    >
-                      👥 Tạo phòng Đôi 2v2
-                    </button>
-                  </div>
-                  <form
-                    className="flex gap-1.5"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      joinRoom(roomCode);
-                    }}
-                  >
-                    <input
-                      value={roomCode}
-                      onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))}
-                      placeholder="Nhập mã phòng (5 ký tự)"
-                      className="input-field min-w-0 flex-1 py-2 font-mono tracking-[0.2em] uppercase"
-                      aria-label="Mã phòng"
-                    />
-                    <button type="submit" disabled={conn !== 'on' || roomCode.length < 5} className="btn-primary px-4 py-2 text-sm disabled:opacity-50">
-                      Vào
-                    </button>
-                  </form>
-                </div>
-              )}
-
-              {/* Online players */}
-              <div className="mt-5 text-xs font-bold tracking-[0.14em] text-muted">ĐANG ONLINE ({others.length})</div>
-              <div className="mt-2 max-h-[240px] overflow-y-auto space-y-1.5">
-                {others.length === 0 && <div className="text-sm text-muted text-center py-5">Chưa có ai khác. Rủ hội vào đánh nào!</div>}
-                {others.map((p) => (
-                  <div key={p.userId} className="flex items-center gap-3 rounded-xl bg-surface px-3 py-2">
-                    <div className="relative">
-                      <Avatar src={p.avatarUrl} name={p.name} size={34} />
-                      <span
-                        className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[var(--bg-surface)] ${
-                          p.status === 'idle' ? 'bg-emerald-400' : p.status === 'match' ? 'bg-red-400' : 'bg-yellow-400'
-                        }`}
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-main break-words leading-snug">
-                        {p.name}
-                        {p.guest && <span className="ml-1.5 rounded bg-surface-hover px-1 text-[10px] font-bold text-muted align-middle border border-border-color">Khách</span>}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <TierBadge rating={p.rating} small />
-                        <span className="text-[11px] text-muted">{STATUS_LABEL[p.status] || ''}</span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={(p.status !== 'idle' && p.status !== 'room') || !!outgoing || !!searching}
-                      onClick={() => setChallengeTarget(p)}
-                      className="rounded-lg bg-primary/15 text-primary px-3 py-1.5 text-xs font-bold hover:bg-primary/25 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      Thách đấu
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              {/* Invite club members */}
-              {invitees.length > 0 && (
-                <details className="mt-4 group">
-                  <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold tracking-[0.14em] text-muted">
-                    <span>MỜI THÀNH VIÊN CLB ({invitees.length})</span>
-                    <span className="transition-transform group-open:rotate-180">▾</span>
-                  </summary>
-                  <input value={inviteFilter} onChange={(e) => setInviteFilter(e.target.value)} placeholder="Tìm thành viên…" className="input-field mt-2 py-2 text-sm" />
-                  <div className="mt-2 max-h-[220px] overflow-y-auto space-y-1.5">
-                    {invitees.map((m) => {
-                      const on = onlineById.get(m.id);
-                      return (
-                        <div key={m.id} className="flex items-center gap-3 rounded-xl bg-surface px-3 py-1.5">
-                          <Avatar src={m.avatarUrl} name={m.name} size={28} />
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm font-semibold text-main break-words leading-snug">{m.name}</div>
-                            <div className={`text-[11px] ${on ? 'text-primary' : 'text-muted'}`}>{on ? `● ${STATUS_LABEL[on.status] || 'Online'}` : 'Offline'}</div>
-                          </div>
-                          {on ? (
-                            <button
-                              type="button"
-                              disabled={(on.status !== 'idle' && on.status !== 'room') || !!outgoing || !!searching}
-                              onClick={() => setChallengeTarget(on)}
-                              className="rounded-lg bg-primary/15 text-primary px-3 py-1.5 text-xs font-bold hover:bg-primary/25 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                            >
-                              Thách đấu
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => shareRoom(m.name)}
-                              disabled={conn !== 'on'}
-                              className="rounded-lg border border-border-color px-3 py-1.5 text-xs font-bold text-main hover:bg-surface-hover cursor-pointer disabled:opacity-40"
-                            >
-                              🔗 Gửi link
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </details>
-              )}
-            </>
-          )}
+          <OnlineLobbyScreen
+            hasPlayer={hasPlayer}
+            isAuthenticated={isAuthenticated}
+            myId={myId}
+            conn={conn}
+            connError={connError}
+            lobby={lobby}
+            others={others}
+            invitees={invitees}
+            onlineById={onlineById}
+            boardById={boardById}
+            searching={searching}
+            searchSecs={searchSecs}
+            outgoing={outgoing}
+            room={room}
+            roomCode={roomCode}
+            inviteFilter={inviteFilter}
+            comfyLevel={comfyLevel}
+            onOpenGate={() => setGate({})}
+            onFindMatch={findMatch}
+            onCancelFind={cancelFind}
+            onPlayBotWait={(lvl) => {
+              cancelFind();
+              playBot(lvl);
+            }}
+            onCreateRoom={createRoom}
+            onJoinRoom={joinRoom}
+            onRoomCodeChange={setRoomCode}
+            onSwapRoomSeat={swapRoomSeat}
+            onSetRoomBotLevel={setRoomBotLevel}
+            onStartDoublesRoom={startDoublesRoom}
+            onShareRoom={shareRoom}
+            onCloseRoom={closeRoom}
+            onChallenge={setChallengeTarget}
+            onInviteFilterChange={setInviteFilter}
+          />
         </ArenaScreen>
       )}
 
