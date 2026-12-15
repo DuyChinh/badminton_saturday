@@ -12,6 +12,7 @@ import ArenaScreen from '../components/game/ArenaScreen';
 import TournamentScreen from '../components/game/TournamentScreen';
 import PracticeScreen from '../components/game/PracticeScreen';
 import OnlineLobbyScreen from '../components/game/OnlineLobbyScreen';
+import ProfileScreen from '../components/game/ProfileScreen';
 import MatchHistoryScreen from '../components/game/MatchHistoryScreen';
 import TournamentAwardsModal from '../components/game/TournamentAwardsModal';
 import AthleteStage from '../components/game/AthleteStage';
@@ -19,7 +20,6 @@ import HowToPlayContent from '../components/game/HowToPlayContent';
 import { getGuest, registerGuest, clearGuest, guestHeaders } from '../game/guest';
 import { BOT_LEVELS } from '../game/ai';
 import {
-  TOURNAMENTS,
   MAX_TOURNAMENT_STARS,
   tournamentByLevel,
   tournamentById,
@@ -1718,126 +1718,32 @@ export default function GamePage() {
           title="Hồ sơ tay vợt"
           subtitle="Thành tích, điểm hạng, cúp giải đấu và biệt danh trên sân"
           icon={HUB_ICONS.profile}
-          maxWidth="max-w-4xl"
+          maxWidth="max-w-5xl"
+          fullStage
           {...screenNavProps}
         >
-          <div className="glass-card p-5 sm:p-6">
-          <div className="flex items-center gap-3">
-            <Avatar src={user?.avatarUrl} name={me.name} size={56} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <div className="font-bold text-main text-lg break-words leading-snug">{me.name}</div>
-                {isMember && (
-                  <button
-                    type="button"
-                    onClick={() => setNickOpen(true)}
-                    className="shrink-0 rounded-md px-2 py-0.5 text-xs font-bold text-primary hover:bg-primary/10 cursor-pointer"
-                  >
-                    ✏️ {profile?.nickname ? 'Sửa' : 'Biệt danh'}
-                  </button>
-                )}
-              </div>
-              {isMember && profile?.nickname && <div className="text-xs text-muted">{user?.name}</div>}
-              <div className="flex items-center gap-2 mt-1">
-                <TierBadge rating={profile?.rating ?? 1000} />
-                <span className="font-mono text-sm text-main font-bold">{profile?.rating ?? 1000}</span>
-              </div>
-            </div>
-            {myRank && (
-              <div className="text-right">
-                <div className="text-[10px] text-muted font-bold">HẠNG</div>
-                <div className="font-display text-2xl font-extrabold text-main">#{myRank}</div>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4">
-            <div className="flex justify-between text-xs text-muted mb-1">
-              <span>{tier.name}</span>
-              <span>{tier.next ? `còn ${tier.toNext} điểm lên ${tier.next.name}` : 'Đỉnh cao!'}</span>
-            </div>
-            <div className="h-2.5 rounded-full bg-surface overflow-hidden">
-              <div className="h-full rounded-full transition-all" style={{ width: `${tier.progress * 100}%`, background: tier.color }} />
-            </div>
-          </div>
-
-          {shop?.coins != null && (
-            <div className="mt-4 flex items-center justify-between rounded-xl border border-amber-300/30 bg-amber-300/10 px-3.5 py-2.5">
-              <span className="text-xs font-bold tracking-[0.12em] text-muted">TIỀN THƯỞNG</span>
-              <span className="inline-flex items-center gap-1.5 font-mono font-extrabold text-amber-500 dark:text-amber-300">
-                <img src={HUB_ICONS.coins} alt="" className="w-5 h-5 object-contain" draggable="false" />
-                {shop.coins.toLocaleString('vi-VN')} xu
-              </span>
-            </div>
-          )}
-
-          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-surface py-2.5">
-              <div className="font-mono font-bold text-main">{profile?.wins ?? 0}-{profile?.losses ?? 0}</div>
-              <div className="text-[10px] text-muted font-semibold">THẮNG-THUA</div>
-            </div>
-            <div className="rounded-xl bg-surface py-2.5">
-              <div className="font-mono font-bold text-main">{profile?.streak ? `🔥${profile.streak}` : '0'}</div>
-              <div className="text-[10px] text-muted font-semibold">CHUỖI THẮNG</div>
-            </div>
-            <div className="rounded-xl bg-surface py-2.5">
-              <div className="font-mono font-bold text-main">{profile?.maxSmash || '–'}</div>
-              <div className="text-[10px] text-muted font-semibold">ĐẬP KM/H</div>
-            </div>
-          </div>
-
-          {/* Tournament Trophy Cabinet inside Profile */}
-          <div className="mt-5 pt-4 border-t border-white/10">
-            <div className="flex items-center justify-between mb-2.5">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300">🏆 Thành tích Giải đấu BWF</span>
-              <span className="text-xs font-bold text-slate-300 tabular-nums">★ {totalStars} / {MAX_TOURNAMENT_STARS}</span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {TOURNAMENTS.map((t) => {
-                const st = tournamentStatus(t, { botWins: profile?.botWins, coins: shop?.coins ?? 0 });
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setModal('bots')}
-                    className={`rounded-xl border p-2.5 text-center transition-colors cursor-pointer ${
-                      st.conquered
-                        ? 'border-amber-400/40 bg-amber-400/10 hover:bg-amber-400/15'
-                        : 'border-white/10 bg-white/[0.03] opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <div className="text-xl leading-none">{st.unlocked ? t.flag : '🔒'}</div>
-                    <div className="text-[11px] font-extrabold text-white mt-1 truncate">{t.name}</div>
-                    <div className="text-[10.5px] font-bold text-amber-300 mt-0.5 tabular-nums">
-                      ★ {st.stars}/{t.maxStars}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {guestPlayer && (
-            <div className="mt-4 rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs text-muted leading-relaxed">
-              Bạn đang chơi với tên <b className="text-main">{guestPlayer.name}</b> (khách). Thành tích vẫn được lưu; <b className="text-primary">đăng nhập</b> để gắn với tài khoản CLB và không lo mất khi đổi máy.
-              <div className="mt-2.5 flex gap-2">
-                <Link to="/login" className="btn-primary px-3 py-1.5 text-xs">
-                  Đăng nhập
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setModal(null);
-                    setGate({ rename: true });
-                  }}
-                  className="btn-secondary px-3 py-1.5 text-xs cursor-pointer"
-                >
-                  Đổi tên
-                </button>
-              </div>
-            </div>
-          )}
-          </div>
+          <ProfileScreen
+            me={me}
+            user={user}
+            isMember={isMember}
+            guestPlayer={guestPlayer}
+            profile={profile}
+            myRank={myRank}
+            tier={tier}
+            coins={shop?.coins}
+            coinsIcon={HUB_ICONS.coins}
+            totalStars={totalStars}
+            tourBestStars={tourStore.bestStars}
+            onEditNickname={() => setNickOpen(true)}
+            onOpenTournament={(lvl) => {
+              setSelectedBotLevel(lvl);
+              setModal('bots');
+            }}
+            onRenameGuest={() => {
+              setModal(null);
+              setGate({ rename: true });
+            }}
+          />
         </ArenaScreen>
       )}
 

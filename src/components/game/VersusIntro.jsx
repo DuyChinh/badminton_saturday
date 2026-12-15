@@ -1,30 +1,92 @@
 import { useEffect, useState } from 'react';
 import AthleteStage from './AthleteStage';
-import { Avatar, TierBadge } from './Leaderboard';
+import { TierBadge } from './Leaderboard';
 import { GearArt } from './ShopPanel';
 import { colorDistance } from '../../game/gearUtil';
 
-// Full-screen BWF Broadcast Pre-Match Lobby:
-// - Live 3D dual athlete showcase with instant jersey switching for User & Bot
-// - Unclipped championship metallic VS emblem
-// - Stat comparison bars + explicit Ready CTA before entering the court
+// Full-screen Arena Pre-Match VS Showcase:
+// - Live 3D stadium court + dual athletes with glowing floor rings and instant jersey switching
+// - Crisp metallic VS centerpiece with golden flare
+// - Symmetrical 4-stat glass comparison dock + radiant Ready CTA
 const ROWS = [
-  { k: 'power', label: 'Lực đập', icon: '💥' },
+  { k: 'power', label: 'Lực đập', icon: '⚔️' },
   { k: 'control', label: 'Kiểm soát', icon: '🎯' },
-  { k: 'speed', label: 'Tốc độ', icon: '👟' },
-  { k: 'endurance', label: 'Bền sức', icon: '🫁' },
+  { k: 'speed', label: 'Tốc độ', icon: '⚡' },
+  { k: 'endurance', label: 'Bền sức', icon: '🔋' },
 ];
 
-function Bar({ row, a, b, ca, cb }) {
+const HEX_CLIP = 'polygon(50% 2%, 94% 25%, 94% 75%, 50% 98%, 6% 75%, 6% 25%)';
+
+function VsBadgeAvatar({ src, name, accent = '#34D399', hex = true }) {
+  const initial = (name || '?').trim().charAt(0).toUpperCase() || '?';
+  if (hex) {
+    return (
+      <div
+        className="relative shrink-0 w-11 h-11 p-[2px] flex items-center justify-center"
+        style={{
+          clipPath: HEX_CLIP,
+          background: `linear-gradient(145deg, ${accent}, #94A3B8 60%, rgba(255,255,255,0.28))`,
+          filter: `drop-shadow(0 0 8px ${accent}55)`,
+        }}
+      >
+        <div
+          className="w-full h-full flex items-center justify-center overflow-hidden"
+          style={{
+            clipPath: HEX_CLIP,
+            background: 'radial-gradient(circle at 35% 30%, #15433b 0%, #091d25 75%, #06121c 100%)',
+          }}
+        >
+          {src ? (
+            <img src={src} alt={name} className="w-full h-full object-cover" />
+          ) : (
+            <span className="font-display text-lg font-black text-emerald-300">{initial}</span>
+          )}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div
+      className="relative shrink-0 w-10 h-10 rounded-full p-[2px] flex items-center justify-center"
+      style={{
+        background: `linear-gradient(145deg, ${accent}, rgba(255,255,255,0.25))`,
+        boxShadow: `0 0 10px ${accent}44`,
+      }}
+    >
+      <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-[#0d2a2d]">
+        {src ? (
+          <img src={src} alt={name} className="w-full h-full object-cover" />
+        ) : (
+          <span className="font-display text-base font-black text-emerald-200">{initial}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StatRow({ row, a, b }) {
+  const pctA = Math.max(4, Math.min(100, a));
+  const pctB = Math.max(4, Math.min(100, b));
   return (
     <div className="vs-row">
-      <span className="vs-val" style={{ textAlign: 'left' }}>{a}</span>
-      <div className="vs-track">
-        <div className="vs-fill vs-fill-l" style={{ width: `${Math.min(50, a / 2)}%`, background: ca, opacity: a >= b ? 1 : 0.72 }} />
-        <span className="vs-label"><span aria-hidden="true">{row.icon}</span> {row.label}</span>
-        <div className="vs-fill vs-fill-r" style={{ width: `${Math.min(50, b / 2)}%`, background: cb, opacity: b >= a ? 1 : 0.72 }} />
+      <span className={`vs-val is-left ${a >= b ? 'is-lead' : ''}`}>{a}</span>
+      <div className="vs-bar-track is-left">
+        <div
+          className="vs-bar-fill is-left"
+          style={{ width: `${pctA}%`, opacity: a >= b ? 1 : 0.72 }}
+        />
       </div>
-      <span className="vs-val" style={{ textAlign: 'right' }}>{b}</span>
+      <span className="vs-label">
+        <span className="vs-label-ico" aria-hidden="true">{row.icon}</span>
+        <span>{row.label}</span>
+      </span>
+      <div className="vs-bar-track is-right">
+        <div
+          className="vs-bar-fill is-right"
+          style={{ width: `${pctB}%`, opacity: b >= a ? 1 : 0.72 }}
+        />
+      </div>
+      <span className={`vs-val is-right ${b >= a ? 'is-lead' : ''}`}>{b}</span>
     </div>
   );
 }
@@ -95,7 +157,7 @@ function JerseyPicker({
               );
             })}
           </div>
-          <div className="vs-kit-name" title={activeItem?.name}>
+          <div className="vs-kit-name" title={activeItem?.name} style={{ color: align === 'left' ? '#6EE7B7' : '#FDE68A' }}>
             {activeItem?.name || 'Áo thi đấu'}
           </div>
         </>
@@ -181,18 +243,22 @@ export default function VersusIntro({
 
   return (
     <div className="vs-root" role="dialog" aria-modal="true" aria-label="Chuẩn bị vào trận">
+      {/* Fallback stadium backdrop when WebGL is unavailable */}
       <div className="vs-bg" style={{ '--c0': colors[0], '--c1': colors[1] }} />
-      <div className="vs-grid-overlay" aria-hidden="true" />
 
-      {/* Live 3D Dual Athletes updating immediately when shirts change */}
+      {/* Full-screen 3D Stadium Court + Dual Athletes standing on glowing floor rings */}
       <div className="vs-stage">
         <AthleteStage
           count={2}
+          arena
           looks={[looks?.[0], looks?.[1]]}
           names={[me.name, opp.name]}
           colors={[colors[0], colors[1]]}
         />
       </div>
+
+      {/* Subtle cinematic vignette so side cards and bottom dock pop sharply */}
+      <div className="vs-vignette" aria-hidden="true" />
 
       {/* Top Broadcast Header */}
       <div className="vs-top">
@@ -203,7 +269,7 @@ export default function VersusIntro({
             className="vs-back-btn cursor-pointer"
             title="Quay lại sảnh (Esc)"
           >
-            ← Quay lại
+            <span aria-hidden="true">‹</span> Quay lại
           </button>
         )}
         <div className="vs-title-wrap">
@@ -219,10 +285,10 @@ export default function VersusIntro({
 
       {/* Left Broadcast Player Card + User Jersey Selector */}
       <div className="vs-side vs-side-l">
-        <div className="vs-player-card" style={{ borderColor: `${colors[0]}55` }}>
-          <div className="vs-card-bar" style={{ background: colors[0] }} />
+        <div className="vs-player-card is-left">
+          <div className="vs-card-bar" style={{ background: 'linear-gradient(90deg, #34D399, #22D3EE, transparent)' }} />
           <div className="flex items-center gap-2.5">
-            <Avatar src={me.avatarUrl} name={me.name} color={colors[0]} size={44} />
+            <VsBadgeAvatar src={me.avatarUrl} name={me.name} accent="#34D399" hex />
             <div className="min-w-0">
               <div className="vs-name">{me.flag || '🇻🇳'} {me.name}</div>
               {isDoubles && partner && (
@@ -231,11 +297,16 @@ export default function VersusIntro({
                 </div>
               )}
               {me.rating != null && (
-                <div className="vs-meta"><TierBadge rating={me.rating} small /> <span>{me.rating}</span></div>
+                <div className="vs-meta mt-0.5">
+                  <span className="inline-flex items-center rounded-full bg-black/45 border border-white/14 px-2 py-0.5">
+                    <TierBadge rating={me.rating} small />
+                  </span>
+                  <span className="font-mono font-extrabold text-slate-200">{me.rating}</span>
+                </div>
               )}
             </div>
           </div>
-          <div className="vs-total" style={{ color: colors[0] }}>
+          <div className="vs-total text-emerald-300">
             {total(stats[0])}
             <small>{isDoubles ? 'SỨC MẠNH ĐỘI' : 'SỨC MẠNH'}</small>
           </div>
@@ -245,7 +316,7 @@ export default function VersusIntro({
           title={isDoubles ? 'Áo đội bạn' : 'Chọn áo của bạn'}
           shirts={userShirts}
           selectedId={userShirtId}
-          accent={colors[0]}
+          accent="#34D399"
           align="left"
           onSelect={onSelectUserShirt}
         />
@@ -253,8 +324,8 @@ export default function VersusIntro({
 
       {/* Right Broadcast Player Card + Bot Jersey Selector */}
       <div className="vs-side vs-side-r">
-        <div className="vs-player-card is-right" style={{ borderColor: `${colors[1]}55` }}>
-          <div className="vs-card-bar" style={{ background: colors[1] }} />
+        <div className="vs-player-card is-right">
+          <div className="vs-card-bar" style={{ background: 'linear-gradient(270deg, #FBBF24, #FB7185, transparent)' }} />
           <div className="flex items-center justify-end gap-2.5">
             <div className="min-w-0 text-right">
               <div className="vs-name">{opp.flag || '🇻🇳'} {opp.name}</div>
@@ -264,12 +335,17 @@ export default function VersusIntro({
                 </div>
               )}
               {opp.rating != null && (
-                <div className="vs-meta justify-end"><TierBadge rating={opp.rating} small /> <span>{opp.rating}</span></div>
+                <div className="vs-meta justify-end mt-0.5">
+                  <span className="inline-flex items-center rounded-full bg-black/45 border border-white/14 px-2 py-0.5">
+                    <TierBadge rating={opp.rating} small />
+                  </span>
+                  <span className="font-mono font-extrabold text-slate-200">{opp.rating}</span>
+                </div>
               )}
             </div>
-            <Avatar src={opp.avatarUrl} name={opp.name} color={colors[1]} size={44} />
+            <VsBadgeAvatar src={opp.avatarUrl} name={opp.name} accent="#2DD4BF" hex={false} />
           </div>
-          <div className="vs-total" style={{ color: colors[1] }}>
+          <div className="vs-total text-amber-300">
             {total(stats[1])}
             <small>{isDoubles ? 'SỨC MẠNH ĐỘI' : 'SỨC MẠNH'}</small>
           </div>
@@ -279,7 +355,7 @@ export default function VersusIntro({
           title={onSelectBotShirt ? (isDoubles ? 'Chọn áo đội Bot' : 'Chọn áo Bot') : 'Áo đối thủ'}
           shirts={botShirts}
           selectedId={botShirtId}
-          accent={colors[1]}
+          accent="#FBBF24"
           align="right"
           onSelect={onSelectBotShirt}
           onRandom={onSelectBotShirt ? shuffleBotShirt : null}
@@ -287,34 +363,36 @@ export default function VersusIntro({
         />
       </div>
 
-      {/* Unclipped Championship Broadcast VS Emblem */}
+      {/* Unclipped Championship Metallic VS Emblem */}
       <div className="vs-emblem" aria-hidden="true">
         <div className="vs-emblem-halo" />
         <div className="vs-emblem-slash" />
         <div className="vs-vs">VS</div>
       </div>
 
-      {/* Bottom Comparison Bars + Mandatory Ready Button */}
+      {/* Bottom Unified Stat Dock + Prominent Ready CTA */}
       <div className="vs-bottom">
-        <div className="vs-bars">
-          {ROWS.map((r) => (
-            <Bar key={r.k} row={r} a={stats[0][r.k]} b={stats[1][r.k]} ca={colors[0]} cb={colors[1]} />
-          ))}
-        </div>
+        <div className="vs-dock">
+          <div className="vs-bars">
+            {ROWS.map((r) => (
+              <StatRow key={r.k} row={r} a={stats[0][r.k]} b={stats[1][r.k]} />
+            ))}
+          </div>
 
-        <div className="vs-cta-wrap">
-          <button
-            type="button"
-            onClick={() => onDone?.()}
-            className="vs-ready-btn cursor-pointer"
-          >
-            <span className="text-lg leading-none">🏸</span>
-            <span>{requireReady ? 'SẴN SÀNG · VÀO TRẬN!' : `SẴN SÀNG NGAY (${left}s) →`}</span>
-          </button>
-          <div className="vs-ready-hint">
-            {requireReady
-              ? 'Chọn áo cho bạn & đối thủ ở hai bên, sau đó bấm Sẵn sàng (hoặc Enter) để ra sân'
-              : `Trận online tự động bắt đầu sau ${left} giây…`}
+          <div className="vs-cta-wrap">
+            <button
+              type="button"
+              onClick={() => onDone?.()}
+              className="vs-ready-btn cursor-pointer"
+            >
+              <span className="text-lg leading-none">🏸</span>
+              <span>{requireReady ? 'SẴN SÀNG · VÀO TRẬN!' : `SẴN SÀNG NGAY (${left}s) →`}</span>
+            </button>
+            <div className="vs-ready-hint">
+              {requireReady
+                ? 'Chọn áo cho bạn & đối thủ ở hai bên, sau đó bấm Sẵn sàng (hoặc Enter) để ra sân'
+                : `Trận online tự động bắt đầu sau ${left} giây…`}
+            </div>
           </div>
         </div>
       </div>

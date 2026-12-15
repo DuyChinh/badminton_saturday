@@ -16,6 +16,7 @@ import {
   BoxGeometry,
   CylinderGeometry,
   CircleGeometry,
+  RingGeometry,
   MeshStandardMaterial,
   MeshBasicMaterial,
   Mesh,
@@ -123,6 +124,22 @@ function makeBleacherTexture() {
   return tex;
 }
 
+function makeGlowDiscTexture(rgb) {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  const rad = g.createRadialGradient(64, 64, 24, 64, 64, 62);
+  rad.addColorStop(0, `rgba(${rgb}, 0.04)`);
+  rad.addColorStop(0.45, `rgba(${rgb}, 0.28)`);
+  rad.addColorStop(0.62, `rgba(${rgb}, 0.42)`);
+  rad.addColorStop(0.78, `rgba(${rgb}, 0.14)`);
+  rad.addColorStop(1, `rgba(${rgb}, 0)`);
+  g.fillStyle = rad;
+  g.fillRect(0, 0, 128, 128);
+  return new CanvasTexture(c);
+}
+
 export class PreviewStage {
   // opts: { count: 1|2, draggable, zoomable, arena, onZoomChange }
   constructor(canvas, { count = 1, draggable = false, zoomable = false, arena = false, onZoomChange = null } = {}) {
@@ -152,9 +169,10 @@ export class PreviewStage {
     //   3) Rim Light (DirectionalLight from behind-above carving a crisp silhouette)
     //   4) Back Studio Fill (keeps 360° back view jersey + name/number vivid)
     if (arena) {
-      this.scene.background = new Color('#0A1B34');
-      this.scene.fog = new Fog('#0B1D38', 11, 32);
-      this.scene.add(new HemisphereLight(0xf0f9ff, 0x356150, 1.25));
+      const isVs = count === 2;
+      this.scene.background = new Color(isVs ? '#071324' : '#0A1B34');
+      this.scene.fog = new Fog(isVs ? '#071425' : '#0B1D38', isVs ? 10 : 11, isVs ? 28 : 32);
+      this.scene.add(new HemisphereLight(0xf0f9ff, isVs ? 0x2a5649 : 0x356150, 1.25));
       const key = new DirectionalLight(0xffffff, 2.2);
       key.position.set(4.4, 4.4, 2.2);
       key.target.position.set(0, 1.05, 0);
@@ -271,10 +289,11 @@ export class PreviewStage {
       if (tex) this.arenaDisposables.push(tex);
     };
 
+    const isVs = this.count === 2;
     const g = new Group();
     // Outer deep slate-teal stadium apron
     const outerGeo = new PlaneGeometry(54, 42);
-    const outerMat = new MeshStandardMaterial({ color: '#173E59', roughness: 0.62, metalness: 0.08 });
+    const outerMat = new MeshStandardMaterial({ color: isVs ? '#0C1E31' : '#173E59', roughness: 0.68, metalness: 0.08 });
     const outer = new Mesh(outerGeo, outerMat);
     outer.rotation.x = -Math.PI / 2;
     outer.position.set(-2.2, -0.02, 0);
@@ -282,9 +301,9 @@ export class PreviewStage {
     track(outerGeo, outerMat);
 
     // Classic BWF tournament emerald-green badminton court centered symmetrically along z = 0
-    const cx = -2.2;
+    const cx = isVs ? -1.4 : -2.2;
     const courtGeo = new PlaneGeometry(13.4, 6.1);
-    const courtMat = new MeshStandardMaterial({ color: '#21876A', roughness: 0.54, metalness: 0.04 });
+    const courtMat = new MeshStandardMaterial({ color: isVs ? '#1E7360' : '#21876A', roughness: 0.56, metalness: 0.04 });
     const court = new Mesh(courtGeo, courtMat);
     court.rotation.x = -Math.PI / 2;
     court.position.set(cx, -0.004, 0);
@@ -292,7 +311,7 @@ export class PreviewStage {
     track(courtGeo, courtMat);
 
     // Crisp white court lines
-    const lineMat = new MeshBasicMaterial({ color: '#F8FAFC' });
+    const lineMat = new MeshBasicMaterial({ color: '#F8FAFC', transparent: isVs, opacity: isVs ? 0.88 : 1 });
     track(null, lineMat);
     const addLine = (w, d, x, z) => {
       const geo = new PlaneGeometry(w, d);
@@ -318,8 +337,8 @@ export class PreviewStage {
     addLine(4.72, 0.045, cx - 4.34, 0);
     addLine(4.72, 0.045, cx + 4.34, 0);
 
-    // Full-width tournament net right behind the athlete (at x = -1.65 so it frames their silhouette cleanly)
-    const netX = -1.55;
+    // Full-width tournament net behind the athletes
+    const netX = isVs ? -3.35 : -1.55;
     const postGeo = new CylinderGeometry(0.036, 0.042, 1.56, 14);
     const postMat = new MeshStandardMaterial({ color: '#4F77B4', metalness: 0.45, roughness: 0.35 });
     const baseGeo = new BoxGeometry(0.28, 0.14, 0.36);
@@ -351,9 +370,9 @@ export class PreviewStage {
     g.add(tape);
     track(tapeGeo, tapeMat);
 
-    // Side court A-frame emerald sponsor boards
+    // Side court A-frame sponsor boards
     const boardGeo = new BoxGeometry(4.6, 0.56, 0.18);
-    const boardMat = new MeshStandardMaterial({ color: '#1E7A65', roughness: 0.55 });
+    const boardMat = new MeshStandardMaterial({ color: isVs ? '#162638' : '#1E7A65', roughness: 0.55 });
     track(boardGeo, boardMat);
     for (const bz of [-4.15, 4.15]) {
       const board = new Mesh(boardGeo, boardMat);
@@ -364,7 +383,11 @@ export class PreviewStage {
 
     // Tiered stadium bleachers wrapping behind the court
     const bleacherTex = makeBleacherTexture();
-    const bleacherMat = new MeshStandardMaterial({ map: bleacherTex, roughness: 0.85 });
+    const bleacherMat = new MeshStandardMaterial({
+      map: bleacherTex,
+      color: isVs ? '#526b8c' : '#ffffff',
+      roughness: 0.85,
+    });
     const backStandGeo = new PlaneGeometry(34, 6.2);
     const backStand = new Mesh(backStandGeo, bleacherMat);
     backStand.position.set(-12.5, 3.0, 0);
@@ -411,26 +434,75 @@ export class PreviewStage {
 
     for (const side of [-1, 1]) {
       const bank = new Mesh(floodGeo, floodMat);
-      bank.position.set(-10.5, 5.45, side * 4.9);
+      bank.position.set(isVs ? -9.5 : -10.5, isVs ? 4.45 : 5.45, side * (isVs ? 3.9 : 4.9));
       bank.rotation.y = Math.PI / 2 - side * 0.25;
       bank.rotation.x = 0.22;
       g.add(bank);
 
       const beam = new Mesh(beamGeo, beamMat);
-      beam.position.set(-8.2, 2.75, side * 3.15);
+      beam.position.set(isVs ? -7.6 : -8.2, isVs ? 2.45 : 2.75, side * (isVs ? 2.55 : 3.15));
       beam.rotation.y = Math.PI / 2 - side * 0.16;
       beam.rotation.z = side * 0.36;
       g.add(beam);
     }
 
-    // Soft concentric ground shadow beneath athlete
-    const shadowGeo = new CircleGeometry(0.68, 36);
-    const shadowMat = new MeshBasicMaterial({ color: '#03111E', transparent: true, opacity: 0.42 });
-    const shadow = new Mesh(shadowGeo, shadowMat);
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.set(0, 0.008, 0);
-    g.add(shadow);
-    track(shadowGeo, shadowMat);
+    // Soft concentric ground shadow (+ crisp neon Cyan / Coral rings for Versus showcase)
+    if (isVs) {
+      const ringGeo = new RingGeometry(0.47, 0.505, 64);
+      const haloGeo = new CircleGeometry(0.84, 48);
+      const shGeo = new CircleGeometry(0.42, 36);
+      const shMat = new MeshBasicMaterial({ color: '#03111E', transparent: true, opacity: 0.26 });
+      track(ringGeo, null);
+      track(haloGeo, null);
+      track(shGeo, shMat);
+
+      const spots = [
+        { z: 0.86, hex: '#38BDF8', rgb: '56, 189, 248' },
+        { z: -0.86, hex: '#FB7185', rgb: '251, 113, 133' },
+      ];
+      for (const sp of spots) {
+        const sh = new Mesh(shGeo, shMat);
+        sh.rotation.x = -Math.PI / 2;
+        sh.position.set(0, 0.005, sp.z);
+        g.add(sh);
+
+        const haloTex = makeGlowDiscTexture(sp.rgb);
+        const haloMat = new MeshBasicMaterial({
+          map: haloTex,
+          transparent: true,
+          opacity: 0.72,
+          blending: AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        });
+        const halo = new Mesh(haloGeo, haloMat);
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.set(0, 0.008, sp.z);
+        g.add(halo);
+        track(null, haloMat, haloTex);
+
+        const ringMat = new MeshBasicMaterial({
+          color: sp.hex,
+          transparent: true,
+          opacity: 0.96,
+          toneMapped: false,
+          side: DoubleSide,
+        });
+        const ring = new Mesh(ringGeo, ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(0, 0.011, sp.z);
+        g.add(ring);
+        track(null, ringMat);
+      }
+    } else {
+      const shadowGeo = new CircleGeometry(0.68, 36);
+      const shadowMat = new MeshBasicMaterial({ color: '#03111E', transparent: true, opacity: 0.42 });
+      const shadow = new Mesh(shadowGeo, shadowMat);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.set(0, 0.008, 0);
+      g.add(shadow);
+      track(shadowGeo, shadowMat);
+    }
 
     this.scene.add(g);
   }
@@ -453,11 +525,11 @@ export class PreviewStage {
   }
 
   layout() {
-    const gap = this.count === 2 ? 0.95 : 0;
+    const gap = this.count === 2 ? (this.arena ? 0.86 : 0.95) : 0;
     this.slots.forEach((a, i) => {
       // screen right is -z here, so slot 0 (you) stands on the left
       a.holder.position.set(0, 0, this.count === 2 ? (i === 0 ? gap : -gap) : 0);
-      a.baseYaw = this.count === 2 ? (i === 0 ? -0.3 : 0.3) : 0;
+      a.baseYaw = this.count === 2 ? (i === 0 ? -0.24 : 0.24) : 0;
     });
   }
 
@@ -468,7 +540,15 @@ export class PreviewStage {
     this.renderer.setSize(w, h, false);
     const aspect = w / h;
     this.camera.aspect = aspect;
-    if (this.arena) {
+    if (this.arena && this.count === 2) {
+      const portrait = aspect < 0.85;
+      const t = Math.tan(MathUtils.degToRad(ARENA_FOV / 2));
+      const halfH = portrait ? 2.15 : 1.66;
+      const halfW = portrait ? 1.48 : 2.52;
+      const dist = Math.max(halfH / t, halfW / (t * aspect));
+      this.camera.position.set(dist, portrait ? 1.9 : 1.78, 0);
+      this.camera.lookAt(-0.4, portrait ? 0.65 : 0.74, 0);
+    } else if (this.arena) {
       const portrait = aspect < 0.85;
       const t = Math.tan(MathUtils.degToRad(ARENA_FOV / 2));
       const halfH = portrait ? 1.72 : 1.44;
