@@ -219,20 +219,19 @@ export function BrandMark({ brand, size = 18 }) {
 // ---------------------------------------------------------------------------
 // Mini brand emblem drawn directly onto gear (jersey chest, racket strings, shoes, shorts)
 
-function BrandEmblem({ brand, x = 0, y = 0, scale = 1, ink = '#FFFFFF', accent = null, withText = false }) {
+function BrandEmblem({ brand, x = 0, y = 0, scale = 1, ink = '#FFFFFF', accent = null, withText = false, verticalStencil = false }) {
   if (brand === 'yonex') {
     const c1 = accent || ink;
+    const rot = verticalStencil ? ' rotate(90)' : '';
     return (
-      <g transform={`translate(${x} ${y}) scale(${scale})`}>
-        {/* stylized YY twin-triangle + twin-dot emblem */}
-        <circle cx="-3.2" cy="-5.2" r="1.45" fill={ink} />
-        <circle cx="3.2" cy="-5.2" r="1.45" fill={c1} />
-        <path d="M-6.2 -2.6 L-1.6 -2.6 L-3.8 1.6 Z" fill={ink} />
-        <path d="M1.6 -2.6 L6.2 -2.6 L3.8 1.6 Z" fill={c1} />
-        <path d="M-4.6 1.8 L-1.8 1.8 L-2.8 5.4 L-5.2 5.4 Z" fill={ink} />
-        <path d="M1.8 1.8 L4.6 1.8 L5.2 5.4 L2.8 5.4 Z" fill={c1} />
-        {withText && (
-          <text x="0" y="9.5" textAnchor="middle" fill={ink} fontFamily="'Arial Black', Arial, sans-serif" fontWeight="900" fontStyle="italic" fontSize="3.4" letterSpacing="0.3">
+      <g transform={`translate(${x} ${y}) scale(${scale})${rot}`}>
+        {/* authentic Yonex YY emblem: two bottom circles + two flat-topped downward triangles */}
+        <circle cx="-4.6" cy="1.3" r="1.75" fill={ink} />
+        <path d="M-4.3 -3.2 L0.8 -3.2 L-1.75 1.8 Z" fill={ink} />
+        <circle cx="1.0" cy="1.3" r="1.75" fill={c1} />
+        <path d="M1.3 -3.2 L6.4 -3.2 L3.85 1.8 Z" fill={c1} />
+        {withText && !verticalStencil && (
+          <text x="0" y="7.5" textAnchor="middle" fill={ink} fontFamily="'Arial Black', Arial, sans-serif" fontWeight="900" fontStyle="italic" fontSize="3.4" letterSpacing="0.3">
             YONEX
           </text>
         )}
@@ -329,8 +328,8 @@ function RacketArt({ color, accent, brand, id }) {
         </g>
         {/* stringbed brand stencil */}
         {brand && brand !== 'basic' && (
-          <g opacity="0.78">
-            <BrandEmblem brand={brand} x={60} y={33} scale={1.35} ink={stencilColor} accent={accent} />
+          <g opacity="0.82">
+            <BrandEmblem brand={brand} x={60} y={33} scale={1.55} ink={stencilColor} accent={stencilColor} verticalStencil={brand === 'yonex'} />
           </g>
         )}
         {/* frame */}

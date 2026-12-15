@@ -3083,14 +3083,28 @@ body {
   z-index: 1;
 }
 
+.arena-stage-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background-image: url('/images/lobby_arena_bg.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .hub-vignette {
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(6, 26, 72, 0.48) 0%, transparent 16%, transparent 74%, rgba(5, 22, 60, 0.78) 100%),
-    radial-gradient(88% 76% at 50% 45%, transparent 60%, rgba(5, 22, 58, 0.34) 100%);
+    linear-gradient(180deg, rgba(6, 24, 68, 0.34) 0%, transparent 16%, transparent 80%, rgba(5, 20, 56, 0.62) 100%),
+    radial-gradient(94% 84% at 50% 48%, transparent 68%, rgba(6, 24, 64, 0.22) 100%);
 }
 
 /* Top bar */
@@ -4196,10 +4210,25 @@ body {
   overflow: hidden;
   pointer-events: none;
 }
+.arena-screen-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.035);
+  filter: blur(2.5px) brightness(0.68) saturate(1.08);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
 .tour-arena-vignette {
   position: absolute;
   inset: 0;
-  background: radial-gradient(84% 74% at 50% 42%, transparent 46%, rgba(8, 26, 56, 0.44) 100%);
+  background:
+    linear-gradient(180deg, rgba(6, 22, 56, 0.56) 0%, rgba(8, 28, 66, 0.34) 48%, rgba(5, 18, 44, 0.76) 100%),
+    radial-gradient(88% 78% at 50% 42%, transparent 40%, rgba(5, 18, 46, 0.52) 100%);
 }
 
 .tour-arcade-root {
@@ -4814,5 +4843,448 @@ body {
   }
   .tmh-play-cta {
     padding: 12px 16px;
+  }
+}
+
+/* ============================================================================
+   Arcade Sports In-Game & Tutorial HUD (Glossy Royal-Blue 3D Controls)
+   ============================================================================ */
+
+/* 1. Top-Left Tutorial Coach Mission Card */
+.hud-tutorial-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: 13px 15px 12px;
+  color: #ffffff;
+  background:
+    radial-gradient(120% 70% at 20% 0%, rgba(56, 189, 248, 0.28) 0%, transparent 56%),
+    linear-gradient(168deg, rgba(22, 65, 140, 0.92) 0%, rgba(11, 34, 82, 0.94) 55%, rgba(7, 21, 54, 0.96) 100%);
+  border: 1.5px solid rgba(103, 232, 249, 0.62);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    0 14px 36px rgba(2, 8, 24, 0.68),
+    0 0 24px rgba(56, 189, 248, 0.24),
+    inset 0 1.5px 0 rgba(224, 242, 254, 0.55),
+    inset 0 -2px 8px rgba(4, 12, 34, 0.55);
+}
+.hud-tutorial-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(165, 243, 252, 0.95), rgba(253, 224, 71, 0.78), rgba(165, 243, 252, 0.95), transparent);
+  pointer-events: none;
+}
+
+.hud-tutorial-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 55%, #15398c 100%);
+  border: 1.5px solid rgba(147, 197, 253, 0.75);
+  box-shadow:
+    0 2px 0 #0b1f4d,
+    0 4px 10px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.hud-tutorial-keycap.is-done {
+  background: linear-gradient(180deg, #34d399 0%, #10b981 55%, #047857 100%);
+  border-color: #a7f3d0;
+  box-shadow:
+    0 2px 0 #064e3b,
+    0 0 12px rgba(52, 211, 153, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+/* 2. Top-Right Glossy Arcade Skip & Audio Pills */
+.hud-skip-btn {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 9999px;
+  font-size: 13.5px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 48%, #0f2f6b 100%);
+  border: 2px solid #facc15;
+  box-shadow:
+    0 4px 0 #091c45,
+    0 8px 20px rgba(2, 8, 24, 0.65),
+    0 0 16px rgba(250, 204, 21, 0.28),
+    inset 0 2px 1px rgba(219, 234, 254, 0.72),
+    inset 0 -3px 6px rgba(6, 18, 48, 0.65);
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.14s ease, box-shadow 0.14s ease;
+}
+.hud-skip-btn::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 10px;
+  right: 10px;
+  height: 42%;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+.hud-skip-btn:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    0 4px 0 #091c45,
+    0 10px 24px rgba(2, 8, 24, 0.7),
+    0 0 22px rgba(250, 204, 21, 0.5),
+    inset 0 2px 1px rgba(255, 255, 255, 0.85);
+}
+.hud-skip-btn:active {
+  transform: translateY(2px) scale(0.96);
+  box-shadow:
+    0 1px 0 #091c45,
+    0 4px 12px rgba(2, 8, 24, 0.6),
+    0 0 18px rgba(250, 204, 21, 0.55);
+}
+
+.hud-audio-pill {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  font-size: 16px;
+  color: #ffffff;
+  background: linear-gradient(180deg, #2563eb 0%, #173c8a 52%, #0c2354 100%);
+  border: 2px solid rgba(147, 197, 253, 0.72);
+  box-shadow:
+    0 4px 0 #071636,
+    0 8px 18px rgba(2, 8, 24, 0.6),
+    inset 0 1.5px 1px rgba(219, 234, 254, 0.65);
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.14s ease;
+}
+.hud-audio-pill:hover {
+  filter: brightness(1.1);
+}
+.hud-audio-pill:active {
+  transform: translateY(2px) scale(0.95);
+}
+
+/* 3. Bottom-Left 3D Glossy Royal-Blue D-Pad Buttons (W / A / S / D) */
+.hud-dpad-btn {
+  position: relative;
+  overflow: hidden;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  color: #ffffff;
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 46%, #0f2f6b 100%);
+  border: 2.5px solid #facc15;
+  box-shadow:
+    0 5px 0 #08193d,
+    0 10px 22px rgba(2, 8, 24, 0.72),
+    0 0 12px rgba(250, 204, 21, 0.24),
+    inset 0 2px 1px rgba(219, 234, 254, 0.75),
+    inset 0 -3px 6px rgba(4, 14, 38, 0.68);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.1s ease, border-color 0.1s ease;
+}
+.hud-dpad-btn::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  right: 5px;
+  height: 44%;
+  border-radius: 12px 12px 50% 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.02) 100%);
+  pointer-events: none;
+}
+.hud-dpad-btn:hover {
+  filter: brightness(1.08);
+  border-color: #fde047;
+}
+.hud-dpad-btn:active,
+.hud-dpad-btn.is-held {
+  transform: translateY(3px) scale(0.95);
+  filter: brightness(1.18);
+  border-color: #fef08a;
+  box-shadow:
+    0 2px 0 #08193d,
+    0 5px 14px rgba(2, 8, 24, 0.72),
+    0 0 22px rgba(250, 204, 21, 0.78),
+    inset 0 2px 2px rgba(255, 255, 255, 0.85);
+}
+.hud-dpad-btn.is-guide {
+  animation: hudGuidePulse 1.3s ease-in-out infinite;
+}
+
+.hud-dpad-arrow {
+  position: relative;
+  z-index: 2;
+  font-size: 18px;
+  line-height: 1;
+  color: #ffffff;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.82));
+}
+.hud-dpad-key {
+  position: relative;
+  z-index: 2;
+  font-size: 14px;
+  line-height: 1.05;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.9);
+}
+
+/* 4. Bottom-Right 3D Glossy Arcade Skill Buttons (PHÔNG / ĐẬP / NHẸ / NHẢY) */
+.hud-skill-grid {
+  display: grid;
+  grid-template-areas:
+    "power smash"
+    "soft jump";
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-items: center;
+  gap: 16px 14px;
+  padding-bottom: 8px;
+}
+
+.hud-skill-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: #ffffff;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: visible;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.1s ease;
+}
+
+/* Glossy glass specular dome inside each skill orb/oval */
+.hud-skill-btn::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 12%;
+  right: 12%;
+  height: 44%;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.05) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Inner crisp highlight ring (double-bevel effect) */
+.hud-skill-btn::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.hud-skill-btn.is-orb {
+  width: 74px;
+  height: 74px;
+}
+.hud-skill-btn.is-oval {
+  width: 102px;
+  height: 62px;
+}
+
+.hud-skill-btn.is-power {
+  background: linear-gradient(180deg, #34d399 0%, #10b981 46%, #0d9488 100%);
+  border: 3px solid #fde047;
+  box-shadow:
+    0 5px 0 #064e4b,
+    0 10px 22px rgba(2, 8, 24, 0.72),
+    0 0 20px rgba(16, 185, 129, 0.52),
+    inset 0 2px 2px rgba(255, 255, 255, 0.75),
+    inset 0 -5px 10px rgba(4, 47, 46, 0.52);
+}
+
+.hud-skill-btn.is-smash {
+  background: linear-gradient(180deg, #fb923c 0%, #f97316 44%, #dc2626 100%);
+  border: 3px solid #fde047;
+  box-shadow:
+    0 5px 0 #7f1d1d,
+    0 10px 22px rgba(2, 8, 24, 0.72),
+    0 0 22px rgba(249, 115, 22, 0.58),
+    inset 0 2px 2px rgba(255, 255, 255, 0.75),
+    inset 0 -5px 10px rgba(127, 29, 29, 0.55);
+}
+
+.hud-skill-btn.is-soft {
+  background: linear-gradient(180deg, #c084fc 0%, #a855f7 46%, #7e22ce 100%);
+  border: 3px solid #f5d0fe;
+  box-shadow:
+    0 5px 0 #4c1d95,
+    0 10px 22px rgba(2, 8, 24, 0.72),
+    0 0 20px rgba(168, 85, 247, 0.54),
+    inset 0 2px 2px rgba(255, 255, 255, 0.75),
+    inset 0 -5px 10px rgba(59, 7, 100, 0.52);
+}
+
+.hud-skill-btn.is-jump {
+  background: linear-gradient(180deg, #60a5fa 0%, #3b82f6 46%, #1d4ed8 100%);
+  border: 3px solid #facc15;
+  box-shadow:
+    0 5px 0 #0f2559,
+    0 10px 22px rgba(2, 8, 24, 0.72),
+    0 0 20px rgba(59, 130, 246, 0.52),
+    inset 0 2px 2px rgba(255, 255, 255, 0.78),
+    inset 0 -5px 10px rgba(15, 37, 89, 0.55);
+}
+
+.hud-skill-btn:hover {
+  filter: brightness(1.07);
+}
+.hud-skill-btn:active,
+.hud-skill-btn.is-held {
+  transform: translateY(3px) scale(0.94);
+  filter: brightness(1.18);
+  box-shadow:
+    0 2px 0 rgba(2, 8, 24, 0.8),
+    0 5px 14px rgba(2, 8, 24, 0.72),
+    0 0 28px rgba(253, 224, 71, 0.75),
+    inset 0 2px 3px rgba(255, 255, 255, 0.9);
+}
+.hud-skill-btn.is-guide {
+  animation: hudGuidePulse 1.2s ease-in-out infinite;
+}
+
+.hud-skill-label {
+  position: relative;
+  z-index: 2;
+  font-size: 14.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #ffffff;
+  line-height: 1;
+  transform: translateY(-2px);
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.92),
+    0 0 2px rgba(0, 0, 0, 0.95);
+}
+.hud-skill-btn.is-smash .hud-skill-label {
+  font-size: 16.5px;
+}
+.hud-skill-btn.is-soft .hud-skill-label {
+  font-size: 15.5px;
+}
+.hud-skill-btn.is-jump .hud-skill-label {
+  font-size: 15.5px;
+}
+
+/* High-contrast solid dark keycap badge pinned to the bottom edge of each skill button */
+.hud-key-pill {
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffffff;
+  background: rgba(10, 18, 36, 0.95);
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.78);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+@keyframes hudGuidePulse {
+  0%, 100% {
+    box-shadow:
+      0 5px 0 rgba(8, 25, 61, 0.85),
+      0 0 0 2px rgba(253, 224, 71, 0.9),
+      0 0 24px rgba(253, 224, 71, 0.75);
+  }
+  50% {
+    box-shadow:
+      0 5px 0 rgba(8, 25, 61, 0.85),
+      0 0 0 5px rgba(253, 224, 71, 0.55),
+      0 0 34px rgba(253, 224, 71, 0.95);
+  }
+}
+
+@media (max-width: 640px) {
+  .hud-dpad-btn {
+    width: 50px;
+    height: 50px;
+    border-radius: 14px;
+  }
+  .hud-dpad-arrow {
+    font-size: 16px;
+  }
+  .hud-dpad-key {
+    font-size: 12.5px;
+  }
+  .hud-skill-grid {
+    gap: 14px 10px;
+  }
+  .hud-skill-btn.is-orb {
+    width: 66px;
+    height: 66px;
+  }
+  .hud-skill-btn.is-oval {
+    width: 90px;
+    height: 56px;
+  }
+  .hud-skill-label {
+    font-size: 13px;
+  }
+  .hud-skill-btn.is-smash .hud-skill-label,
+  .hud-skill-btn.is-soft .hud-skill-label,
+  .hud-skill-btn.is-jump .hud-skill-label {
+    font-size: 14px;
   }
 }

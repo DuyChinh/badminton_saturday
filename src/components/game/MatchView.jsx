@@ -40,14 +40,13 @@ const DPAD = [
   ['down', '▼', 'S', '2 / 2'],
   ['right', '▶', 'D', '2 / 3'],
 ];
-// Stroke buttons (same layout on phone and PC): [action, label, key hint, size classes, idle bg, lit bg]
+// Glossy 3D Arcade Sports stroke buttons (identical on phone & PC): [action, label, key hint, CSS variant]
 const STROKES = [
-  ['soft', 'NHẸ', 'K', 'w-14 h-14 text-[11px] font-bold', 'rgba(167,139,250,0.42)', 'rgba(167,139,250,0.9)'],
-  ['jump', 'NHẢY', 'Space', 'w-14 h-14 text-[11px] font-bold', 'rgba(255,255,255,0.14)', 'rgba(255,255,255,0.45)'],
-  ['power', 'PHÔNG', 'J', 'w-[124px] h-16 text-[15px] font-extrabold justify-self-end', 'rgba(56,189,248,0.42)', 'rgba(56,189,248,0.9)'],
-  ['smash', 'ĐẬP', 'L', 'w-[76px] h-16 text-[15px] font-extrabold', 'rgba(255,122,69,0.6)', 'rgba(255,122,69,0.98)'],
+  ['power', 'PHÔNG', 'J', 'is-orb is-power'],
+  ['smash', 'ĐẬP', 'L', 'is-orb is-smash'],
+  ['soft', 'NHẸ', 'K', 'is-orb is-soft'],
+  ['jump', 'NHẢY', 'SPACE', 'is-oval is-jump'],
 ];
-const STROKE_GRID = { gridTemplateAreas: '"soft jump" "power smash"' };
 
 const EMOTES = ['🔥', '👏', '😂', '😱', '💪', '🙏', '😤', '🏸'];
 const isTouch = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
@@ -1347,56 +1346,60 @@ export default function MatchView({
               </div>
             )}
           </div>
-          <div className="absolute bottom-4 right-3 z-10 grid grid-cols-2 gap-2 items-end justify-items-center" style={STROKE_GRID}>
-            {STROKES.map(([a, label, , size, bg, lit]) => (
+          <div className="absolute bottom-4 right-4 z-10 hud-skill-grid">
+            {STROKES.map(([a, label, hint, variant]) => (
               <button
                 key={a}
+                type="button"
                 onPointerDown={pressPad(a)}
                 onContextMenu={(e) => e.preventDefault()}
-                className={`touch-pad ${size} text-center`}
-                style={{ gridArea: a, background: held[a] ? lit : bg }}
+                className={`hud-skill-btn ${variant} ${held[a] ? 'is-held' : ''}`}
+                style={{ gridArea: a }}
               >
-                {label}
+                <span className="hud-skill-label">{label}</span>
+                <span className="hud-key-pill">{hint}</span>
               </button>
             ))}
           </div>
         </>
       )}
 
-      {/* PC controls: D-pad bottom-left, stroke buttons bottom-right. Lit while held by key or mouse. */}
+      {/* PC controls: Glossy 3D Arcade D-pad bottom-left, skill orbs bottom-right */}
       {!isTouch && !result && (
         <>
-          <div className="absolute left-4 bottom-4 z-10 grid grid-cols-3 grid-rows-2 gap-1.5">
+          <div className="absolute left-5 bottom-5 z-10 grid grid-cols-3 grid-rows-2 gap-2">
             {DPAD.map(([d, arrow, hint, cell]) => (
               <button
                 key={d}
+                type="button"
                 tabIndex={-1}
                 onPointerDown={dirDown(d)}
                 onPointerUp={dirUp(d)}
                 onPointerCancel={dirUp(d)}
                 onPointerLeave={dirUp(d)}
                 onContextMenu={(e) => e.preventDefault()}
-                className={`pc-pad w-12 h-12 rounded-xl flex-col leading-none ${held[d] ? 'pad-on' : ''}`}
+                className={`hud-dpad-btn ${held[d] ? 'is-held' : ''}`}
                 style={{ gridArea: cell }}
                 title={`Di chuyển (${hint})`}
               >
-                <span className="text-[15px]">{arrow}</span>
-                <span className="mt-0.5 text-[9px] font-bold text-white/60">{hint}</span>
+                <span className="hud-dpad-arrow">{arrow}</span>
+                <span className="hud-dpad-key">{hint}</span>
               </button>
             ))}
           </div>
-          <div className="absolute bottom-4 right-4 z-10 grid grid-cols-2 gap-2 items-end justify-items-center" style={STROKE_GRID}>
-            {STROKES.map(([a, label, hint, size, bg, lit]) => (
+          <div className="absolute bottom-5 right-5 z-10 hud-skill-grid">
+            {STROKES.map(([a, label, hint, variant]) => (
               <button
                 key={a}
+                type="button"
                 tabIndex={-1}
                 onPointerDown={pressPad(a)}
                 onContextMenu={(e) => e.preventDefault()}
-                className={`touch-pad pc-pad ${size} flex-col text-center ${held[a] ? 'pad-on' : ''}`}
-                style={{ gridArea: a, background: held[a] ? lit : bg }}
+                className={`hud-skill-btn ${variant} ${held[a] ? 'is-held' : ''}`}
+                style={{ gridArea: a }}
               >
-                <span>{label}</span>
-                <span className="mt-1 text-[9px] font-bold text-white/65">{hint}</span>
+                <span className="hud-skill-label">{label}</span>
+                <span className="hud-key-pill">{hint}</span>
               </button>
             ))}
           </div>

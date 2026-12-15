@@ -10,18 +10,11 @@ import {
   PointLight,
   Group,
   MathUtils,
-  Color,
-  Fog,
-  PlaneGeometry,
-  BoxGeometry,
-  CylinderGeometry,
   CircleGeometry,
   RingGeometry,
-  MeshStandardMaterial,
   MeshBasicMaterial,
   Mesh,
   CanvasTexture,
-  RepeatWrapping,
   AdditiveBlending,
   DoubleSide,
   ACESFilmicToneMapping,
@@ -32,131 +25,19 @@ import { PlayerRig, gearLook, stagePose, setMaxAnisotropy, buildProRacket } from
 const FOV = 26;
 const ARENA_FOV = 36;
 
-function makeNetTexture() {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, 64, 64);
-  g.strokeStyle = 'rgba(241, 245, 249, 0.56)';
-  g.lineWidth = 2.2;
-  for (let i = 0; i <= 64; i += 16) {
-    g.beginPath();
-    g.moveTo(i, 0);
-    g.lineTo(i, 64);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(0, i);
-    g.lineTo(64, i);
-    g.stroke();
-  }
-  const tex = new CanvasTexture(c);
-  tex.wrapS = RepeatWrapping;
-  tex.wrapT = RepeatWrapping;
-  tex.repeat.set(26, 4);
-  return tex;
-}
-
-function makeBeamTexture() {
+function makeContactShadowTexture() {
   const c = document.createElement('canvas');
   c.width = 128;
-  c.height = 256;
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, 'rgba(219, 238, 255, 0.42)');
-  grad.addColorStop(0.35, 'rgba(186, 226, 255, 0.16)');
-  grad.addColorStop(1, 'rgba(186, 226, 255, 0)');
-  g.fillStyle = grad;
-  g.beginPath();
-  g.moveTo(38, 0);
-  g.lineTo(90, 0);
-  g.lineTo(128, 256);
-  g.lineTo(0, 256);
-  g.closePath();
-  g.fill();
-  return new CanvasTexture(c);
-}
-
-function makeFloodlightTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256;
   c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#0F1D35';
-  g.fillRect(0, 0, 256, 128);
-  for (let r = 0; r < 3; r++) {
-    for (let col = 0; col < 6; col++) {
-      const cx = 24 + col * 41;
-      const cy = 26 + r * 38;
-      const rad = g.createRadialGradient(cx, cy, 2, cx, cy, 17);
-      rad.addColorStop(0, '#FFFFFF');
-      rad.addColorStop(0.45, '#E0F2FE');
-      rad.addColorStop(1, 'rgba(147, 197, 253, 0)');
-      g.fillStyle = rad;
-      g.beginPath();
-      g.arc(cx, cy, 17, 0, Math.PI * 2);
-      g.fill();
-    }
-  }
+  const rad = g.createRadialGradient(64, 64, 8, 64, 64, 62);
+  rad.addColorStop(0, 'rgba(2, 16, 28, 0.56)');
+  rad.addColorStop(0.45, 'rgba(2, 18, 32, 0.34)');
+  rad.addColorStop(0.78, 'rgba(3, 22, 36, 0.10)');
+  rad.addColorStop(1, 'rgba(3, 22, 36, 0)');
+  g.fillStyle = rad;
+  g.fillRect(0, 0, 128, 128);
   return new CanvasTexture(c);
-}
-
-function makeBleacherTexture(vibrant = false) {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = vibrant ? '#0A2E6E' : '#0B1A33';
-  g.fillRect(0, 0, 512, 256);
-
-  // Tiered rows + colorful cheering stadium crowd bokeh for vibrant Arcade Lobby
-  const crowdCols = ['#F8FAFC', '#38BDF8', '#FACC15', '#FB7185', '#34D399', '#F97316', '#93C5FD', '#E2E8F0'];
-  for (let row = 0; row < 8; row++) {
-    const y = row * 28;
-    g.fillStyle = vibrant ? (row % 2 === 0 ? '#114396' : '#0D367D') : (row % 2 === 0 ? '#112648' : '#0E203E');
-    g.fillRect(0, y, 512, 24);
-    for (let col = 0; col < 32; col++) {
-      const seed = (row * 37 + col * 19) % 17;
-      if (vibrant && seed < 12) {
-        g.fillStyle = crowdCols[(row * 5 + col * 3) % crowdCols.length];
-        g.globalAlpha = 0.34 + (seed % 4) * 0.1;
-        g.beginPath();
-        g.arc(col * 16 + 8, y + 10, 4.2, 0, Math.PI * 2);
-        g.fill();
-        g.fillRect(col * 16 + 3, y + 14, 10, 9);
-        g.globalAlpha = 1;
-      } else {
-        g.fillStyle = vibrant ? '#1D5AC0' : '#1C3B6B';
-        g.fillRect(col * 16 + 2, y + 4, 12, 14);
-      }
-    }
-  }
-
-  // Bright royal-blue glowing LED ribbon board along the lower tier ("BADMINTON · SATURDAY ARENA")
-  if (vibrant) {
-    const ribY = 202;
-    const ribGrad = g.createLinearGradient(0, ribY, 0, ribY + 46);
-    ribGrad.addColorStop(0, '#1D63D5');
-    ribGrad.addColorStop(0.5, '#0F409C');
-    ribGrad.addColorStop(1, '#082563');
-    g.fillStyle = ribGrad;
-    g.fillRect(0, ribY, 512, 46);
-    g.fillStyle = '#38BDF8';
-    g.fillRect(0, ribY, 512, 3);
-    g.fillRect(0, ribY + 43, 512, 3);
-    g.fillStyle = 'rgba(224, 242, 254, 0.92)';
-    g.font = '900 22px system-ui, -apple-system, sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('BADMINTON  ·  SATURDAY ARENA', 256, ribY + 24);
-  }
-
-  const tex = new CanvasTexture(c);
-  tex.colorSpace = SRGBColorSpace;
-  tex.wrapS = RepeatWrapping;
-  tex.wrapT = RepeatWrapping;
-  tex.repeat.set(vibrant ? 5 : 8, 1);
-  return tex;
 }
 
 function makeGlowDiscTexture(rgb) {
@@ -184,52 +65,52 @@ export class PreviewStage {
     this.zoomable = zoomable && !arena;
     this.onZoomChange = onZoomChange;
     this.arenaDisposables = [];
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: !arena, powerPreference: 'high-performance' });
+    // Always transparent WebGL canvas so the full-screen /images/lobby_arena_bg.jpg backdrop renders seamlessly behind the 3D athletes
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
-    if (arena) {
-      const isVs = count === 2;
-      this.renderer.setClearColor(isVs ? 0x071324 : 0x0a3885, 1);
-    } else {
-      this.renderer.setClearColor(0x000000, 0);
-    }
+    this.renderer.toneMappingExposure = arena ? 1.22 : 1.12;
+    this.renderer.setClearColor(0x000000, 0);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     setMaxAnisotropy(Math.min(16, this.renderer.capabilities.getMaxAnisotropy()));
     this.scene = new Scene();
     this.camera = new PerspectiveCamera(arena ? ARENA_FOV : FOV, 1, 0.1, 90);
 
-    // Balanced 4-Point Studio Lighting Rig dedicated to the athlete standing at (0, 1.0, 0):
-    //   1) Key Light (clean studio white DirectionalLight, front-top)
-    //   2) Face Fill Light (soft eye-level DirectionalLight + warm front PointLight eliminating dark eye-socket shadows)
-    //   3) Rim Light (DirectionalLight from behind-above carving a crisp silhouette)
-    //   4) Back Studio Fill (keeps 360° back view jersey + name/number vivid)
+    // Bright Arcade Sports Studio Lighting Rig matched to the royal-blue stadium floodlights & emerald court bounce:
+    //   1) HemisphereLight (bright sky-blue overhead + turquoise court bounce below)
+    //   2) Strong Key Light (clean studio white from front-top)
+    //   3) Eye-Level Face Fill Light + warm front PointLight (fresh, crisp face & jersey)
+    //   4) Dual Light-Blue Rim Lights (left & right back-overhead floodlight highlights)
+    //   5) Back Studio Fill (keeps 360° back view jersey + name/number vivid)
     if (arena) {
       const isVs = count === 2;
-      this.scene.background = new Color(isVs ? '#071324' : '#0A3885');
-      this.scene.fog = new Fog(isVs ? '#071425' : '#0E48A8', isVs ? 10 : 13, isVs ? 28 : 36);
-      this.scene.add(new HemisphereLight(isVs ? 0xf0f9ff : 0xe0f2fe, isVs ? 0x2a5649 : 0x268275, isVs ? 1.25 : 1.42));
-      const key = new DirectionalLight(0xffffff, 2.2);
-      key.position.set(4.4, 4.4, 2.2);
+      this.scene.add(new HemisphereLight(0xf0f9ff, 0x2dd4bf, isVs ? 1.4 : 1.62));
+      const key = new DirectionalLight(0xffffff, 2.55);
+      key.position.set(4.4, 4.7, 2.1);
       key.target.position.set(0, 1.05, 0);
       this.scene.add(key, key.target);
-      // Soft front-angled eye-level fill light to lift shadows under brow & eye sockets
-      const faceFill = new DirectionalLight(0xfff7ed, 0.95);
-      faceFill.position.set(3.6, 1.62, -1.25);
+      // Soft front-angled eye-level fill light for fresh skin tones and vivid jersey front
+      const faceFill = new DirectionalLight(0xfff9f0, 1.12);
+      faceFill.position.set(3.6, 1.64, -1.2);
       faceFill.target.position.set(0, 1.5, 0);
       this.scene.add(faceFill, faceFill.target);
-      const faceGlow = new PointLight(0xfff8f0, 0.85, 6.5, 1.5);
-      faceGlow.position.set(1.9, 1.56, 0.55);
+      const faceGlow = new PointLight(0xfffaf2, 0.95, 6.8, 1.5);
+      faceGlow.position.set(1.9, 1.58, 0.55);
       this.scene.add(faceGlow);
-      const rim = new DirectionalLight(0xe0f2fe, 1.9);
-      rim.position.set(-4.2, 3.8, -1.8);
-      rim.target.position.set(0, 1.1, 0);
-      this.scene.add(rim, rim.target);
-      const backStudio = new DirectionalLight(0xffffff, 1.3);
-      backStudio.position.set(-4.0, 2.4, 2.2);
+      // Light sky-blue arena floodlight rim lights (left + right overhead) for natural stadium integration
+      const rimLeft = new DirectionalLight(0x7dd3fc, 2.65);
+      rimLeft.position.set(-4.0, 4.2, 2.4);
+      rimLeft.target.position.set(0, 1.1, 0);
+      this.scene.add(rimLeft, rimLeft.target);
+      const rimRight = new DirectionalLight(0x93c5fd, 2.05);
+      rimRight.position.set(-4.2, 4.0, -2.2);
+      rimRight.target.position.set(0, 1.1, 0);
+      this.scene.add(rimRight, rimRight.target);
+      const backStudio = new DirectionalLight(0xffffff, 1.42);
+      backStudio.position.set(-4.0, 2.3, 1.8);
       backStudio.target.position.set(0, 1.0, 0);
       this.scene.add(backStudio, backStudio.target);
-      this.buildArenaBackdrop();
+      this.buildArenaPedestal();
     } else {
       this.scene.add(new HemisphereLight(0xf0f9ff, 0x3b4d5e, 1.25));
       const key = new DirectionalLight(0xffffff, 2.15);
@@ -318,7 +199,9 @@ export class PreviewStage {
     this.raf = requestAnimationFrame(this.loop);
   }
 
-  buildArenaBackdrop() {
+  // Grounded feathered contact shadow + glowing arcade pedestal ring so the 3D athlete sits
+  // naturally on the foreground green badminton court of the photorealistic stadium background.
+  buildArenaPedestal() {
     const track = (geo, mat, tex) => {
       if (geo) this.arenaDisposables.push(geo);
       if (mat) this.arenaDisposables.push(mat);
@@ -327,167 +210,14 @@ export class PreviewStage {
 
     const isVs = this.count === 2;
     const g = new Group();
-    // Outer royal arcade-blue stadium apron
-    const outerGeo = new PlaneGeometry(54, 42);
-    const outerMat = new MeshStandardMaterial({ color: isVs ? '#0C1E31' : '#0E4CA4', roughness: 0.58, metalness: 0.08 });
-    const outer = new Mesh(outerGeo, outerMat);
-    outer.rotation.x = -Math.PI / 2;
-    outer.position.set(-2.2, -0.02, 0);
-    g.add(outer);
-    track(outerGeo, outerMat);
+    const shadowTex = makeContactShadowTexture();
+    track(null, null, shadowTex);
 
-    // Vibrant BWF tournament emerald-turquoise badminton court centered symmetrically along z = 0
-    const cx = isVs ? -1.4 : -2.2;
-    const courtGeo = new PlaneGeometry(13.4, 6.1);
-    const courtMat = new MeshStandardMaterial({ color: isVs ? '#1E7360' : '#189E82', roughness: 0.48, metalness: 0.04 });
-    const court = new Mesh(courtGeo, courtMat);
-    court.rotation.x = -Math.PI / 2;
-    court.position.set(cx, -0.004, 0);
-    g.add(court);
-    track(courtGeo, courtMat);
-
-    // Crisp white court lines
-    const lineMat = new MeshBasicMaterial({ color: '#F8FAFC', transparent: isVs, opacity: isVs ? 0.88 : 1 });
-    track(null, lineMat);
-    const addLine = (w, d, x, z) => {
-      const geo = new PlaneGeometry(w, d);
-      const m = new Mesh(geo, lineMat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(x, 0.002, z);
-      g.add(m);
-      track(geo);
-    };
-    // Doubles & singles sidelines
-    addLine(13.4, 0.055, cx, 3.05);
-    addLine(13.4, 0.055, cx, -3.05);
-    addLine(13.4, 0.045, cx, 2.59);
-    addLine(13.4, 0.045, cx, -2.59);
-    // Baselines & doubles long service
-    addLine(0.055, 6.1, cx - 6.7, 0);
-    addLine(0.055, 6.1, cx + 6.7, 0);
-    addLine(0.045, 6.1, cx - 5.94, 0);
-    addLine(0.045, 6.1, cx + 5.94, 0);
-    // Short service & centre lines
-    addLine(0.05, 6.1, cx - 1.98, 0);
-    addLine(0.05, 6.1, cx + 1.98, 0);
-    addLine(4.72, 0.045, cx - 4.34, 0);
-    addLine(4.72, 0.045, cx + 4.34, 0);
-
-    // Full-width tournament net behind the athletes
-    const netX = isVs ? -3.35 : -1.55;
-    const postGeo = new CylinderGeometry(0.036, 0.042, 1.56, 14);
-    const postMat = new MeshStandardMaterial({ color: isVs ? '#4F77B4' : '#2563EB', metalness: 0.42, roughness: 0.32 });
-    const baseGeo = new BoxGeometry(0.28, 0.14, 0.36);
-    const baseMat = new MeshStandardMaterial({ color: isVs ? '#1E3A5F' : '#1D4ED8', roughness: 0.48 });
-    track(postGeo, postMat);
-    track(baseGeo, baseMat);
-    for (const pz of [-3.18, 3.18]) {
-      const post = new Mesh(postGeo, postMat);
-      post.position.set(netX, 0.78, pz);
-      g.add(post);
-      const base = new Mesh(baseGeo, baseMat);
-      base.position.set(netX - 0.08, 0.07, pz);
-      g.add(base);
-    }
-
-    const netTex = makeNetTexture();
-    const netGeo = new PlaneGeometry(6.36, 0.78);
-    const netMat = new MeshBasicMaterial({ map: netTex, transparent: true, opacity: 0.84, side: DoubleSide });
-    const net = new Mesh(netGeo, netMat);
-    net.rotation.y = Math.PI / 2;
-    net.position.set(netX, 1.15, 0);
-    g.add(net);
-    track(netGeo, netMat, netTex);
-
-    const tapeGeo = new BoxGeometry(0.036, 0.065, 6.4);
-    const tapeMat = new MeshBasicMaterial({ color: '#FFFFFF' });
-    const tape = new Mesh(tapeGeo, tapeMat);
-    tape.position.set(netX, 1.55, 0);
-    g.add(tape);
-    track(tapeGeo, tapeMat);
-
-    // Side court A-frame sponsor boards
-    const boardGeo = new BoxGeometry(4.6, 0.56, 0.18);
-    const boardMat = new MeshStandardMaterial({ color: isVs ? '#162638' : '#1557B8', roughness: 0.48 });
-    track(boardGeo, boardMat);
-    for (const bz of [-4.15, 4.15]) {
-      const board = new Mesh(boardGeo, boardMat);
-      board.position.set(-4.2, 0.28, bz);
-      board.rotation.x = bz < 0 ? 0.22 : -0.22;
-      g.add(board);
-    }
-
-    // Tiered stadium bleachers wrapping behind the court (vibrant crowd + glowing LED ribbon in Lobby!)
-    const bleacherTex = makeBleacherTexture(!isVs);
-    const bleacherMat = new MeshStandardMaterial({
-      map: bleacherTex,
-      color: isVs ? '#526b8c' : '#ffffff',
-      roughness: 0.78,
-    });
-    const backStandGeo = new PlaneGeometry(34, 6.2);
-    const backStand = new Mesh(backStandGeo, bleacherMat);
-    backStand.position.set(-12.5, 3.0, 0);
-    backStand.rotation.y = Math.PI / 2;
-    backStand.rotation.z = 0;
-    g.add(backStand);
-    track(backStandGeo, bleacherMat, bleacherTex);
-
-    // Angled left/right wing bleachers for wrap-around stadium depth
-    const wingGeo = new PlaneGeometry(16, 6.2);
-    track(wingGeo);
-    for (const side of [-1, 1]) {
-      const wing = new Mesh(wingGeo, bleacherMat);
-      wing.position.set(-7.2, 3.0, side * 12.2);
-      wing.rotation.y = side * (Math.PI / 2 - 1.12);
-      g.add(wing);
-    }
-
-    // Upper stadium dark royal-blue truss band
-    const roofGeo = new PlaneGeometry(40, 4);
-    const roofMat = new MeshBasicMaterial({ color: isVs ? '#071326' : '#08296B' });
-    const roof = new Mesh(roofGeo, roofMat);
-    roof.position.set(-12.2, 7.6, 0);
-    roof.rotation.y = Math.PI / 2;
-    g.add(roof);
-    track(roofGeo, roofMat);
-
-    // Two dramatic stadium floodlight banks + volumetric light beams
-    const floodTex = makeFloodlightTexture();
-    const floodMat = new MeshBasicMaterial({ map: floodTex, toneMapped: false });
-    const floodGeo = new PlaneGeometry(2.6, 1.25);
-    const beamTex = makeBeamTexture();
-    const beamMat = new MeshBasicMaterial({
-      map: beamTex,
-      transparent: true,
-      opacity: isVs ? 0.52 : 0.68,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      side: DoubleSide,
-    });
-    const beamGeo = new PlaneGeometry(4.8, 8.8);
-    track(floodGeo, floodMat, floodTex);
-    track(beamGeo, beamMat, beamTex);
-
-    for (const side of [-1, 1]) {
-      const bank = new Mesh(floodGeo, floodMat);
-      bank.position.set(isVs ? -9.5 : -10.5, isVs ? 4.45 : 5.45, side * (isVs ? 3.9 : 4.9));
-      bank.rotation.y = Math.PI / 2 - side * 0.25;
-      bank.rotation.x = 0.22;
-      g.add(bank);
-
-      const beam = new Mesh(beamGeo, beamMat);
-      beam.position.set(isVs ? -7.6 : -8.2, isVs ? 2.45 : 2.75, side * (isVs ? 2.55 : 3.15));
-      beam.rotation.y = Math.PI / 2 - side * 0.16;
-      beam.rotation.z = side * 0.36;
-      g.add(beam);
-    }
-
-    // Soft concentric ground shadow (+ crisp neon Cyan / Coral rings for Versus showcase)
     if (isVs) {
       const ringGeo = new RingGeometry(0.47, 0.505, 64);
-      const haloGeo = new CircleGeometry(0.84, 48);
-      const shGeo = new CircleGeometry(0.42, 36);
-      const shMat = new MeshBasicMaterial({ color: '#03111E', transparent: true, opacity: 0.26 });
+      const haloGeo = new CircleGeometry(0.86, 48);
+      const shGeo = new CircleGeometry(0.62, 36);
+      const shMat = new MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.85, depthWrite: false });
       track(ringGeo, null);
       track(haloGeo, null);
       track(shGeo, shMat);
@@ -499,14 +229,14 @@ export class PreviewStage {
       for (const sp of spots) {
         const sh = new Mesh(shGeo, shMat);
         sh.rotation.x = -Math.PI / 2;
-        sh.position.set(0, 0.005, sp.z);
+        sh.position.set(0, 0.004, sp.z);
         g.add(sh);
 
         const haloTex = makeGlowDiscTexture(sp.rgb);
         const haloMat = new MeshBasicMaterial({
           map: haloTex,
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.78,
           blending: AdditiveBlending,
           depthWrite: false,
           toneMapped: false,
@@ -531,21 +261,21 @@ export class PreviewStage {
         track(null, ringMat);
       }
     } else {
-      // Glowing cyan arcade pedestal halo beneath the 3D Lobby athlete + subtle contact shadow!
-      const shadowGeo = new CircleGeometry(0.46, 36);
-      const shadowMat = new MeshBasicMaterial({ color: '#041C3A', transparent: true, opacity: 0.34 });
+      // Soft feathered contact shadow directly under shoes + glowing cyan arcade pedestal halo
+      const shadowGeo = new CircleGeometry(0.68, 40);
+      const shadowMat = new MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.88, depthWrite: false });
       const shadow = new Mesh(shadowGeo, shadowMat);
       shadow.rotation.x = -Math.PI / 2;
-      shadow.position.set(0, 0.005, 0);
+      shadow.position.set(0, 0.004, 0);
       g.add(shadow);
       track(shadowGeo, shadowMat);
 
       const haloTex = makeGlowDiscTexture('34, 211, 238');
-      const haloGeo = new CircleGeometry(1.02, 56);
+      const haloGeo = new CircleGeometry(1.06, 56);
       const haloMat = new MeshBasicMaterial({
         map: haloTex,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.88,
         blending: AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
@@ -574,7 +304,7 @@ export class PreviewStage {
       const ringInnerMat = new MeshBasicMaterial({
         color: '#38BDF8',
         transparent: true,
-        opacity: 0.58,
+        opacity: 0.62,
         toneMapped: false,
         side: DoubleSide,
       });
@@ -624,20 +354,20 @@ export class PreviewStage {
     if (this.arena && this.count === 2) {
       const portrait = aspect < 0.85;
       const t = Math.tan(MathUtils.degToRad(ARENA_FOV / 2));
-      const halfH = portrait ? 2.15 : 1.66;
+      const halfH = portrait ? 2.15 : 1.72;
       const halfW = portrait ? 1.48 : 2.52;
       const dist = Math.max(halfH / t, halfW / (t * aspect));
-      this.camera.position.set(dist, portrait ? 1.9 : 1.78, 0);
-      this.camera.lookAt(-0.4, portrait ? 0.65 : 0.74, 0);
+      this.camera.position.set(dist, portrait ? 1.92 : 1.82, 0);
+      this.camera.lookAt(-0.4, portrait ? 0.68 : 0.74, 0);
     } else if (this.arena) {
       const portrait = aspect < 0.85;
       const t = Math.tan(MathUtils.degToRad(ARENA_FOV / 2));
-      const halfH = portrait ? 1.72 : 1.44;
-      const halfW = portrait ? 1.05 : 1.1;
+      const halfH = portrait ? 1.8 : 1.56;
+      const halfW = portrait ? 1.08 : 1.15;
       const dist = Math.max(halfH / t, halfW / (t * aspect));
-      // Symmetric straight-on framing so the net, court lines and stadium floodlights align cleanly behind the player
-      this.camera.position.set(dist, portrait ? 1.52 : 1.38, 0);
-      this.camera.lookAt(-0.6, portrait ? 0.85 : 0.94, 0);
+      // Eye-level baseline framing aligned with /images/lobby_arena_bg.jpg so feet & cyan halo sit squarely on the emerald foreground court
+      this.camera.position.set(dist, portrait ? 1.62 : 1.54, 0);
+      this.camera.lookAt(-0.6, portrait ? 0.78 : 0.8, 0);
     } else {
       const halfH = 1.28;
       const halfW = this.count === 2 ? 1.75 : 0.85;

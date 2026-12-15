@@ -628,6 +628,30 @@ function drawTigerStripes(g, c1, c2, c3) {
 }
 
 // Crisp brand logo painted on right chest (or hem)
+function pathYonexYY(g) {
+  // Authentic Yonex "YY" emblem centered near (0, 0), upright horizontal orientation:
+  //   - Bottom row: two circles (● ●) at left & center-right
+  //   - Top row: two flat-topped downward triangles (▼ ▼) nestled upper-right of each circle
+  // Rotating +90° clockwise produces the exact BWF vertical Yonex racket string stencil!
+  g.beginPath();
+  // Left circle
+  g.moveTo(-16.5 + 6.2, 4.5);
+  g.arc(-16.5, 4.5, 6.2, 0, Math.PI * 2);
+  // Left downward triangle
+  g.moveTo(-15.5, -11.5);
+  g.lineTo(3.0, -11.5);
+  g.lineTo(-6.25, 6.5);
+  g.closePath();
+  // Right circle
+  g.moveTo(3.5 + 6.2, 4.5);
+  g.arc(3.5, 4.5, 6.2, 0, Math.PI * 2);
+  // Right downward triangle
+  g.moveTo(4.5, -11.5);
+  g.lineTo(23.0, -11.5);
+  g.lineTo(13.75, 6.5);
+  g.closePath();
+}
+
 function drawBrandMarkOnCanvas(g, brand, cx, cy, scale, { lightBg, overrideColor = null }) {
   g.save();
   g.translate(cx, cy);
@@ -636,17 +660,33 @@ function drawBrandMarkOnCanvas(g, brand, cx, cy, scale, { lightBg, overrideColor
   if (brand === 'yonex') {
     const primary = overrideColor || (lightBg ? '#0B3D91' : '#FFFFFF');
     const green = overrideColor || '#1FA64A';
-    // YY twin dots + triangles
+    // Authentic YY emblem: left blue unit (circle + downward triangle) & right green unit
     g.fillStyle = primary;
-    g.beginPath(); g.arc(-11, -16, 4.6, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.moveTo(-20, -9); g.lineTo(-3, -9); g.lineTo(-12, 8); g.closePath(); g.fill();
+    g.beginPath();
+    g.arc(-16.5, -1.5, 6.0, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.moveTo(-15.5, -17.0);
+    g.lineTo(2.8, -17.0);
+    g.lineTo(-6.35, 0.5);
+    g.closePath();
+    g.fill();
+
     g.fillStyle = green;
-    g.beginPath(); g.arc(11, -16, 4.6, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.moveTo(3, -9); g.lineTo(20, -9); g.lineTo(12, 8); g.closePath(); g.fill();
+    g.beginPath();
+    g.arc(3.5, -1.5, 6.0, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.moveTo(4.5, -17.0);
+    g.lineTo(22.8, -17.0);
+    g.lineTo(13.65, 0.5);
+    g.closePath();
+    g.fill();
+
     g.fillStyle = primary;
-    g.font = `italic 900 14px ${FONT}`;
+    g.font = `italic 900 13.5px ${FONT}`;
     g.textAlign = 'center';
-    g.fillText('YONEX', 0, 24);
+    g.fillText('YONEX', 0, 19);
   } else if (brand === 'lining') {
     const ink = overrideColor || (lightBg ? '#E60012' : '#FFFFFF');
     g.fillStyle = ink;
@@ -1158,10 +1198,42 @@ export function createRacketStringTexture(brand = 'basic', accent = '#DC2626', f
 
   // Painted sports stencil in the center of the stringbed
   g.save();
-  g.globalAlpha = 0.85;
-  if (brand && brand !== 'basic') {
+  if (brand === 'yonex') {
+    // Authentic BWF Yonex AC418 vertical stringbed stencil (rotated +90° clockwise, NO "YONEX" text):
+    // two bold circles stacked on the left + two left-pointing triangles stacked on the right,
+    // painted crisply onto the string mesh so the open string squares remain visible!
+    g.save();
+    g.translate(S / 2, S / 2);
+    g.rotate(Math.PI / 2);
+    g.scale(6.2, 6.2);
+    pathYonexYY(g);
+    g.clip();
+    // Subtle ink halo + thick painted stencil strings matching real tournament Yonex rackets
+    g.fillStyle = stencilInk;
+    g.globalAlpha = 0.24;
+    g.fillRect(-60, -60, 120, 120);
+    g.restore();
+
+    g.save();
+    g.translate(S / 2, S / 2);
+    g.rotate(Math.PI / 2);
+    g.scale(6.2, 6.2);
+    pathYonexYY(g);
+    g.clip();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 0.96;
+    g.strokeStyle = stencilInk;
+    g.lineWidth = 6.2;
+    for (let i = 20; i < S; i += 22) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, S); g.stroke();
+      g.beginPath(); g.moveTo(0, i); g.lineTo(S, i); g.stroke();
+    }
+    g.restore();
+  } else if (brand && brand !== 'basic') {
+    g.globalAlpha = 0.85;
     drawBrandMarkOnCanvas(g, brand, S / 2, S / 2 + 8, 4.0, { lightBg: false, overrideColor: stencilInk });
   } else {
+    g.globalAlpha = 0.85;
     g.font = '900 94px "Bricolage Grotesque", system-ui, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';

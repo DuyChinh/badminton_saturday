@@ -31,12 +31,11 @@ const DPAD = [
   ['right', '▶', 'D', '2 / 3'],
 ];
 const STROKES = [
-  ['soft', 'NHẸ', 'K', 'w-14 h-14 text-[11px] font-bold', 'rgba(167,139,250,0.42)', 'rgba(167,139,250,0.92)'],
-  ['jump', 'NHẢY', 'Space', 'w-14 h-14 text-[11px] font-bold', 'rgba(255,255,255,0.16)', 'rgba(255,255,255,0.5)'],
-  ['power', 'PHÔNG', 'J', 'w-[124px] h-16 text-[15px] font-extrabold justify-self-end', 'rgba(56,189,248,0.42)', 'rgba(56,189,248,0.92)'],
-  ['smash', 'ĐẬP', 'L', 'w-[76px] h-16 text-[15px] font-extrabold', 'rgba(255,122,69,0.62)', 'rgba(255,122,69,0.98)'],
+  ['power', 'PHÔNG', 'J', 'is-orb is-power'],
+  ['smash', 'ĐẬP', 'L', 'is-orb is-smash'],
+  ['soft', 'NHẸ', 'K', 'is-orb is-soft'],
+  ['jump', 'NHẢY', 'SPACE', 'is-oval is-jump'],
 ];
-const STROKE_GRID = { gridTemplateAreas: '"soft jump" "power smash"' };
 
 const isTouch = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
 const JOY_R = 54;
@@ -584,63 +583,55 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
       <div ref={wrapRef} className="absolute inset-0" />
 
       {/* Top-left Training Coach Mission Card */}
-      <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-20 max-w-[330px] sm:max-w-[400px] pointer-events-none">
-        <div
-          className="rounded-2xl border border-emerald-400/35 px-3.5 py-3 shadow-2xl text-white"
-          style={{ background: 'rgba(5, 16, 13, 0.88)', backdropFilter: 'blur(10px)' }}
-        >
+      <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-3.5 z-20 max-w-[332px] sm:max-w-[404px] pointer-events-none">
+        <div className="hud-tutorial-card">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.16em] text-emerald-300">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em] text-cyan-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] animate-pulse" />
               SÂN LUYỆN TẬP TÂN THỦ
             </span>
-            <span className="font-mono text-[11px] font-extrabold text-amber-300">
+            <span className="font-mono text-xs font-black text-amber-300 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
               {completed ? '6/6' : `${stepIdx + 1}/${TRAINING_STEPS.length}`}
             </span>
           </div>
 
-          {/* 6-step progress pills */}
-          <div className="mt-2 grid grid-cols-6 gap-1">
+          {/* 6-step golden-orange arcade progress bar */}
+          <div className="mt-2 grid grid-cols-6 gap-1 rounded-full bg-slate-950/60 p-0.5 border border-white/15">
             {TRAINING_STEPS.map((st, idx) => (
               <div
                 key={st.id}
-                className={`h-1.5 rounded-full transition-all ${
+                className={`h-2 rounded-full transition-all ${
                   completed || idx < stepIdx
-                    ? 'bg-emerald-400'
+                    ? 'bg-gradient-to-r from-emerald-400 to-teal-300 shadow-[0_0_8px_rgba(52,211,153,0.75)]'
                     : idx === stepIdx
-                      ? 'bg-amber-300 shadow-[0_0_8px_#fde047]'
-                      : 'bg-white/15'
+                      ? 'bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 shadow-[0_0_10px_rgba(251,191,36,0.85)]'
+                      : 'bg-white/12'
                 }`}
               />
             ))}
           </div>
 
-          <div className="mt-2.5 font-display text-sm sm:text-base font-extrabold text-white leading-tight">
+          <div className="mt-2.5 font-display text-[15px] sm:text-[17px] font-black text-white leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
             {curStep.title}
           </div>
-          <div className="mt-1 text-xs sm:text-[13px] text-emerald-100/90 leading-snug">
+          <div className="mt-1 text-xs sm:text-[13px] font-semibold text-sky-100/95 leading-snug">
             {curStep.instruction}
           </div>
 
-          {/* Step 1: 4-direction live checklist */}
+          {/* Step 1: 4-direction glossy keycaps (W ▲, A ◀, S ▼, D ▶) */}
           {curStep.id === 'move' && (
-            <div className="mt-2.5 flex items-center gap-1.5 text-[11px] font-bold">
+            <div className="mt-2.5 flex items-center gap-2 flex-wrap">
               {[
-                ['up', '▲ Lên (W)'],
-                ['down', '▼ Xuống (S)'],
-                ['left', '◀ Trái (A)'],
-                ['right', '▶ Phải (D)'],
-              ].map(([k, lbl]) => (
+                ['up', 'W', '▲'],
+                ['left', 'A', '◀'],
+                ['down', 'S', '▼'],
+                ['right', 'D', '▶'],
+              ].map(([k, keyLbl, arrow]) => (
                 <span
                   key={k}
-                  className={`rounded-lg px-2 py-0.5 border transition-colors ${
-                    dirsDone[k]
-                      ? 'bg-emerald-500/30 border-emerald-400 text-emerald-200'
-                      : 'bg-white/5 border-white/15 text-white/55'
-                  }`}
+                  className={`hud-tutorial-keycap ${dirsDone[k] ? 'is-done' : ''}`}
                 >
-                  {dirsDone[k] ? '✓ ' : ''}
-                  {lbl.split(' ')[0]}
+                  {dirsDone[k] ? '✓' : keyLbl} <span>{arrow}</span>
                 </span>
               ))}
             </div>
@@ -648,26 +639,28 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
 
           {/* Step 6: 2-point sparring live progress */}
           {curStep.id === 'sparring' && (
-            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-white/8 border border-amber-300/30 px-3 py-1.5">
-              <span className="text-xs font-bold text-amber-200">
+            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-slate-950/55 border border-amber-300/45 px-3 py-1.5">
+              <span className="text-xs font-extrabold text-amber-200">
                 Tiến độ thực chiến: <b className="font-mono text-sm text-white">{sparringCount}/2</b> quả
               </span>
-              <span className="font-mono text-xs font-extrabold text-emerald-300">
+              <span className="font-mono text-xs font-black text-emerald-300">
                 {sparringScore[0]} - {sparringScore[1]}
               </span>
             </div>
           )}
 
-          <div className="mt-2 text-[11px] text-white/60 leading-snug">💡 {curStep.hint}</div>
+          <div className="mt-2.5 pt-2 border-t border-sky-300/15 text-[11.5px] font-semibold text-sky-200/85 leading-snug">
+            💡 {curStep.hint}
+          </div>
         </div>
       </div>
 
-      {/* Top-right Controls (Audio + Skip) */}
-      <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-20 flex items-center gap-1.5">
+      {/* Top-right Controls (Audio + Glossy Skip Pill) */}
+      <div className="absolute top-2.5 right-2.5 sm:top-3.5 sm:right-3.5 z-20 flex items-center gap-2">
         <button
           type="button"
           onClick={() => setMuted((m) => !m)}
-          className="game-btn text-sm"
+          className="hud-audio-pill"
           title={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
         >
           {muted ? '🔇' : '🔊'}
@@ -676,9 +669,10 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
           <button
             type="button"
             onClick={() => onSkip?.()}
-            className="rounded-xl px-3 h-9 text-xs font-bold text-white/80 hover:text-white bg-black/55 hover:bg-black/75 border border-white/15 backdrop-blur cursor-pointer"
+            className="hud-skip-btn"
           >
-            Bỏ qua ›
+            <span>Bỏ qua</span>
+            <span className="text-base leading-none text-amber-300">›</span>
           </button>
         )}
       </div>
@@ -731,19 +725,19 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
               </div>
             )}
           </div>
-          <div className="absolute right-4 bottom-5 z-10 grid gap-2.5 items-end justify-items-end" style={STROKE_GRID}>
-            {STROKES.map(([a, label, , size, bg]) => {
+          <div className="absolute right-4 bottom-5 z-10 hud-skill-grid">
+            {STROKES.map(([a, label, keyHint, variant]) => {
               const glow = highlighted.has(a);
               return (
                 <button
                   key={a}
+                  type="button"
                   onPointerDown={press(a)}
-                  style={{ gridArea: a, background: bg }}
-                  className={`${size} rounded-full border text-white backdrop-blur active:scale-95 shadow-lg ${
-                    glow ? 'border-amber-300 ring-4 ring-amber-300/60 animate-pulse' : 'border-white/20'
-                  }`}
+                  style={{ gridArea: a }}
+                  className={`hud-skill-btn ${variant} ${glow ? 'is-guide' : ''}`}
                 >
-                  {label}
+                  <span className="hud-skill-label">{label}</span>
+                  <span className="hud-key-pill">{keyHint}</span>
                 </button>
               );
             })}
@@ -751,10 +745,10 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
         </>
       )}
 
-      {/* PC clickable pads with glowing tutorial highlight on the target key */}
+      {/* PC glossy 3D Arcade Sports pads with tutorial highlight */}
       {!isTouch && !completed && (
         <>
-          <div className="absolute left-5 bottom-5 z-10 grid grid-cols-3 grid-rows-2 gap-1.5">
+          <div className="absolute left-5 bottom-5 z-10 grid grid-cols-3 grid-rows-2 gap-2">
             {DPAD.map(([dir, arrow, keyHint, area]) => (
               <button
                 key={dir}
@@ -764,30 +758,28 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
                 onPointerLeave={moveEnd(dir)}
                 onPointerCancel={moveEnd(dir)}
                 style={{ gridArea: area }}
-                className={`pc-pad w-12 h-12 rounded-xl flex flex-col items-center justify-center ${held[dir] ? 'pad-on' : ''} ${
-                  highlighted.has(dir) && !dirsDone[dir] ? 'ring-2 ring-amber-300 shadow-[0_0_16px_rgba(253,224,71,0.6)]' : ''
+                className={`hud-dpad-btn ${held[dir] ? 'is-held' : ''} ${
+                  highlighted.has(dir) && !dirsDone[dir] ? 'is-guide' : ''
                 }`}
               >
-                <span className="text-sm leading-none">{arrow}</span>
-                <span className="text-[9px] font-mono opacity-65 mt-0.5">{keyHint}</span>
+                <span className="hud-dpad-arrow">{arrow}</span>
+                <span className="hud-dpad-key">{keyHint}</span>
               </button>
             ))}
           </div>
-          <div className="absolute right-5 bottom-5 z-10 grid gap-2.5 items-end justify-items-end" style={STROKE_GRID}>
-            {STROKES.map(([a, label, keyHint, size, bg, lit]) => {
+          <div className="absolute right-5 bottom-5 z-10 hud-skill-grid">
+            {STROKES.map(([a, label, keyHint, variant]) => {
               const glow = highlighted.has(a);
               return (
                 <button
                   key={a}
                   type="button"
                   onPointerDown={pressPad(a)}
-                  style={{ gridArea: a, background: held[a] ? lit : bg }}
-                  className={`pc-pad ${size} rounded-full border text-white backdrop-blur shadow-lg flex flex-col items-center justify-center leading-tight ${
-                    held[a] ? 'pad-on' : ''
-                  } ${glow ? 'border-amber-300 ring-4 ring-amber-300/65 shadow-[0_0_24px_rgba(253,224,71,0.55)]' : 'border-white/20'}`}
+                  style={{ gridArea: a }}
+                  className={`hud-skill-btn ${variant} ${held[a] ? 'is-held' : ''} ${glow ? 'is-guide' : ''}`}
                 >
-                  <span>{label}</span>
-                  <span className="text-[9px] font-mono opacity-75">{keyHint}</span>
+                  <span className="hud-skill-label">{label}</span>
+                  <span className="hud-key-pill">{keyHint}</span>
                 </button>
               );
             })}

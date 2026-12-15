@@ -35,116 +35,15 @@ export default function ArenaScreen({
 
   return (
     <div className={`arena-screen ${fullStage ? 'is-arcade-stage' : ''}`} role="region" aria-label={title}>
-      {/* Vibrant Arcade Blue Stadium Backdrop (shared across all screens) */}
+      {/* Photorealistic 3D Stadium Backdrop (shared across all sub-screens) */}
       <div className="arena-screen-bg" aria-hidden="true">
         <div className="tour-arena-stage-bg">
-          <svg viewBox="0 0 1440 820" preserveAspectRatio="xMidYMid slice" className="w-full h-full">
-            <defs>
-              <linearGradient id="arcadeBgSky" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#0f3264" />
-                <stop offset="42%" stopColor="#1a5496" />
-                <stop offset="76%" stopColor="#14447d" />
-                <stop offset="100%" stopColor="#0c2b52" />
-              </linearGradient>
-              <radialGradient id="arcadeCenterGlow" cx="50%" cy="32%" r="58%">
-                <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.34" />
-                <stop offset="48%" stopColor="#38bdf8" stopOpacity="0.14" />
-                <stop offset="100%" stopColor="#0f3264" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="arcadeBeamL" x1="0.16" y1="0" x2="0.66" y2="1">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.36" />
-                <stop offset="45%" stopColor="#7dd3fc" stopOpacity="0.14" />
-                <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-              </linearGradient>
-              <linearGradient id="arcadeBeamR" x1="0.84" y1="0" x2="0.34" y2="1">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.36" />
-                <stop offset="45%" stopColor="#7dd3fc" stopOpacity="0.14" />
-                <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-              </linearGradient>
-              <linearGradient id="arcadeCourtFloor" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#187a68" stopOpacity="0.72" />
-                <stop offset="45%" stopColor="#1f927a" stopOpacity="0.82" />
-                <stop offset="100%" stopColor="#0f5349" stopOpacity="0.96" />
-              </linearGradient>
-              <pattern id="arcadeNetMesh" width="14" height="14" patternUnits="userSpaceOnUse">
-                <path d="M 14 0 L 0 0 0 14" fill="none" stroke="#f1f5f9" strokeOpacity="0.22" strokeWidth="0.9" />
-              </pattern>
-              <filter id="arcadeArenaBlur" x="-5%" y="-5%" width="110%" height="110%">
-                <feGaussianBlur stdDeviation="2.0" />
-              </filter>
-            </defs>
-            <rect width="1440" height="820" fill="url(#arcadeBgSky)" />
-
-            {/* Softly blurred lively stadium bleachers, crowd accents, court & net */}
-            <g filter="url(#arcadeArenaBlur)">
-              <g opacity="0.62" fill="#133d73" stroke="#3b82f6" strokeOpacity="0.32" strokeWidth="1.2">
-                <polygon points="0,165 375,288 375,545 0,675" />
-                <polygon points="1440,165 1065,288 1065,545 1440,675" />
-                <rect x="375" y="288" width="690" height="202" fill="#103666" />
-                {[0, 1, 2, 3, 4, 5, 6].map((row) => (
-                  <g key={row} opacity={0.68 - row * 0.05}>
-                    <line x1="0" y1={202 + row * 44} x2="375" y2={308 + row * 25} stroke="#60a5fa" strokeOpacity="0.42" strokeDasharray="16 8" strokeWidth="4" />
-                    <line x1="1440" y1={202 + row * 44} x2="1065" y2={308 + row * 25} stroke="#60a5fa" strokeOpacity="0.42" strokeDasharray="16 8" strokeWidth="4" />
-                    <line x1="375" y1={308 + row * 25} x2="1065" y2={308 + row * 25} stroke="#93c5fd" strokeOpacity="0.32" strokeDasharray="14 8" strokeWidth="3" />
-                  </g>
-                ))}
-              </g>
-
-              {/* Soft colorful crowd bokeh highlights in the stands */}
-              <g opacity="0.38">
-                {[
-                  [90, 290, '#facc15'], [155, 315, '#fb7185'], [230, 340, '#38bdf8'], [305, 365, '#4ade80'],
-                  [1350, 290, '#f97316'], [1285, 315, '#38bdf8'], [1210, 340, '#facc15'], [1135, 365, '#a855f7'],
-                  [460, 348, '#facc15'], [565, 342, '#38bdf8'], [680, 354, '#fb7185'], [810, 346, '#4ade80'], [940, 352, '#f97316'],
-                ].map(([cx, cy, fill], i) => (
-                  <circle key={i} cx={cx} cy={cy} r="7" fill={fill} />
-                ))}
-              </g>
-
-              {/* Perspective vibrant emerald badminton court in lower area */}
-              <g opacity="0.92">
-                <polygon points="240,515 1200,515 1440,820 0,820" fill="url(#arcadeCourtFloor)" />
-                {/* Side sponsor boards */}
-                <polygon points="200,515 246,515 142,610 95,610" fill="#1d4ed8" opacity="0.65" />
-                <polygon points="1194,515 1240,515 1345,610 1298,610" fill="#1d4ed8" opacity="0.65" />
-                {/* Crisp white court lines */}
-                <g stroke="#ecfdf5" strokeOpacity="0.46" strokeWidth="2.4" fill="none">
-                  <polygon points="370,545 1070,545 1310,820 130,820" />
-                  <line x1="415" y1="545" x2="205" y2="820" />
-                  <line x1="1025" y1="545" x2="1235" y2="820" />
-                  <line x1="720" y1="545" x2="720" y2="820" />
-                  <line x1="312" y1="628" x2="1128" y2="628" />
-                  <line x1="224" y1="736" x2="1216" y2="736" />
-                </g>
-                {/* Badminton net mesh + white tape + posts */}
-                <rect x="315" y="446" width="810" height="74" fill="url(#arcadeNetMesh)" />
-                <rect x="315" y="446" width="810" height="74" fill="#e0f2fe" fillOpacity="0.06" />
-                <line x1="315" y1="446" x2="1125" y2="446" stroke="#ffffff" strokeOpacity="0.54" strokeWidth="3.5" />
-                <rect x="310" y="444" width="6" height="108" fill="#93c5fd" opacity="0.72" />
-                <rect x="294" y="540" width="38" height="16" rx="3" fill="#1e40af" opacity="0.85" />
-                <rect x="1124" y="444" width="6" height="108" fill="#93c5fd" opacity="0.72" />
-                <rect x="1108" y="540" width="38" height="16" rx="3" fill="#1e40af" opacity="0.85" />
-              </g>
-            </g>
-
-            {/* Volumetric overhead stadium spotlight beams & floodlight clusters */}
-            <polygon points="90,0 410,0 810,700 240,700" fill="url(#arcadeBeamL)" />
-            <polygon points="1030,0 1350,0 1200,700 630,700" fill="url(#arcadeBeamR)" />
-            <ellipse cx="720" cy="300" rx="690" ry="340" fill="url(#arcadeCenterGlow)" />
-
-            {/* Overhead stadium floodlight banks */}
-            {[230, 1210].map((bx, idx) => (
-              <g key={bx} transform={`translate(${bx}, 86) rotate(${idx === 0 ? 22 : -22})`} opacity="0.88">
-                <rect x="-64" y="-15" width="128" height="30" rx="8" fill="#12396b" stroke="#93c5fd" strokeOpacity="0.6" strokeWidth="1.5" />
-                {[-44, -22, 0, 22, 44].map((lx) => (
-                  <g key={lx}>
-                    <circle cx={lx} cy="-4" r="5" fill="#ffffff" />
-                    <circle cx={lx} cy="6" r="4" fill="#bae6fd" />
-                  </g>
-                ))}
-              </g>
-            ))}
-          </svg>
+          <img
+            src="/images/lobby_arena_bg.jpg"
+            alt=""
+            className="arena-screen-photo"
+            draggable="false"
+          />
           <div className="tour-arena-vignette" />
         </div>
       </div>

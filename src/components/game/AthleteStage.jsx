@@ -65,5 +65,14 @@ export default function AthleteStage({
     if (view) stage.current?.setView(view.zoom, view.focusY, view.focusZ, Boolean(view.resetYaw));
   }, [view?.zoom, view?.focusY, view?.focusZ, view?.resetYaw, view?.seq]);
 
+  if (arena) {
+    return (
+      <div className={`relative w-full h-full overflow-hidden ${className}`}>
+        <div className="arena-stage-photo" aria-hidden="true" />
+        <div ref={box} className="relative z-[1] w-full h-full" />
+      </div>
+    );
+  }
+
   return <div ref={box} className={`w-full h-full ${className}`} />;
 }
