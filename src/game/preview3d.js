@@ -101,26 +101,61 @@ function makeFloodlightTexture() {
   return new CanvasTexture(c);
 }
 
-function makeBleacherTexture() {
+function makeBleacherTexture(vibrant = false) {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
+  c.width = 512;
+  c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#0B1A33';
-  g.fillRect(0, 0, 256, 128);
-  for (let row = 0; row < 6; row++) {
-    const y = row * 21;
-    g.fillStyle = row % 2 === 0 ? '#112648' : '#0E203E';
-    g.fillRect(0, y, 256, 17);
-    g.fillStyle = '#1C3B6B';
-    for (let col = 0; col < 16; col++) {
-      g.fillRect(col * 16 + 2, y + 3, 12, 10);
+  g.fillStyle = vibrant ? '#0A2E6E' : '#0B1A33';
+  g.fillRect(0, 0, 512, 256);
+
+  // Tiered rows + colorful cheering stadium crowd bokeh for vibrant Arcade Lobby
+  const crowdCols = ['#F8FAFC', '#38BDF8', '#FACC15', '#FB7185', '#34D399', '#F97316', '#93C5FD', '#E2E8F0'];
+  for (let row = 0; row < 8; row++) {
+    const y = row * 28;
+    g.fillStyle = vibrant ? (row % 2 === 0 ? '#114396' : '#0D367D') : (row % 2 === 0 ? '#112648' : '#0E203E');
+    g.fillRect(0, y, 512, 24);
+    for (let col = 0; col < 32; col++) {
+      const seed = (row * 37 + col * 19) % 17;
+      if (vibrant && seed < 12) {
+        g.fillStyle = crowdCols[(row * 5 + col * 3) % crowdCols.length];
+        g.globalAlpha = 0.34 + (seed % 4) * 0.1;
+        g.beginPath();
+        g.arc(col * 16 + 8, y + 10, 4.2, 0, Math.PI * 2);
+        g.fill();
+        g.fillRect(col * 16 + 3, y + 14, 10, 9);
+        g.globalAlpha = 1;
+      } else {
+        g.fillStyle = vibrant ? '#1D5AC0' : '#1C3B6B';
+        g.fillRect(col * 16 + 2, y + 4, 12, 14);
+      }
     }
   }
+
+  // Bright royal-blue glowing LED ribbon board along the lower tier ("BADMINTON · SATURDAY ARENA")
+  if (vibrant) {
+    const ribY = 202;
+    const ribGrad = g.createLinearGradient(0, ribY, 0, ribY + 46);
+    ribGrad.addColorStop(0, '#1D63D5');
+    ribGrad.addColorStop(0.5, '#0F409C');
+    ribGrad.addColorStop(1, '#082563');
+    g.fillStyle = ribGrad;
+    g.fillRect(0, ribY, 512, 46);
+    g.fillStyle = '#38BDF8';
+    g.fillRect(0, ribY, 512, 3);
+    g.fillRect(0, ribY + 43, 512, 3);
+    g.fillStyle = 'rgba(224, 242, 254, 0.92)';
+    g.font = '900 22px system-ui, -apple-system, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('BADMINTON  ·  SATURDAY ARENA', 256, ribY + 24);
+  }
+
   const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
   tex.wrapS = RepeatWrapping;
   tex.wrapT = RepeatWrapping;
-  tex.repeat.set(8, 2);
+  tex.repeat.set(vibrant ? 5 : 8, 1);
   return tex;
 }
 
@@ -154,7 +189,8 @@ export class PreviewStage {
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
     if (arena) {
-      this.renderer.setClearColor(0x0a1b34, 1);
+      const isVs = count === 2;
+      this.renderer.setClearColor(isVs ? 0x071324 : 0x0a3885, 1);
     } else {
       this.renderer.setClearColor(0x000000, 0);
     }
@@ -170,9 +206,9 @@ export class PreviewStage {
     //   4) Back Studio Fill (keeps 360° back view jersey + name/number vivid)
     if (arena) {
       const isVs = count === 2;
-      this.scene.background = new Color(isVs ? '#071324' : '#0A1B34');
-      this.scene.fog = new Fog(isVs ? '#071425' : '#0B1D38', isVs ? 10 : 11, isVs ? 28 : 32);
-      this.scene.add(new HemisphereLight(0xf0f9ff, isVs ? 0x2a5649 : 0x356150, 1.25));
+      this.scene.background = new Color(isVs ? '#071324' : '#0A3885');
+      this.scene.fog = new Fog(isVs ? '#071425' : '#0E48A8', isVs ? 10 : 13, isVs ? 28 : 36);
+      this.scene.add(new HemisphereLight(isVs ? 0xf0f9ff : 0xe0f2fe, isVs ? 0x2a5649 : 0x268275, isVs ? 1.25 : 1.42));
       const key = new DirectionalLight(0xffffff, 2.2);
       key.position.set(4.4, 4.4, 2.2);
       key.target.position.set(0, 1.05, 0);
@@ -291,19 +327,19 @@ export class PreviewStage {
 
     const isVs = this.count === 2;
     const g = new Group();
-    // Outer deep slate-teal stadium apron
+    // Outer royal arcade-blue stadium apron
     const outerGeo = new PlaneGeometry(54, 42);
-    const outerMat = new MeshStandardMaterial({ color: isVs ? '#0C1E31' : '#173E59', roughness: 0.68, metalness: 0.08 });
+    const outerMat = new MeshStandardMaterial({ color: isVs ? '#0C1E31' : '#0E4CA4', roughness: 0.58, metalness: 0.08 });
     const outer = new Mesh(outerGeo, outerMat);
     outer.rotation.x = -Math.PI / 2;
     outer.position.set(-2.2, -0.02, 0);
     g.add(outer);
     track(outerGeo, outerMat);
 
-    // Classic BWF tournament emerald-green badminton court centered symmetrically along z = 0
+    // Vibrant BWF tournament emerald-turquoise badminton court centered symmetrically along z = 0
     const cx = isVs ? -1.4 : -2.2;
     const courtGeo = new PlaneGeometry(13.4, 6.1);
-    const courtMat = new MeshStandardMaterial({ color: isVs ? '#1E7360' : '#21876A', roughness: 0.56, metalness: 0.04 });
+    const courtMat = new MeshStandardMaterial({ color: isVs ? '#1E7360' : '#189E82', roughness: 0.48, metalness: 0.04 });
     const court = new Mesh(courtGeo, courtMat);
     court.rotation.x = -Math.PI / 2;
     court.position.set(cx, -0.004, 0);
@@ -340,9 +376,9 @@ export class PreviewStage {
     // Full-width tournament net behind the athletes
     const netX = isVs ? -3.35 : -1.55;
     const postGeo = new CylinderGeometry(0.036, 0.042, 1.56, 14);
-    const postMat = new MeshStandardMaterial({ color: '#4F77B4', metalness: 0.45, roughness: 0.35 });
+    const postMat = new MeshStandardMaterial({ color: isVs ? '#4F77B4' : '#2563EB', metalness: 0.42, roughness: 0.32 });
     const baseGeo = new BoxGeometry(0.28, 0.14, 0.36);
-    const baseMat = new MeshStandardMaterial({ color: '#1E3A5F', roughness: 0.55 });
+    const baseMat = new MeshStandardMaterial({ color: isVs ? '#1E3A5F' : '#1D4ED8', roughness: 0.48 });
     track(postGeo, postMat);
     track(baseGeo, baseMat);
     for (const pz of [-3.18, 3.18]) {
@@ -372,7 +408,7 @@ export class PreviewStage {
 
     // Side court A-frame sponsor boards
     const boardGeo = new BoxGeometry(4.6, 0.56, 0.18);
-    const boardMat = new MeshStandardMaterial({ color: isVs ? '#162638' : '#1E7A65', roughness: 0.55 });
+    const boardMat = new MeshStandardMaterial({ color: isVs ? '#162638' : '#1557B8', roughness: 0.48 });
     track(boardGeo, boardMat);
     for (const bz of [-4.15, 4.15]) {
       const board = new Mesh(boardGeo, boardMat);
@@ -381,12 +417,12 @@ export class PreviewStage {
       g.add(board);
     }
 
-    // Tiered stadium bleachers wrapping behind the court
-    const bleacherTex = makeBleacherTexture();
+    // Tiered stadium bleachers wrapping behind the court (vibrant crowd + glowing LED ribbon in Lobby!)
+    const bleacherTex = makeBleacherTexture(!isVs);
     const bleacherMat = new MeshStandardMaterial({
       map: bleacherTex,
       color: isVs ? '#526b8c' : '#ffffff',
-      roughness: 0.85,
+      roughness: 0.78,
     });
     const backStandGeo = new PlaneGeometry(34, 6.2);
     const backStand = new Mesh(backStandGeo, bleacherMat);
@@ -406,9 +442,9 @@ export class PreviewStage {
       g.add(wing);
     }
 
-    // Upper stadium dark truss band
+    // Upper stadium dark royal-blue truss band
     const roofGeo = new PlaneGeometry(40, 4);
-    const roofMat = new MeshBasicMaterial({ color: '#071326' });
+    const roofMat = new MeshBasicMaterial({ color: isVs ? '#071326' : '#08296B' });
     const roof = new Mesh(roofGeo, roofMat);
     roof.position.set(-12.2, 7.6, 0);
     roof.rotation.y = Math.PI / 2;
@@ -423,7 +459,7 @@ export class PreviewStage {
     const beamMat = new MeshBasicMaterial({
       map: beamTex,
       transparent: true,
-      opacity: 0.52,
+      opacity: isVs ? 0.52 : 0.68,
       blending: AdditiveBlending,
       depthWrite: false,
       side: DoubleSide,
@@ -495,13 +531,58 @@ export class PreviewStage {
         track(null, ringMat);
       }
     } else {
-      const shadowGeo = new CircleGeometry(0.68, 36);
-      const shadowMat = new MeshBasicMaterial({ color: '#03111E', transparent: true, opacity: 0.42 });
+      // Glowing cyan arcade pedestal halo beneath the 3D Lobby athlete + subtle contact shadow!
+      const shadowGeo = new CircleGeometry(0.46, 36);
+      const shadowMat = new MeshBasicMaterial({ color: '#041C3A', transparent: true, opacity: 0.34 });
       const shadow = new Mesh(shadowGeo, shadowMat);
       shadow.rotation.x = -Math.PI / 2;
-      shadow.position.set(0, 0.008, 0);
+      shadow.position.set(0, 0.005, 0);
       g.add(shadow);
       track(shadowGeo, shadowMat);
+
+      const haloTex = makeGlowDiscTexture('34, 211, 238');
+      const haloGeo = new CircleGeometry(1.02, 56);
+      const haloMat = new MeshBasicMaterial({
+        map: haloTex,
+        transparent: true,
+        opacity: 0.85,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const halo = new Mesh(haloGeo, haloMat);
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.set(0, 0.008, 0);
+      g.add(halo);
+      track(haloGeo, haloMat, haloTex);
+
+      const ringOuterGeo = new RingGeometry(0.58, 0.625, 64);
+      const ringOuterMat = new MeshBasicMaterial({
+        color: '#67E8F9',
+        transparent: true,
+        opacity: 0.95,
+        toneMapped: false,
+        side: DoubleSide,
+      });
+      const ringOuter = new Mesh(ringOuterGeo, ringOuterMat);
+      ringOuter.rotation.x = -Math.PI / 2;
+      ringOuter.position.set(0, 0.011, 0);
+      g.add(ringOuter);
+      track(ringOuterGeo, ringOuterMat);
+
+      const ringInnerGeo = new RingGeometry(0.45, 0.472, 64);
+      const ringInnerMat = new MeshBasicMaterial({
+        color: '#38BDF8',
+        transparent: true,
+        opacity: 0.58,
+        toneMapped: false,
+        side: DoubleSide,
+      });
+      const ringInner = new Mesh(ringInnerGeo, ringInnerMat);
+      ringInner.rotation.x = -Math.PI / 2;
+      ringInner.position.set(0, 0.010, 0);
+      g.add(ringInner);
+      track(ringInnerGeo, ringInnerMat);
     }
 
     this.scene.add(g);
