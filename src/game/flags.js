@@ -1,4 +1,4 @@
-import { CanvasTexture, SRGBColorSpace } from 'three';
+import { CanvasTexture, SRGBColorSpace, LinearFilter } from 'three';
 import { TOURNAMENTS } from './tournaments';
 
 export const COUNTRY_EMOJI = {
@@ -233,7 +233,9 @@ export function getFlagPatchTexture(country) {
 
   const tex = new CanvasTexture(c);
   tex.colorSpace = SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.minFilter = LinearFilter;
+  tex.magFilter = LinearFilter;
+  tex.generateMipmaps = false;
   tex.needsUpdate = true;
   flagPatchTexCache.set(code, tex);
   return tex;

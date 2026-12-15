@@ -88,13 +88,19 @@ export function setMaxAnisotropy(n) {
   }
 }
 
+const isPow2 = (v) => v > 0 && (v & (v - 1)) === 0;
+
 function registerTexture(tex) {
   if (!tex) return tex;
   tex.colorSpace = SRGBColorSpace;
-  tex.anisotropy = Math.min(16, maxAnisotropy);
-  tex.minFilter = LinearMipmapLinearFilter;
+  const img = tex.image;
+  const w = img?.width || img?.naturalWidth || 0;
+  const h = img?.height || img?.naturalHeight || 0;
+  const pot = w === 0 || h === 0 || (isPow2(w) && isPow2(h));
+  tex.anisotropy = pot ? Math.min(16, maxAnisotropy) : 1;
+  tex.minFilter = pot ? LinearMipmapLinearFilter : LinearFilter;
   tex.magFilter = LinearFilter;
-  tex.generateMipmaps = true;
+  tex.generateMipmaps = pot;
   tex.needsUpdate = true;
   trackedTextures.add(tex);
   return tex;
@@ -879,6 +885,9 @@ function getDummyWhiteTexture() {
     const px = new Uint8Array([255, 255, 255, 255]);
     dummyWhiteTex = new DataTexture(px, 1, 1, RGBAFormat);
     dummyWhiteTex.colorSpace = SRGBColorSpace;
+    dummyWhiteTex.minFilter = LinearFilter;
+    dummyWhiteTex.magFilter = LinearFilter;
+    dummyWhiteTex.generateMipmaps = false;
     dummyWhiteTex.needsUpdate = true;
   }
   return dummyWhiteTex;
@@ -1533,6 +1542,69 @@ if (uHasVipJersey > 0.5 || uHasShortsHem > 0.5 || uHasFlag > 0.5 || uHasBackName
 let cachedTemplate = null;
 let loadPromise = null;
 
+// Compute area-weighted smooth vertex normals for non-indexed FBX meshes that ship without a
+// `normal` buffer (e.g. player_rigged.fbx). Missing normals default to (0,0,0) in WebGL, where
+// `normalize(vec3(0.0))` evaluates to NaN on Linux/Ubuntu Mesa & OpenGL drivers -> pitch-black mesh!
+function ensureSmoothVertexNormals(geometry) {
+  if (!geometry || geometry.attributes?.normal) return;
+  const pos = geometry.attributes?.position;
+  if (!pos || pos.count < 3) return;
+
+  const idx = geometry.index;
+  const count = pos.count;
+  const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(count / 3);
+  const accum = new Map();
+  const keys = new Array(count);
+
+  for (let i = 0; i < count; i++) {
+    const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+    keys[i] = k;
+    if (!accum.has(k)) accum.set(k, [0, 0, 0]);
+  }
+
+  const a = new Vector3();
+  const b = new Vector3();
+  const c = new Vector3();
+  const e1 = new Vector3();
+  const e2 = new Vector3();
+  const fn = new Vector3();
+
+  for (let t = 0; t < triCount; t++) {
+    const i0 = idx ? idx.getX(t * 3) : t * 3;
+    const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+    const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+    a.fromBufferAttribute(pos, i0);
+    b.fromBufferAttribute(pos, i1);
+    c.fromBufferAttribute(pos, i2);
+    e1.subVectors(b, a);
+    e2.subVectors(c, a);
+    fn.crossVectors(e1, e2); // area-weighted face normal
+    if (!Number.isFinite(fn.x) || !Number.isFinite(fn.y) || !Number.isFinite(fn.z)) continue;
+    for (const vi of [i0, i1, i2]) {
+      const s = accum.get(keys[vi]);
+      s[0] += fn.x;
+      s[1] += fn.y;
+      s[2] += fn.z;
+    }
+  }
+
+  const normals = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const s = accum.get(keys[i]);
+    const len = Math.hypot(s[0], s[1], s[2]);
+    if (len > 1e-8) {
+      normals[i * 3] = s[0] / len;
+      normals[i * 3 + 1] = s[1] / len;
+      normals[i * 3 + 2] = s[2] / len;
+    } else {
+      normals[i * 3] = 0;
+      normals[i * 3 + 1] = 1;
+      normals[i * 3 + 2] = 0;
+    }
+  }
+  geometry.setAttribute('normal', new BufferAttribute(normals, 3));
+}
+
 function extractGlbTextures(glbRoot) {
   const out = { map: null, normalMap: null, roughnessMap: null };
   if (!glbRoot) return out;
@@ -1576,6 +1648,7 @@ export function loadPlayerModel() {
 
       fbx.traverse((o) => {
         if (!o.isMesh) return;
+        ensureSmoothVertexNormals(o.geometry);
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         const missingMap = mats.every((m) => !m || !m.map);
         if (missingMap && glbTex.map) {
