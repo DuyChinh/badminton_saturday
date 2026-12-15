@@ -12,6 +12,7 @@ import ArenaScreen from '../components/game/ArenaScreen';
 import TournamentScreen from '../components/game/TournamentScreen';
 import PracticeScreen from '../components/game/PracticeScreen';
 import OnlineLobbyScreen from '../components/game/OnlineLobbyScreen';
+import MatchHistoryScreen from '../components/game/MatchHistoryScreen';
 import TournamentAwardsModal from '../components/game/TournamentAwardsModal';
 import AthleteStage from '../components/game/AthleteStage';
 import HowToPlayContent from '../components/game/HowToPlayContent';
@@ -1695,54 +1696,18 @@ export default function GamePage() {
           title="Lịch sử trận gần đây"
           subtitle="10 trận đấu gần nhất của bạn"
           icon={HUB_ICONS.history}
-          maxWidth="max-w-4xl"
+          maxWidth="max-w-6xl"
+          fullStage
           {...screenNavProps}
         >
-          {!hasPlayer ? (
-            <div className="text-sm text-muted py-8 text-center">Đăng nhập hoặc đặt tên để lưu và xem lịch sử thi đấu của bạn.</div>
-          ) : recent.length === 0 ? (
-            <div className="text-sm text-muted py-8 text-center">Chưa có trận nào. Ra sân thôi!</div>
-          ) : (
-            <div className="space-y-1.5">
-              {recent.map((m) => {
-                const rawIdx = m.players.findIndex((p) => String(p.member) === myId);
-                const myIdx = rawIdx >= 0 ? rawIdx : 0;
-                const isDbl = m.matchType === 'doubles' || m.players.length >= 4;
-                const myTeam = m.players[myIdx]?.team ?? (myIdx & 1);
-                const won = m.winner === myTeam;
-                const g = (m.games || []).map((x) => (myTeam === 0 ? x : [x[1], x[0]]));
-                let title;
-                if (isDbl) {
-                  const partner = m.players.find((p, i) => i !== myIdx && (p.team ?? (i & 1)) === myTeam);
-                  const opps = m.players.filter((p, i) => (p.team ?? (i & 1)) !== myTeam);
-                  const oppLabel = opps.map((o) => o.name || `Bot C${o.bot || 1}`).join(' & ');
-                  title = `👥 Đôi${partner?.name ? ` (+${partner.name})` : ''} vs ${oppLabel}`;
-                } else {
-                  const opp = m.players[1 - myIdx] || {};
-                  title = m.mode === 'bot' ? `🤖 ${opp.name && !/^Bot cấp \d$/.test(opp.name) ? opp.name : BOT_LEVELS[(opp.bot || 1) - 1]?.bots[0]}` : `vs ${opp.name}`;
-                }
-                return (
-                  <div key={m._id} className="flex items-center gap-3 rounded-xl bg-surface px-3 py-2.5">
-                    <span className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-extrabold ${won ? 'bg-primary/20 text-primary' : 'bg-danger/15 text-danger'}`}>
-                      {won ? 'T' : 'B'}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-main break-words leading-snug">{title}</div>
-                      <div className="text-[11px] text-muted font-mono">
-                        {g.map((x) => x.join('-')).join(' · ')} {m.endedBy === 'forfeit' ? '· bỏ cuộc' : ''}
-                      </div>
-                    </div>
-                    {m.mode === 'pvp' && rawIdx >= 0 && m.players[myIdx]?.ratingDelta !== 0 && (
-                      <span className={`font-mono text-sm font-bold ${m.players[myIdx].ratingDelta > 0 ? 'text-primary' : 'text-danger'}`}>
-                        {m.players[myIdx].ratingDelta > 0 ? '+' : ''}
-                        {m.players[myIdx].ratingDelta}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <MatchHistoryScreen
+            recent={recent}
+            myId={myId}
+            hasPlayer={hasPlayer}
+            tourStore={tourStore}
+            onOpenGate={() => setGate({})}
+            onGoPlay={() => setModal('bots')}
+          />
         </ArenaScreen>
       )}
 
