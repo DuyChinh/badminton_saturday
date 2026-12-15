@@ -4,9 +4,9 @@ import { MAX_TOURNAMENT_STARS } from '../../game/tournaments';
 const QUICK_TABS = [
   { id: 'bots', label: 'Giải đấu', emoji: '🏆' },
   { id: 'practice', label: 'Tập luyện', emoji: '🏸' },
-  { id: 'shop', label: 'Cửa hàng', emoji: '🛍️' },
-  { id: 'online', label: 'Online', emoji: '⚔️' },
-  { id: 'leaderboard', label: 'BXH', emoji: '🏅' },
+  { id: 'shop', label: 'Cửa hàng', emoji: '🛒' },
+  { id: 'online', label: 'Online', emoji: '🌐' },
+  { id: 'leaderboard', label: 'BXH', emoji: '📊' },
 ];
 
 export default function ArenaScreen({
@@ -35,168 +35,168 @@ export default function ArenaScreen({
 
   return (
     <div className={`arena-screen ${fullStage ? 'is-arcade-stage' : ''}`} role="region" aria-label={title}>
-      {/* Ambient BWF stadium backdrop */}
+      {/* Vibrant Arcade Blue Stadium Backdrop (shared across all screens) */}
       <div className="arena-screen-bg" aria-hidden="true">
-        {fullStage ? (
-          <div className="tour-arena-stage-bg">
-            <svg viewBox="0 0 1440 820" preserveAspectRatio="xMidYMid slice" className="w-full h-full">
-              <defs>
-                <linearGradient id="tourBgSky" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#050c15" />
-                  <stop offset="46%" stopColor="#0b1a2b" />
-                  <stop offset="100%" stopColor="#06111d" />
-                </linearGradient>
-                <radialGradient id="tourCenterGlow" cx="50%" cy="42%" r="54%">
-                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.22" />
-                  <stop offset="46%" stopColor="#0ea5e9" stopOpacity="0.07" />
-                  <stop offset="100%" stopColor="#06101b" stopOpacity="0" />
-                </radialGradient>
-                <linearGradient id="tourBeamL" x1="0.18" y1="0" x2="0.68" y2="1">
-                  <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.30" />
-                  <stop offset="48%" stopColor="#38bdf8" stopOpacity="0.09" />
-                  <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-                </linearGradient>
-                <linearGradient id="tourBeamR" x1="0.82" y1="0" x2="0.32" y2="1">
-                  <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.30" />
-                  <stop offset="48%" stopColor="#38bdf8" stopOpacity="0.09" />
-                  <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-                </linearGradient>
-                <linearGradient id="tourCourtFloor" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#0d3b38" stopOpacity="0.54" />
-                  <stop offset="45%" stopColor="#145a50" stopOpacity="0.66" />
-                  <stop offset="100%" stopColor="#071e24" stopOpacity="0.94" />
-                </linearGradient>
-                <pattern id="tourNetMesh" width="14" height="14" patternUnits="userSpaceOnUse">
-                  <path d="M 14 0 L 0 0 0 14" fill="none" stroke="#e2e8f0" strokeOpacity="0.16" strokeWidth="0.9" />
-                </pattern>
-                <filter id="tourArenaBlur" x="-5%" y="-5%" width="110%" height="110%">
-                  <feGaussianBlur stdDeviation="1.4" />
-                </filter>
-              </defs>
-              <rect width="1440" height="820" fill="url(#tourBgSky)" />
+        <div className="tour-arena-stage-bg">
+          <svg viewBox="0 0 1440 820" preserveAspectRatio="xMidYMid slice" className="w-full h-full">
+            <defs>
+              <linearGradient id="arcadeBgSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#0f3264" />
+                <stop offset="42%" stopColor="#1a5496" />
+                <stop offset="76%" stopColor="#14447d" />
+                <stop offset="100%" stopColor="#0c2b52" />
+              </linearGradient>
+              <radialGradient id="arcadeCenterGlow" cx="50%" cy="32%" r="58%">
+                <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.34" />
+                <stop offset="48%" stopColor="#38bdf8" stopOpacity="0.14" />
+                <stop offset="100%" stopColor="#0f3264" stopOpacity="0" />
+              </radialGradient>
+              <linearGradient id="arcadeBeamL" x1="0.16" y1="0" x2="0.66" y2="1">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.36" />
+                <stop offset="45%" stopColor="#7dd3fc" stopOpacity="0.14" />
+                <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="arcadeBeamR" x1="0.84" y1="0" x2="0.34" y2="1">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.36" />
+                <stop offset="45%" stopColor="#7dd3fc" stopOpacity="0.14" />
+                <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="arcadeCourtFloor" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#187a68" stopOpacity="0.72" />
+                <stop offset="45%" stopColor="#1f927a" stopOpacity="0.82" />
+                <stop offset="100%" stopColor="#0f5349" stopOpacity="0.96" />
+              </linearGradient>
+              <pattern id="arcadeNetMesh" width="14" height="14" patternUnits="userSpaceOnUse">
+                <path d="M 14 0 L 0 0 0 14" fill="none" stroke="#f1f5f9" strokeOpacity="0.22" strokeWidth="0.9" />
+              </pattern>
+              <filter id="arcadeArenaBlur" x="-5%" y="-5%" width="110%" height="110%">
+                <feGaussianBlur stdDeviation="2.0" />
+              </filter>
+            </defs>
+            <rect width="1440" height="820" fill="url(#arcadeBgSky)" />
 
-              {/* Softly blurred BWF arena stands, court & net for atmospheric spatial depth */}
-              <g filter="url(#tourArenaBlur)">
-                {/* Subtle tiered dark bleachers on left, right & far back */}
-                <g opacity="0.54" fill="#0b1b2d" stroke="#1b3957" strokeWidth="1">
-                  <polygon points="0,185 370,305 370,555 0,685" />
-                  <polygon points="1440,185 1070,305 1070,555 1440,685" />
-                  <rect x="370" y="305" width="700" height="195" fill="#091626" />
-                  {[0, 1, 2, 3, 4, 5, 6].map((row) => (
-                    <g key={row} opacity={0.58 - row * 0.05}>
-                      <line x1="0" y1={220 + row * 44} x2="370" y2={322 + row * 26} stroke="#23476b" strokeDasharray="16 6" strokeWidth="3.5" />
-                      <line x1="1440" y1={220 + row * 44} x2="1070" y2={322 + row * 26} stroke="#23476b" strokeDasharray="16 6" strokeWidth="3.5" />
-                      <line x1="370" y1={322 + row * 26} x2="1070" y2={322 + row * 26} stroke="#1d3c5c" strokeDasharray="14 6" strokeWidth="2.5" />
-                    </g>
-                  ))}
-                </g>
-
-                {/* Perspective emerald badminton court in lower center */}
-                <g opacity="0.88">
-                  <polygon points="280,518 1160,518 1440,820 0,820" fill="url(#tourCourtFloor)" />
-                  {/* Side court surround boards */}
-                  <polygon points="250,518 286,518 186,610 144,610" fill="#0e3a4c" opacity="0.7" />
-                  <polygon points="1154,518 1190,518 1296,610 1254,610" fill="#0e3a4c" opacity="0.7" />
-                  {/* Crisp perspective court lines */}
-                  <g stroke="#e2f8f3" strokeOpacity="0.28" strokeWidth="2.2" fill="none">
-                    <polygon points="395,548 1045,548 1280,820 160,820" />
-                    <line x1="435" y1="548" x2="230" y2="820" />
-                    <line x1="1005" y1="548" x2="1210" y2="820" />
-                    <line x1="720" y1="548" x2="720" y2="820" />
-                    <line x1="340" y1="628" x2="1100" y2="628" />
-                    <line x1="255" y1="735" x2="1185" y2="735" />
+            {/* Softly blurred lively stadium bleachers, crowd accents, court & net */}
+            <g filter="url(#arcadeArenaBlur)">
+              <g opacity="0.62" fill="#133d73" stroke="#3b82f6" strokeOpacity="0.32" strokeWidth="1.2">
+                <polygon points="0,165 375,288 375,545 0,675" />
+                <polygon points="1440,165 1065,288 1065,545 1440,675" />
+                <rect x="375" y="288" width="690" height="202" fill="#103666" />
+                {[0, 1, 2, 3, 4, 5, 6].map((row) => (
+                  <g key={row} opacity={0.68 - row * 0.05}>
+                    <line x1="0" y1={202 + row * 44} x2="375" y2={308 + row * 25} stroke="#60a5fa" strokeOpacity="0.42" strokeDasharray="16 8" strokeWidth="4" />
+                    <line x1="1440" y1={202 + row * 44} x2="1065" y2={308 + row * 25} stroke="#60a5fa" strokeOpacity="0.42" strokeDasharray="16 8" strokeWidth="4" />
+                    <line x1="375" y1={308 + row * 25} x2="1065" y2={308 + row * 25} stroke="#93c5fd" strokeOpacity="0.32" strokeDasharray="14 8" strokeWidth="3" />
                   </g>
-                  {/* Badminton net mesh + top tape + posts */}
-                  <rect x="330" y="452" width="780" height="72" fill="url(#tourNetMesh)" />
-                  <rect x="330" y="452" width="780" height="72" fill="#e2e8f0" fillOpacity="0.04" />
-                  <line x1="330" y1="452" x2="1110" y2="452" stroke="#f8fafc" strokeOpacity="0.38" strokeWidth="3.5" />
-                  {/* Left & right net posts with weighted bases */}
-                  <rect x="325" y="450" width="6" height="106" fill="#475569" opacity="0.72" />
-                  <rect x="308" y="544" width="38" height="16" rx="3" fill="#1e3a5f" opacity="0.82" />
-                  <rect x="1109" y="450" width="6" height="106" fill="#475569" opacity="0.72" />
-                  <rect x="1094" y="544" width="38" height="16" rx="3" fill="#1e3a5f" opacity="0.82" />
-                </g>
+                ))}
               </g>
 
-              {/* Volumetric overhead stadium spotlight beams & floodlight clusters */}
-              <polygon points="110,0 410,0 790,680 260,680" fill="url(#tourBeamL)" />
-              <polygon points="1030,0 1330,0 1180,680 650,680" fill="url(#tourBeamR)" />
-              <ellipse cx="720" cy="360" rx="640" ry="330" fill="url(#tourCenterGlow)" />
+              {/* Soft colorful crowd bokeh highlights in the stands */}
+              <g opacity="0.38">
+                {[
+                  [90, 290, '#facc15'], [155, 315, '#fb7185'], [230, 340, '#38bdf8'], [305, 365, '#4ade80'],
+                  [1350, 290, '#f97316'], [1285, 315, '#38bdf8'], [1210, 340, '#facc15'], [1135, 365, '#a855f7'],
+                  [460, 348, '#facc15'], [565, 342, '#38bdf8'], [680, 354, '#fb7185'], [810, 346, '#4ade80'], [940, 352, '#f97316'],
+                ].map(([cx, cy, fill], i) => (
+                  <circle key={i} cx={cx} cy={cy} r="7" fill={fill} />
+                ))}
+              </g>
 
-              {/* Overhead stadium floodlight rigs */}
-              {[240, 1200].map((bx, idx) => (
-                <g key={bx} transform={`translate(${bx}, 86) rotate(${idx === 0 ? 24 : -24})`} opacity="0.65">
-                  <rect x="-56" y="-12" width="112" height="24" rx="6" fill="#0f243a" stroke="#38bdf8" strokeOpacity="0.35" />
-                  {[-38, -19, 0, 19, 38].map((lx) => (
-                    <circle key={lx} cx={lx} cy="0" r="4.5" fill="#e0f2fe" />
-                  ))}
+              {/* Perspective vibrant emerald badminton court in lower area */}
+              <g opacity="0.92">
+                <polygon points="240,515 1200,515 1440,820 0,820" fill="url(#arcadeCourtFloor)" />
+                {/* Side sponsor boards */}
+                <polygon points="200,515 246,515 142,610 95,610" fill="#1d4ed8" opacity="0.65" />
+                <polygon points="1194,515 1240,515 1345,610 1298,610" fill="#1d4ed8" opacity="0.65" />
+                {/* Crisp white court lines */}
+                <g stroke="#ecfdf5" strokeOpacity="0.46" strokeWidth="2.4" fill="none">
+                  <polygon points="370,545 1070,545 1310,820 130,820" />
+                  <line x1="415" y1="545" x2="205" y2="820" />
+                  <line x1="1025" y1="545" x2="1235" y2="820" />
+                  <line x1="720" y1="545" x2="720" y2="820" />
+                  <line x1="312" y1="628" x2="1128" y2="628" />
+                  <line x1="224" y1="736" x2="1216" y2="736" />
                 </g>
-              ))}
-            </svg>
-            <div className="tour-arena-vignette" />
-          </div>
-        ) : (
-          <>
-            <div className="arena-screen-glow-a" />
-            <div className="arena-screen-glow-b" />
-            <div className="arena-screen-grid" />
-          </>
-        )}
+                {/* Badminton net mesh + white tape + posts */}
+                <rect x="315" y="446" width="810" height="74" fill="url(#arcadeNetMesh)" />
+                <rect x="315" y="446" width="810" height="74" fill="#e0f2fe" fillOpacity="0.06" />
+                <line x1="315" y1="446" x2="1125" y2="446" stroke="#ffffff" strokeOpacity="0.54" strokeWidth="3.5" />
+                <rect x="310" y="444" width="6" height="108" fill="#93c5fd" opacity="0.72" />
+                <rect x="294" y="540" width="38" height="16" rx="3" fill="#1e40af" opacity="0.85" />
+                <rect x="1124" y="444" width="6" height="108" fill="#93c5fd" opacity="0.72" />
+                <rect x="1108" y="540" width="38" height="16" rx="3" fill="#1e40af" opacity="0.85" />
+              </g>
+            </g>
+
+            {/* Volumetric overhead stadium spotlight beams & floodlight clusters */}
+            <polygon points="90,0 410,0 810,700 240,700" fill="url(#arcadeBeamL)" />
+            <polygon points="1030,0 1350,0 1200,700 630,700" fill="url(#arcadeBeamR)" />
+            <ellipse cx="720" cy="300" rx="690" ry="340" fill="url(#arcadeCenterGlow)" />
+
+            {/* Overhead stadium floodlight banks */}
+            {[230, 1210].map((bx, idx) => (
+              <g key={bx} transform={`translate(${bx}, 86) rotate(${idx === 0 ? 22 : -22})`} opacity="0.88">
+                <rect x="-64" y="-15" width="128" height="30" rx="8" fill="#12396b" stroke="#93c5fd" strokeOpacity="0.6" strokeWidth="1.5" />
+                {[-44, -22, 0, 22, 44].map((lx) => (
+                  <g key={lx}>
+                    <circle cx={lx} cy="-4" r="5" fill="#ffffff" />
+                    <circle cx={lx} cy="6" r="4" fill="#bae6fd" />
+                  </g>
+                ))}
+              </g>
+            ))}
+          </svg>
+          <div className="tour-arena-vignette" />
+        </div>
       </div>
 
-      {/* Top Navigation Bar (Back | Home | Title | Quick Switch | Stars & Coins HUD) */}
+      {/* Shared Arcade Sports Glossy Blue Top Header */}
       <header className="arena-screen-topbar">
         <div className="arena-screen-topbar-inner">
-          {/* Left: Back + Home */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Left: Glossy Blue Circle Back + Icon + Bold Title + Dot Matrix Accent */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={onBack}
-              className="arena-nav-btn"
+              className="arcade-circle-btn shrink-0"
               title="Quay lại màn hình trước (Esc)"
+              aria-label="Quay lại"
             >
-              <svg className="w-4 h-4 shrink-0 text-sky-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              <svg className="w-5 h-5 text-white drop-shadow" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.8}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 12H5m0 0l6 6m-6-6l6-6" />
               </svg>
-              <span>Quay lại</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onHome}
-              className="arena-nav-btn arena-nav-home"
-              title="Về màn hình chính (Sảnh 3D)"
-            >
-              <svg className="w-4 h-4 shrink-0 text-emerald-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 10.5L12 3l9 7.5M5 9.5V20a1 1 0 001 1h4v-6h4v6h4a1 1 0 001-1V9.5" />
-              </svg>
-              <span className="hidden sm:inline">Home</span>
-            </button>
-          </div>
-
-          {/* Center-Left: Screen Title */}
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            {icon &&
-              (typeof icon === 'string' && icon.startsWith('/') ? (
-                <img src={icon} alt="" className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 drop-shadow" draggable="false" />
-              ) : (
-                <span className="text-xl sm:text-2xl leading-none shrink-0">{icon}</span>
-              ))}
-            <div className="min-w-0">
-              <h1 className="font-display text-sm sm:text-lg font-black text-white m-0 leading-tight truncate">
-                {title}
-              </h1>
-              {subtitle && (
-                <p className="hidden md:block text-[11.5px] text-slate-300/75 m-0 mt-0.5 truncate">
-                  {subtitle}
-                </p>
-              )}
+            <div className="flex items-center gap-2.5 min-w-0">
+              {icon &&
+                (typeof icon === 'string' && icon.startsWith('/') ? (
+                  <img
+                    src={icon}
+                    alt=""
+                    className="w-9 h-9 sm:w-10 sm:h-10 object-contain shrink-0 drop-shadow-[0_3px_8px_rgba(0,0,0,0.45)]"
+                    draggable="false"
+                  />
+                ) : (
+                  <span className="text-2xl sm:text-3xl leading-none shrink-0 drop-shadow">{icon}</span>
+                ))}
+              <div className="min-w-0 flex items-center gap-3">
+                <div className="min-w-0">
+                  <h1 className="arcade-header-title text-sm sm:text-xl font-black text-white m-0 uppercase tracking-wide truncate">
+                    {title}
+                  </h1>
+                  {subtitle && (
+                    <p className="hidden 2xl:block text-[11px] text-sky-100/75 m-0 leading-snug truncate">
+                      {subtitle}
+                    </p>
+                  )}
+                </div>
+                <div className="arcade-title-dots hidden lg:block shrink-0" aria-hidden="true" />
+              </div>
             </div>
           </div>
 
-          {/* Desktop Quick Screen Switcher */}
+          {/* Center-Right: Glossy Beveled Pill Tab Bar with Golden-Amber Active Tab */}
           {onNavigate && (
-            <nav className="hidden xl:flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 p-1 shrink-0" aria-label="Chuyển nhanh">
+            <nav className="arcade-tab-bar hidden xl:flex items-center shrink-0" aria-label="Chuyển nhanh">
               {QUICK_TABS.map((tab) => {
                 const active = screenId === tab.id;
                 return (
@@ -204,13 +204,9 @@ export default function ArenaScreen({
                     key={tab.id}
                     type="button"
                     onClick={() => onNavigate(tab.id)}
-                    className={`rounded-full px-3 py-1 text-xs font-extrabold transition-all cursor-pointer flex items-center gap-1.5 ${
-                      active
-                        ? 'bg-emerald-400 text-slate-950 shadow-[0_2px_10px_rgba(52,211,153,0.4)]'
-                        : 'text-slate-300 hover:text-white hover:bg-white/10'
-                    }`}
+                    className={`arcade-tab-btn cursor-pointer ${active ? 'is-active' : ''}`}
                   >
-                    <span>{tab.emoji}</span>
+                    <span className="arcade-tab-ico" aria-hidden="true">{tab.emoji}</span>
                     <span>{tab.label}</span>
                   </button>
                 );
@@ -218,43 +214,58 @@ export default function ArenaScreen({
             </nav>
           )}
 
-          {/* Right: Live Stars + Coins + Fullscreen */}
+          {/* Right: Stars Pill (+) | Coins Pill (+) | Fullscreen | Glossy Blue Circle Home */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate?.('bots')}
-              className="arena-stat-pill is-stars"
-              title={`Tổng số sao giải đấu: ${stars}/${MAX_TOURNAMENT_STARS} ★`}
+              className="arcade-res-pill is-stars"
+              title={`Tổng số sao giải đấu: ${stars}/${MAX_TOURNAMENT_STARS} ★ — bấm để vào Giải đấu`}
             >
-              <span className="text-amber-300 text-sm leading-none">★</span>
-              <span className="font-mono text-xs sm:text-sm font-black text-amber-200 tabular-nums">
+              <span className="arcade-res-ico text-amber-300" aria-hidden="true">★</span>
+              <span className="font-mono text-xs sm:text-sm font-black text-white tabular-nums">
                 {stars}
+                <span className="hidden sm:inline text-[11px] font-bold text-sky-200/75">/{MAX_TOURNAMENT_STARS}</span>
               </span>
-              <span className="hidden sm:inline text-[10px] font-bold text-amber-200/70">/{MAX_TOURNAMENT_STARS}</span>
+              <span className="arcade-res-plus" aria-hidden="true">+</span>
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate?.('shop')}
-              className="arena-stat-pill is-coins"
+              className="arcade-res-pill is-coins"
               title="Số xu hiện có — bấm để vào Cửa hàng"
             >
-              <span className="text-sm leading-none">💰</span>
-              <span className="font-mono text-xs sm:text-sm font-black text-amber-300 tabular-nums">
+              <span className="arcade-coin-dot" aria-hidden="true">₫</span>
+              <span className="font-mono text-xs sm:text-sm font-black text-white tabular-nums">
                 {Number(coins || 0).toLocaleString('vi-VN')}
               </span>
+              <span className="arcade-res-plus" aria-hidden="true">+</span>
             </button>
 
             {onToggleFullscreen && (
               <button
                 type="button"
                 onClick={onToggleFullscreen}
-                className="hidden sm:inline-flex arena-nav-btn !px-2.5"
+                className="hidden sm:inline-flex arcade-circle-btn is-sm"
                 title={isFullscreen ? 'Thu nhỏ màn hình (F11)' : 'Toàn màn hình (F11)'}
+                aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Toàn màn hình'}
               >
-                <span className="text-sm leading-none">{isFullscreen ? '⤓' : '⛶'}</span>
+                <span className="text-sm leading-none text-white">{isFullscreen ? '⤓' : '⛶'}</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={onHome}
+              className="arcade-circle-btn is-home shrink-0"
+              title="Về màn hình chính (Sảnh 3D)"
+              aria-label="Home"
+            >
+              <svg className="w-5 h-5 text-white drop-shadow" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 3.2 3 10.6a1 1 0 0 0 .64 1.77H5v7.63a1 1 0 0 0 1 1h4.5v-5.5h3V21H18a1 1 0 0 0 1-1v-7.63h1.36a1 1 0 0 0 .64-1.77L12 3.2Z" />
+              </svg>
+            </button>
           </div>
         </div>
       </header>
@@ -266,7 +277,7 @@ export default function ArenaScreen({
             {children}
           </div>
         ) : (
-          <div className={`w-full ${maxWidth} mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-7`}>
+          <div className={`w-full ${maxWidth} mx-auto px-3 sm:px-5 lg:px-7 py-4 sm:py-5`}>
             {children}
           </div>
         )}

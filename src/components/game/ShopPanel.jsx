@@ -9,11 +9,47 @@ import { lookOf, SLOTS } from '../../game/gearUtil';
 // no logo files are used.
 
 const TABS = [
-  { id: 'racket', label: 'Vợt' },
-  { id: 'shoes', label: 'Giày' },
-  { id: 'shirt', label: 'Áo' },
-  { id: 'shorts', label: 'Quần' },
+  { id: 'racket', label: 'Vợt', icon: '🏸' },
+  { id: 'shoes', label: 'Giày', icon: '👟' },
+  { id: 'shirt', label: 'Áo', icon: '👕' },
+  { id: 'shorts', label: 'Quần', icon: '🩳' },
 ];
+
+const RARITY_META = {
+  common: { key: 'common', label: 'Phổ biến' },
+  rare: { key: 'rare', label: 'Hiếm' },
+  epic: { key: 'epic', label: 'Sử thi' },
+  legendary: { key: 'legendary', label: 'Huyền thoại' },
+};
+
+function rarityOf(item) {
+  const p = Number(item?.price || 0);
+  if (p <= 0) return RARITY_META.common;
+  switch (item?.type) {
+    case 'racket':
+      if (p >= 1450) return RARITY_META.legendary;
+      if (p >= 1150) return RARITY_META.epic;
+      if (p >= 800) return RARITY_META.rare;
+      return RARITY_META.common;
+    case 'shoes':
+      if (p >= 850) return RARITY_META.legendary;
+      if (p >= 700) return RARITY_META.epic;
+      if (p >= 400) return RARITY_META.rare;
+      return RARITY_META.common;
+    case 'shirt':
+      if (p >= 420) return RARITY_META.legendary;
+      if (p >= 340) return RARITY_META.epic;
+      if (p >= 250) return RARITY_META.rare;
+      return RARITY_META.common;
+    case 'shorts':
+      if (p >= 180) return RARITY_META.legendary;
+      if (p >= 160) return RARITY_META.epic;
+      if (p >= 120) return RARITY_META.rare;
+      return RARITY_META.common;
+    default:
+      return RARITY_META.common;
+  }
+}
 
 const BRANDS = [
   { id: 'all', label: 'Tất cả' },
@@ -1065,9 +1101,10 @@ function SpecPanel({ item, caps, onInspect }) {
 
 function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip, onNeedPlayer, onTry, onTryEnd, onInspect, trying }) {
   const [open, setOpen] = useState(false);
-  const color = item.look?.color || '#9CA3AF';
-  const accent = item.look?.accent || '#E5E7EB';
+  const color = item.look?.color || '#38BDF8';
+  const accent = item.look?.accent || '#E0F2FE';
   const free = !item.price;
+  const rarity = rarityOf(item);
   const toggle = () => setOpen((o) => !o);
 
   let button;
@@ -1079,7 +1116,7 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
     );
   } else if (state === 'equipped-alt') {
     button = (
-      <button type="button" className="btn-secondary shop-btn" disabled={busy} onClick={() => onEquip(item, 'shirt')}>
+      <button type="button" className="shop-btn shop-btn-equip cursor-pointer" disabled={busy} onClick={() => onEquip(item, 'shirt')}>
         {busy ? 'Đang đổi…' : 'Chọn Áo chính'}
       </button>
     );
@@ -1087,22 +1124,29 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
     button =
       item.type === 'shirt' ? (
         <div className="grid grid-cols-2 gap-1.5">
-          <button type="button" className="btn-secondary shop-btn !px-1.5 !text-[11.5px]" disabled={busy} onClick={() => onEquip(item, 'shirt')}>
+          <button type="button" className="shop-btn shop-btn-equip !px-1.5 !text-[11px] cursor-pointer" disabled={busy} onClick={() => onEquip(item, 'shirt')}>
             {busy ? '…' : 'Áo chính'}
           </button>
-          <button type="button" className="btn-secondary shop-btn !px-1.5 !text-[11.5px]" disabled={busy} onClick={() => onEquip(item, 'shirtAlt')}>
+          <button type="button" className="shop-btn shop-btn-alt !px-1.5 !text-[11px] cursor-pointer" disabled={busy} onClick={() => onEquip(item, 'shirtAlt')}>
             {busy ? '…' : 'Áo phụ'}
           </button>
         </div>
       ) : (
-        <button type="button" className="btn-secondary shop-btn" disabled={busy} onClick={() => onEquip(item)}>
+        <button type="button" className="shop-btn shop-btn-equip cursor-pointer" disabled={busy} onClick={() => onEquip(item)}>
           {busy ? 'Đang trang bị…' : 'Trang bị'}
         </button>
       );
   } else if (!hasPlayer) {
     button = (
-      <button type="button" className="btn-primary btn-quiet shop-btn" onClick={onNeedPlayer}>
-        {free ? 'Nhận miễn phí' : `Mua · ${fmt(item.price)} xu`}
+      <button type="button" className="shop-btn shop-btn-buy cursor-pointer" onClick={onNeedPlayer}>
+        {free ? (
+          'Nhận miễn phí'
+        ) : (
+          <>
+            <span>Mua ngay</span>
+            <span className="arcade-coin-dot !w-4 !h-4 !text-[9px]" aria-hidden="true">₫</span>
+          </>
+        )}
       </button>
     );
   } else if (coins < item.price) {
@@ -1113,15 +1157,24 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
     );
   } else {
     button = (
-      <button type="button" className="btn-primary btn-quiet shop-btn" disabled={busy} onClick={() => onBuy(item)}>
-        {busy ? 'Đang mua…' : free ? 'Nhận miễn phí' : `Mua · ${fmt(item.price)} xu`}
+      <button type="button" className="shop-btn shop-btn-buy cursor-pointer" disabled={busy} onClick={() => onBuy(item)}>
+        {busy ? (
+          'Đang mua…'
+        ) : free ? (
+          'Nhận miễn phí'
+        ) : (
+          <>
+            <span>Mua ngay</span>
+            <span className="arcade-coin-dot !w-4 !h-4 !text-[9px]" aria-hidden="true">₫</span>
+          </>
+        )}
       </button>
     );
   }
 
   return (
     <article
-      className={`shop-card ${open ? 'is-open' : ''} ${state === 'equipped' ? 'is-equipped' : ''} ${trying ? 'is-trying' : ''}`}
+      className={`shop-card is-rarity-${rarity.key} ${open ? 'is-open' : ''} ${state === 'equipped' ? 'is-equipped' : ''} ${trying ? 'is-trying' : ''}`}
       style={{ '--shop-c': color, '--shop-a': accent }}
       onMouseEnter={() => onTry?.(item)}
       onMouseLeave={() => {
@@ -1131,6 +1184,11 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
       onFocus={() => onTry?.(item)}
       onClick={() => onTry?.(item, true)}
     >
+      {state === 'equipped' && (
+        <span className="shop-equipped-check" title={item.type === 'shirt' ? 'Đang chọn làm Áo chính' : 'Đang sử dụng'} aria-hidden="true">
+          ✓
+        </span>
+      )}
       <div
         className="shop-body"
         role="button"
@@ -1147,9 +1205,13 @@ function ProductCard({ item, caps, state, coins, hasPlayer, busy, onBuy, onEquip
       >
         <div className="shop-stage">
           <div className="shop-stage-top">
-            <BrandMark brand={item.brand} size={16} />
-            {state === 'equipped' && <span className="shop-tag shop-tag-on">{item.type === 'shirt' ? 'Áo chính' : 'Đang dùng'}</span>}
-            {state === 'equipped-alt' && <span className="shop-tag !bg-sky-500/25 !text-sky-200 !border-sky-400/40">Áo phụ</span>}
+            <div className="shop-badge-stack">
+              <span className={`shop-rarity-badge is-${rarity.key}`}>{rarity.label}</span>
+              <span className="shop-brand-pill">
+                <BrandMark brand={item.brand} size={14} />
+              </span>
+            </div>
+            {state === 'equipped-alt' && <span className="shop-tag !bg-sky-400/30 !text-sky-100 !border-sky-300/60">Áo phụ</span>}
             {state === 'owned' && <span className="shop-tag">Đã có</span>}
           </div>
           <GearArt item={item} size={120} />
@@ -1335,199 +1397,201 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
     );
 
   return (
-    <section className="glass-card p-5 shop-panel">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="font-display text-xl font-extrabold text-main leading-tight">Cửa hàng</h2>
-          <p className="text-sm text-muted mt-0.5">Thắng trận để nhận xu, sắm đồ xịn từ các hãng.</p>
-        </div>
-        {hasPlayer && (
-          <div className="shop-coins" title="Số xu của bạn">
-            <span aria-hidden="true">💰</span>
-            <span className="font-display tabular-nums">{fmt(coins)}</span>
-            <span className="shop-coins-unit">xu</span>
+    <section className="shop-panel arcade-shop-shell">
+      <div className="grid gap-4 lg:grid-cols-[316px_minmax(0,1fr)] xl:grid-cols-[336px_minmax(0,1fr)] lg:items-start">
+        {/* Left Glossy Beveled Blue Preview & Equipped Panel */}
+        <aside className="shop-fitting lg:sticky lg:top-[84px]">
+          {/* Category Tabs inside Left Panel (Active = Vibrant Golden-Amber) */}
+          <div className="shop-cat-tabs" role="tablist" aria-label="Loại đồ">
+            {TABS.map((t) => {
+              const active = t.id === tab;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(t.id)}
+                  className={`shop-cat-tab shop-focus cursor-pointer ${active ? 'is-active' : ''}`}
+                >
+                  <span className="shop-cat-ico" aria-hidden="true">{t.icon}</span>
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
           </div>
-        )}
-      </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl bg-surface p-1 border border-border-color" role="tablist" aria-label="Loại đồ">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={t.id === tab}
-              onClick={() => setTab(t.id)}
-              className={`shop-focus rounded-lg px-3.5 py-1.5 text-sm font-bold transition-colors cursor-pointer ${
-                t.id === tab ? 'bg-primary text-white shadow' : 'text-muted hover:text-main'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc theo hãng">
-          {BRANDS.map((b) => {
-            const active = b.id === brand;
-            const count = brandCounts[b.id] ?? 0;
-            return (
-              <button
-                key={b.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setBrand(b.id)}
-                className={`shop-brand-badge shop-brand-${b.id} shop-focus ${active ? 'is-active' : ''}`}
-              >
-                {b.id === 'all' ? (
-                  <span className="shop-brand-all-label">{b.label}</span>
-                ) : (
-                  <BrandMark brand={b.id} size={18} />
-                )}
-                <span className="shop-brand-count tabular-nums">{count}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="mt-4 grid gap-5 lg:grid-cols-[330px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)] lg:items-start">
-      <aside className="shop-fitting lg:sticky lg:top-[92px]">
-        <div className="shop-fitting-stage">
-          <AthleteStage
-            looks={looks}
-            names={[playerName || 'Bạn']}
-            colors={['#10B981']}
-            pose={pose}
-            view={stageView}
-            onZoomChange={(z) => setLiveZoom(z)}
-            draggable
-            zoomable
-          />
-          {tryingOn.length > 0 && <span className="shop-fitting-badge">XEM THỬ</span>}
-          <div className="shop-zoom-controls" role="group" aria-label="Phóng to thu nhỏ 3D">
-            <button
-              type="button"
-              className="shop-zoom-btn"
-              onClick={() => nudgeZoom(-0.3)}
-              disabled={liveZoom <= 1.01}
-              title="Thu nhỏ"
-              aria-label="Thu nhỏ"
-            >
-              −
-            </button>
-            <button
-              type="button"
-              className="shop-zoom-readout tabular-nums"
-              onClick={() => selectZoomPreset(ZOOM_PRESETS[0])}
-              title="Đưa về toàn thân (1.0×)"
-            >
-              {liveZoom.toFixed(1)}×
-            </button>
-            <button
-              type="button"
-              className="shop-zoom-btn"
-              onClick={() => nudgeZoom(0.3)}
-              disabled={liveZoom >= 2.59}
-              title="Phóng to"
-              aria-label="Phóng to"
-            >
-              +
-            </button>
-          </div>
-        </div>
-        <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="Góc nhìn chi tiết">
-          {ZOOM_PRESETS.map((z) => {
-            const active = stageView.preset === z.id && (z.id !== 'full' ? liveZoom > 1.15 : liveZoom <= 1.15);
-            return (
-              <button
-                key={z.id}
-                type="button"
-                onClick={() => selectZoomPreset(z)}
-                className={`flex-auto rounded-lg px-2 py-1 text-[11px] font-bold transition-colors cursor-pointer border whitespace-nowrap text-center ${
-                  active
-                    ? 'bg-sky-500/20 text-sky-300 border-sky-400/50'
-                    : 'bg-surface/60 text-muted border-border-color hover:text-main'
-                }`}
-              >
-                {z.label}
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-1.5 grid grid-cols-4 gap-1" role="group" aria-label="Tư thế xem thử 3D">
-          {POSE_OPTIONS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setPose(p.id)}
-              className={`rounded-lg px-1.5 py-1 text-[11px] font-bold transition-colors cursor-pointer border whitespace-nowrap ${
-                pose === p.id
-                  ? 'bg-primary/20 text-primary-light border-primary/50'
-                  : 'bg-surface/60 text-muted border-border-color hover:text-main'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-        <ul className="shop-fitting-list">
-          {SLOTS.map((s) => {
-            const it = catalogMap.get(worn[s]);
-            const mine = worn[s] === equipped[s];
-            return (
-              <li key={s} className={mine ? '' : 'is-try'}>
-                <span className="shop-fitting-slot">{s === 'shirt' ? 'Áo chính' : TABS.find((t) => t.id === s)?.label}</span>
-                <span className="shop-fitting-name">{it?.name || '—'}</span>
-              </li>
-            );
-          })}
-          {equipped.shirtAlt && (
-            <li
-              className="cursor-pointer hover:text-main"
-              title="Nhấn để xem thử Áo phụ (dùng khi trùng màu áo đối thủ)"
-              onClick={() => {
-                const alt = catalogMap.get(equipped.shirtAlt);
-                if (alt) tryItem(alt, true);
-              }}
-            >
-              <span className="shop-fitting-slot text-sky-300">Áo phụ</span>
-              <span className="shop-fitting-name">{catalogMap.get(equipped.shirtAlt)?.name || '—'}</span>
-            </li>
-          )}
-        </ul>
-        {tryingOn.length > 0 ? (
-          <button type="button" className="btn-secondary shop-btn mt-2" onClick={resetTry}>Bỏ xem thử</button>
-        ) : (
-          <p className="mt-2 text-[11px] text-muted leading-snug">Rê chuột hoặc chạm vào món đồ để mặc thử. Kéo ngang để xoay nhân vật.</p>
-        )}
-      </aside>
-      <div className="min-w-0">
-      {visible.length === 0 ? (
-        <div className="py-10 text-center text-sm text-muted">Chưa có món nào của hãng này trong mục này.</div>
-      ) : (
-        <div className="shop-grid">
-          {visible.map((it) => (
-            <ProductCard
-              key={it.id}
-              item={it}
-              caps={caps}
-              state={stateOf(it)}
-              coins={coins}
-              hasPlayer={hasPlayer}
-              busy={busyId === it.id}
-              onBuy={buy}
-              onEquip={equip}
-              onNeedPlayer={onNeedPlayer}
-              onTry={tryItem}
-              onTryEnd={() => setHover(null)}
-              onInspect={(item) => setInspectItem(item)}
-              trying={pinned[it.type] === it.id}
+          <div className="shop-fitting-stage">
+            <AthleteStage
+              looks={looks}
+              names={[playerName || 'Bạn']}
+              colors={['#22D3EE']}
+              pose={pose}
+              view={stageView}
+              onZoomChange={(z) => setLiveZoom(z)}
+              draggable
+              zoomable
             />
-          ))}
+            {tryingOn.length > 0 && <span className="shop-fitting-badge">XEM THỬ</span>}
+            <div className="shop-zoom-controls" role="group" aria-label="Phóng to thu nhỏ 3D">
+              <button
+                type="button"
+                className="shop-zoom-btn"
+                onClick={() => nudgeZoom(-0.3)}
+                disabled={liveZoom <= 1.01}
+                title="Thu nhỏ"
+                aria-label="Thu nhỏ"
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className="shop-zoom-readout tabular-nums"
+                onClick={() => selectZoomPreset(ZOOM_PRESETS[0])}
+                title="Đưa về toàn thân (1.0×)"
+              >
+                {liveZoom.toFixed(1)}×
+              </button>
+              <button
+                type="button"
+                className="shop-zoom-btn"
+                onClick={() => nudgeZoom(0.3)}
+                disabled={liveZoom >= 2.59}
+                title="Phóng to"
+                aria-label="Phóng to"
+              >
+                +
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Camera Zoom Presets */}
+          <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Góc nhìn chi tiết">
+            {ZOOM_PRESETS.map((z) => {
+              const active = stageView.preset === z.id && (z.id !== 'full' ? liveZoom > 1.15 : liveZoom <= 1.15);
+              return (
+                <button
+                  key={z.id}
+                  type="button"
+                  onClick={() => selectZoomPreset(z)}
+                  className={`shop-quick-pill flex-auto cursor-pointer ${active ? 'is-active' : ''}`}
+                >
+                  {z.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Quick 3D Pose Presets */}
+          <div className="mt-1.5 grid grid-cols-4 gap-1.5" role="group" aria-label="Tư thế xem thử 3D">
+            {POSE_OPTIONS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPose(p.id)}
+                className={`shop-quick-pill is-pose cursor-pointer ${pose === p.id ? 'is-active' : ''}`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Equipped Gear Summary Table */}
+          <ul className="shop-fitting-list">
+            {SLOTS.map((s) => {
+              const it = catalogMap.get(worn[s]);
+              const mine = worn[s] === equipped[s];
+              return (
+                <li key={s} className={mine ? '' : 'is-try'}>
+                  <span className="shop-fitting-slot">{s === 'shirt' ? 'Áo chính' : TABS.find((t) => t.id === s)?.label}</span>
+                  <span className="shop-fitting-name">{it?.name || '—'}</span>
+                </li>
+              );
+            })}
+            {equipped.shirtAlt && (
+              <li
+                className="cursor-pointer hover:bg-white/10"
+                title="Nhấn để xem thử Áo phụ (dùng khi trùng màu áo đối thủ)"
+                onClick={() => {
+                  const alt = catalogMap.get(equipped.shirtAlt);
+                  if (alt) tryItem(alt, true);
+                }}
+              >
+                <span className="shop-fitting-slot !text-sky-300">Áo phụ</span>
+                <span className="shop-fitting-name">{catalogMap.get(equipped.shirtAlt)?.name || '—'}</span>
+              </li>
+            )}
+          </ul>
+
+          {tryingOn.length > 0 ? (
+            <button type="button" className="shop-btn shop-btn-equip mt-2.5 cursor-pointer" onClick={resetTry}>
+              Bỏ xem thử
+            </button>
+          ) : (
+            <p className="shop-fitting-hint">
+              <span className="shop-fitting-hint-ico" aria-hidden="true">i</span>
+              <span>Rê chuột hoặc chạm vào món đồ để mặc thử. Kéo ngang để xoay nhân vật.</span>
+            </p>
+          )}
+        </aside>
+
+        {/* Right Column: Brand Filters + Glossy Beveled Item Grid */}
+        <div className="min-w-0 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-2" role="group" aria-label="Lọc theo hãng">
+            {BRANDS.map((b) => {
+              const active = b.id === brand;
+              const count = brandCounts[b.id] ?? 0;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setBrand(b.id)}
+                  className={`shop-brand-badge shop-brand-${b.id} shop-focus ${active ? 'is-active' : ''}`}
+                >
+                  {b.id === 'all' ? (
+                    <span className="shop-brand-all-label">⊞ {b.label}</span>
+                  ) : (
+                    <BrandMark brand={b.id} size={17} />
+                  )}
+                  <span className="shop-brand-count tabular-nums">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {visible.length === 0 ? (
+            <div className="arcade-empty-panel py-12 text-center text-sm text-sky-100/80">
+              Chưa có món nào của hãng này trong mục này.
+            </div>
+          ) : (
+            <div className="shop-grid">
+              {visible.map((it) => (
+                <ProductCard
+                  key={it.id}
+                  item={it}
+                  caps={caps}
+                  state={stateOf(it)}
+                  coins={coins}
+                  hasPlayer={hasPlayer}
+                  busy={busyId === it.id}
+                  onBuy={buy}
+                  onEquip={equip}
+                  onNeedPlayer={onNeedPlayer}
+                  onTry={tryItem}
+                  onTryEnd={() => setHover(null)}
+                  onInspect={(item) => setInspectItem(item)}
+                  trying={pinned[it.type] === it.id}
+                />
+              ))}
+            </div>
+          )}
+
+          <p className="mt-1 text-[11px] leading-relaxed text-sky-100/70">
+            Di chuột hoặc chạm vào món đồ để xem thông số. Thông số tham khảo. Chỉ số đồ có tác dụng khi đấu máy và đấu giao hữu, không
+            áp dụng cho trận xếp hạng.
+          </p>
         </div>
-      )}
-      </div>
       </div>
 
       {inspectItem && (
@@ -1552,11 +1616,6 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
           onEquip={equip}
         />
       )}
-
-      <p className="mt-4 text-[11px] leading-relaxed text-muted">
-        Di chuột hoặc chạm vào món đồ để xem thông số. Thông số tham khảo. Chỉ số đồ có tác dụng khi đấu máy và đấu giao hữu, không
-        áp dụng cho trận xếp hạng.
-      </p>
     </section>
   );
 }

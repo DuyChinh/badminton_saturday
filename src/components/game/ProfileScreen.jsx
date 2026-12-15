@@ -76,7 +76,7 @@ export default function ProfileScreen({
             <ProfileHexAvatar src={user?.avatarUrl} name={me.name} accent={tier?.color || '#34D399'} />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="font-display text-2xl sm:text-[28px] font-black text-white leading-tight truncate">
+                <h2 className="font-display text-2xl sm:text-[28px] font-black text-white truncate">
                   {me.name}
                 </h2>
                 {isMember && (

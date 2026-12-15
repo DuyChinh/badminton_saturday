@@ -1034,6 +1034,14 @@ export default function GamePage() {
   const showHubArena = !modal;
   const totalStars = totalStarsOf(profile?.botWins, tourStore.bestStars);
   const currentTour = tournamentByLevel(selectedBotLevel);
+  const playerLevel = Math.max(
+    1,
+    Math.min(
+      99,
+      highestUnlockedLevel({ botWins: profile?.botWins, coins: shop?.coins ?? 0, tourStarsById: tourStore.bestStars }) +
+        Math.floor(totalStars / 3),
+    ),
+  );
   const screenNavProps = {
     coins: shop?.coins ?? 0,
     stars: totalStars,
@@ -1061,40 +1069,46 @@ export default function GamePage() {
       </div>
       <div className="hub-vignette" aria-hidden="true" />
 
-      {/* ===== TOP HUD BAR ===== */}
+      {/* ===== TOP HUD BAR (ARCADE SPORTS ROYAL BLUE GLOSSY HEADER) ===== */}
       <header className="hub-topbar">
-        {/* Left: Back to club + Gold-trimmed Player Profile Pill */}
+        {/* Left: Glossy < CLB pill + Gold-trimmed Player Profile Pill */}
         <div className="flex items-center gap-2 min-w-0">
           <Link
             to="/"
-            className="hub-pill h-10 sm:h-11 px-2.5 sm:px-3.5 text-xs sm:text-sm font-extrabold shrink-0"
+            className="hub-pill hub-pill-blue h-10 sm:h-11 px-3 sm:px-4 text-xs sm:text-sm font-black shrink-0"
             title="Quay lại trang CLB"
           >
-            <svg className="w-4 h-4 shrink-0 text-sky-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+            <svg className="w-4 h-4 shrink-0 text-cyan-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
             </svg>
-            <span className="hidden sm:inline tracking-wide">CLB</span>
+            <span className="hidden sm:inline tracking-wider">CLB</span>
           </Link>
 
           {hasPlayer ? (
             <button
               type="button"
               onClick={() => setModal('profile')}
-              className="hub-pill hub-pill-gold h-10 sm:h-11 pl-1.5 pr-3 sm:pr-4 text-left cursor-pointer min-w-0 max-w-[195px] sm:max-w-[260px]"
+              className="hub-pill hub-pill-gold h-10 sm:h-11 pl-1.5 pr-3.5 sm:pr-4 text-left cursor-pointer min-w-0 max-w-[205px] sm:max-w-[270px]"
               title="Xem hồ sơ & thống kê"
             >
-              <Avatar src={user?.avatarUrl} name={me.name} size={32} ring="#F5C542" />
+              <Avatar src={user?.avatarUrl} name={me.name} size={34} ring="#FDE047" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-xs sm:text-sm font-extrabold text-white truncate leading-tight">{me.name}</span>
-                  {myRank && <span className="text-[10px] font-black text-amber-300 shrink-0">#{myRank}</span>}
+                  <span className="text-xs sm:text-sm font-black text-white truncate leading-snug py-0.5 drop-shadow">{me.name}</span>
+                  {myRank && <span className="text-[11px] font-black text-amber-300 shrink-0">#{myRank}</span>}
                 </div>
                 <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className="text-[10.5px] font-extrabold leading-none whitespace-nowrap" style={{ color: tier.color }}>
-                    {tier.icon} {profile?.rating ?? 1000}
+                  <span className="text-[10.5px] font-black leading-none whitespace-nowrap text-amber-300">
+                    🏆 {profile?.rating ?? 1000}
                   </span>
-                  <span className="hidden sm:block flex-1 h-1.5 rounded-full bg-black/45 border border-white/15 overflow-hidden min-w-[54px]">
-                    <span className="block h-full rounded-full" style={{ width: `${Math.max(12, tier.progress * 100)}%`, background: 'linear-gradient(90deg, #34D399, #86EFAC)' }} />
+                  <span className="hidden sm:block flex-1 h-2 rounded-full bg-slate-950/65 border border-sky-300/35 overflow-hidden min-w-[60px]">
+                    <span
+                      className="block h-full rounded-full shadow-[0_0_8px_rgba(34,211,238,0.85)]"
+                      style={{
+                        width: `${Math.max(16, tier.progress * 100)}%`,
+                        background: 'linear-gradient(90deg, #22D3EE, #34D399, #86EFAC)',
+                      }}
+                    />
                   </span>
                 </div>
               </div>
@@ -1103,7 +1117,7 @@ export default function GamePage() {
             <button
               type="button"
               onClick={() => setGate({})}
-              className="hub-pill hub-pill-gold h-10 sm:h-11 px-3 sm:px-4 text-xs sm:text-sm font-extrabold cursor-pointer"
+              className="hub-pill hub-pill-gold h-10 sm:h-11 px-3.5 sm:px-4 text-xs sm:text-sm font-black cursor-pointer"
             >
               <span>👤</span>
               <span className="truncate">Đặt tên / Đăng nhập</span>
@@ -1111,41 +1125,45 @@ export default function GamePage() {
           )}
         </div>
 
-        {/* Right: Gold Coins + Emerald Online + Fullscreen (F11) */}
+        {/* Right: Glossy Coins + Online (with emerald +) + Luyện tập + Cách chơi + Fullscreen */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setModal('shop')}
-            className="hub-pill hub-pill-gold h-10 sm:h-11 px-2.5 sm:px-3.5 cursor-pointer"
+            className="hub-pill hub-pill-gold h-10 sm:h-11 pl-2 pr-1.5 sm:pl-2.5 sm:pr-2 cursor-pointer"
             title="Xu của bạn — bấm để mở Cửa hàng"
           >
             <img
               src={HUB_ICONS.coins}
               alt=""
-              className="w-7 h-7 sm:w-8 sm:h-8 -my-1 object-contain drop-shadow-[0_2px_6px_rgba(245,197,66,0.45)] shrink-0"
+              className="w-7 h-7 sm:w-8 sm:h-8 -my-1 object-contain drop-shadow-[0_2px_6px_rgba(250,204,21,0.55)] shrink-0"
               draggable="false"
             />
-            <span className="font-mono text-xs sm:text-sm font-black text-amber-300 tabular-nums">
+            <span className="font-mono text-xs sm:text-sm font-black text-amber-200 tabular-nums drop-shadow">
               {(shop?.coins ?? 0).toLocaleString('vi-VN')}
             </span>
-            <span className="hidden sm:inline-flex w-5 h-5 rounded-md bg-gradient-to-b from-emerald-400 to-emerald-600 text-white text-xs font-black items-center justify-center shadow">+</span>
+            <span className="hub-plus-dot" aria-hidden="true">+</span>
           </button>
 
           <button
             type="button"
             onClick={() => setModal('online')}
-            className="hub-pill hub-pill-emerald h-10 sm:h-11 px-2.5 sm:px-3.5 cursor-pointer"
+            className="hub-pill hub-pill-cyan h-10 sm:h-11 pl-2.5 pr-1.5 sm:pl-3 sm:pr-2 cursor-pointer"
             title="Sảnh người chơi đang online"
           >
-            <span className={`w-2 h-2 rounded-full shrink-0 ${conn === 'on' ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-            <span className="text-xs sm:text-sm font-extrabold text-emerald-300 tabular-nums">{lobby.players.length}</span>
-            <span className="hidden md:inline text-xs text-emerald-100/90 font-bold">online</span>
+            <span className="text-sm sm:text-base leading-none drop-shadow-[0_0_8px_rgba(56,189,248,0.8)] shrink-0" aria-hidden="true">
+              💎
+            </span>
+            <span className={`w-2 h-2 rounded-full shrink-0 ${conn === 'on' ? 'bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]' : 'bg-amber-400'}`} />
+            <span className="text-xs sm:text-sm font-black text-white tabular-nums">{lobby.players.length}</span>
+            <span className="hidden md:inline text-xs text-cyan-100 font-extrabold">online</span>
+            <span className="hub-plus-dot hidden sm:inline-flex" aria-hidden="true">+</span>
           </button>
 
           <button
             type="button"
             onClick={() => startTraining()}
-            className="hub-pill h-10 sm:h-11 px-2.5 sm:px-3.5 text-xs font-extrabold text-emerald-200 cursor-pointer"
+            className="hub-pill hub-pill-blue h-10 sm:h-11 px-2.5 sm:px-3.5 text-xs font-black text-sky-50 cursor-pointer"
             title="Vào sân luyện tập kỹ thuật 3D cùng HLV"
           >
             <span className="text-sm leading-none shrink-0">🎓</span>
@@ -1155,10 +1173,10 @@ export default function GamePage() {
           <button
             type="button"
             onClick={() => setModal('guide')}
-            className="hub-pill h-10 sm:h-11 px-2.5 sm:px-3.5 text-xs font-extrabold text-sky-100 cursor-pointer"
+            className="hub-pill hub-pill-blue h-10 sm:h-11 px-2.5 sm:px-3.5 text-xs font-black text-sky-50 cursor-pointer"
             title="Xem cách chơi, phím tắt và mẹo chỉnh hướng cầu"
           >
-            <span className="inline-flex w-5 h-5 rounded-full bg-sky-400/25 border border-sky-300/60 text-sky-200 text-xs font-black items-center justify-center leading-none shrink-0">
+            <span className="inline-flex w-5 h-5 rounded-full bg-cyan-300/25 border border-cyan-200/70 text-white text-xs font-black items-center justify-center leading-none shrink-0">
               ?
             </span>
             <span className="hidden sm:inline">Cách chơi</span>
@@ -1167,40 +1185,41 @@ export default function GamePage() {
           <button
             type="button"
             onClick={toggleFullscreen}
-            className={`hub-pill h-10 sm:h-11 px-2.5 sm:px-3.5 text-xs font-extrabold cursor-pointer ${
-              isFullscreen ? 'hub-pill-emerald text-emerald-300' : 'text-white'
+            className={`hub-pill hub-pill-circle h-10 w-10 sm:h-11 sm:w-11 justify-center text-sm sm:text-base font-black cursor-pointer ${
+              isFullscreen ? 'hub-pill-emerald text-emerald-200' : 'hub-pill-blue text-white'
             }`}
-            title={isFullscreen ? 'Thoát toàn màn hình (F11 / Esc)' : 'Mở toàn màn hình để chơi (F11)'}
+            title={isFullscreen ? 'Thoát toàn màn hình (F11 / Esc)' : 'Mở toàn màn hình (F11)'}
+            aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Mở toàn màn hình'}
           >
-            <span className="text-sm sm:text-base leading-none">{isFullscreen ? '⤓' : '⛶'}</span>
-            <span className="hidden sm:inline">{isFullscreen ? 'Thu nhỏ' : 'F11'}</span>
+            <span className="leading-none">{isFullscreen ? '⤓' : '⛶'}</span>
           </button>
         </div>
       </header>
 
-      {/* ===== TOP-CENTER: F11 BANNER + ATTACHED GOLDEN CLUB SMASH RIBBON ===== */}
-      {((!isFullscreen && !fsHintDismissed) || records.smash) && (
+      {/* ===== TOP-CENTER: F11 BAR + LUXURY GOLDEN RECORD BANNER + LEVEL SHIELD ===== */}
+      {((!isFullscreen && !fsHintDismissed) || records.smash || hasPlayer) && (
         <div className="hub-top-center px-3">
           {!isFullscreen && !fsHintDismissed && (
             <div className="hub-fs-banner">
-              <span className="truncate">
+              <span className="truncate flex items-center gap-1.5">
+                <span aria-hidden="true">🔊</span>
                 {isTouchDevice ? (
-                  <>💡 Bấm <b>Toàn màn hình</b> để xoay ngang chơi sân 3D đã hơn</>
+                  <span>Bấm <b>Toàn màn hình</b> để xoay ngang chơi sân 3D đã hơn</span>
                 ) : (
-                  <>💡 Nhấn <kbd className="px-1.5 py-0.5 rounded bg-white/15 border border-white/15 font-mono font-bold text-amber-300">F11</kbd> hoặc mở toàn màn hình để chơi đã hơn</>
+                  <span>Nhấn <kbd className="px-1.5 py-0.5 rounded bg-white/15 border border-white/20 font-mono font-black text-amber-300">F11</kbd> hoặc mở toàn màn hình để chơi đã hơn</span>
                 )}
               </span>
               <button
                 type="button"
                 onClick={toggleFullscreen}
-                className="shrink-0 rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 hover:brightness-110 text-slate-950 font-black px-2.5 py-0.5 text-[11px] cursor-pointer shadow"
+                className="shrink-0 rounded-full bg-gradient-to-b from-emerald-300 via-emerald-500 to-emerald-600 hover:brightness-110 text-slate-950 font-black px-3 py-0.5 text-[11px] cursor-pointer shadow-[0_2px_8px_rgba(16,185,129,0.55)] border border-emerald-200/70"
               >
                 Mở ngay
               </button>
               <button
                 type="button"
                 onClick={dismissFsHint}
-                className="shrink-0 text-slate-400 hover:text-white px-0.5 cursor-pointer font-bold"
+                className="shrink-0 text-slate-300 hover:text-white px-0.5 cursor-pointer font-bold"
                 aria-label="Ẩn gợi ý"
               >
                 ✕
@@ -1209,11 +1228,19 @@ export default function GamePage() {
           )}
 
           {records.smash && (
-            <div className="hub-record-ribbon">
-              <span>⚡</span>
-              <span>Kỷ lục CLB:</span>
-              <b className="text-white font-mono">{records.smash.kmh} km/h</b>
-              <span className="opacity-90 truncate max-w-[140px]">· {records.smash.name}</span>
+            <div className="hub-record-stack">
+              <div className="hub-record-ribbon">
+                <span className="text-amber-200 text-xs" aria-hidden="true">🌿</span>
+                <span className="text-amber-300">⚡</span>
+                <span>Kỷ lục CLB:</span>
+                <b className="text-white font-mono">{records.smash.kmh} km/h</b>
+                <span className="opacity-95 truncate max-w-[140px]">- {records.smash.name}</span>
+                <span className="text-amber-200 text-xs scale-x-[-1] inline-block" aria-hidden="true">🌿</span>
+              </div>
+              <div className="hub-level-shield">
+                <span className="text-amber-300 drop-shadow">⭐</span>
+                <span>Lv. {playerLevel}</span>
+              </div>
             </div>
           )}
         </div>
@@ -1225,7 +1252,7 @@ export default function GamePage() {
           <img
             src={HUB_ICONS.trophy}
             alt=""
-            className="hub-side-icon -mt-2.5 drop-shadow-[0_6px_12px_rgba(245,184,46,0.48)]"
+            className="hub-side-icon -mt-1 drop-shadow-[0_6px_14px_rgba(250,204,21,0.55)]"
             draggable="false"
           />
           <span className="hub-side-tile-label">Bảng XH</span>
@@ -1234,7 +1261,7 @@ export default function GamePage() {
           <img
             src={HUB_ICONS.history}
             alt=""
-            className="hub-side-icon drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]"
+            className="hub-side-icon drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
             draggable="false"
           />
           <span className="hub-side-tile-label">Lịch sử</span>
@@ -1243,7 +1270,7 @@ export default function GamePage() {
           <img
             src={HUB_ICONS.profile}
             alt=""
-            className="hub-side-icon drop-shadow-[0_4px_10px_rgba(245,158,11,0.45)]"
+            className="hub-side-icon drop-shadow-[0_6px_12px_rgba(250,204,21,0.5)]"
             draggable="false"
           />
           <span className="hub-side-tile-label">Hồ sơ</span>
@@ -1256,7 +1283,7 @@ export default function GamePage() {
           <img
             src={HUB_ICONS.online}
             alt=""
-            className="hub-side-icon -mt-2 drop-shadow-[0_4px_12px_rgba(56,189,248,0.5)]"
+            className="hub-side-icon -mt-1 drop-shadow-[0_4px_14px_rgba(56,189,248,0.65)]"
             draggable="false"
           />
           <span className="hub-side-tile-label">Online</span>
@@ -1266,11 +1293,11 @@ export default function GamePage() {
           <img
             src={HUB_ICONS.tournament}
             alt=""
-            className="hub-side-icon drop-shadow-[0_4px_12px_rgba(245,184,46,0.5)]"
+            className="hub-side-icon drop-shadow-[0_4px_14px_rgba(250,204,21,0.55)]"
             draggable="false"
           />
           <span className="hub-side-tile-label">Giải đấu</span>
-          <span className="hub-side-badge !bg-amber-400 !text-slate-950">★{totalStars}</span>
+          <span className="hub-side-badge">+{totalStars}</span>
         </button>
         <button
           type="button"
@@ -1281,11 +1308,11 @@ export default function GamePage() {
           <img
             src={HUB_ICONS.bot}
             alt=""
-            className="hub-side-icon drop-shadow-[0_4px_10px_rgba(52,211,153,0.48)]"
+            className="hub-side-icon drop-shadow-[0_4px_12px_rgba(56,189,248,0.55)]"
             draggable="false"
           />
           <span className="hub-side-tile-label">Tập luyện</span>
-          <span className="hub-side-badge !bg-emerald-400 !text-slate-950">5 Cấp</span>
+          <span className="hub-side-badge">{BOT_LEVELS.length} Cấp</span>
         </button>
 
         {hubShirts.length === 2 && (
@@ -1358,35 +1385,40 @@ export default function GamePage() {
         </div>
       )}
 
-      {/* Subtle curved 360° drag-to-rotate indicator beneath athlete */}
+      {/* Subtle 360° drag-to-rotate hint */}
       {!searching && !room && (
         <div className="hub-rotate-hint">
-          <svg width="160" height="16" viewBox="0 0 160 16" fill="none" aria-hidden="true" className="opacity-70">
-            <path d="M18 4 C 46 14, 114 14, 142 4" stroke="rgba(226,232,240,0.75)" strokeWidth="1.5" strokeLinecap="round" />
-            <path d="M23 1 L16 4 L22 8" stroke="rgba(226,232,240,0.85)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d="M137 1 L144 4 L138 8" stroke="rgba(226,232,240,0.85)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <span>Kéo nhân vật để xoay 360°</span>
+          <span>Rê chuột để xoay nhân vật 360°</span>
         </div>
       )}
 
-      {/* ===== BOTTOM ACTION DOCK (SHOP | 4 BEVELED GAME CARDS | PLAY) ===== */}
+      {/* ===== BOTTOM 6-CARD ARCADE ACTION DOCK (SHOP | 4 GLOSSY CARDS | PLAY) ===== */}
       <footer className="hub-bottom">
-        {/* Big Left Green Button: SHOP */}
+        {/* 1. Big Left Emerald Glossy Button: SHOP */}
         <button type="button" onClick={() => setModal('shop')} className="hub-btn-shop">
           <span className="hub-hot-badge">HOT</span>
-          <img
-            src={HUB_ICONS.shop}
-            alt=""
-            className="w-12 h-12 sm:w-16 sm:h-16 -my-3 -ml-2 shrink-0 object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.48)]"
-            draggable="false"
-          />
-          <span className="font-display text-lg sm:text-2xl font-black tracking-wide text-amber-50">SHOP</span>
+          <svg
+            viewBox="0 0 24 24"
+            className="w-8 h-8 sm:w-10 sm:h-10 shrink-0 text-white drop-shadow-[0_4px_8px_rgba(0,45,18,0.5)]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.4}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="9" cy="20" r="1.5" fill="currentColor" stroke="none" />
+            <circle cx="18" cy="20" r="1.5" fill="currentColor" stroke="none" />
+            <path d="M2.5 4h2.5l2.4 11.2a1.8 1.8 0 001.8 1.4h8.9a1.8 1.8 0 001.7-1.3L21.5 7H6.2" />
+          </svg>
+          <span className="font-display text-xl sm:text-2xl font-black tracking-wide text-white drop-shadow-[0_2px_4px_rgba(0,45,15,0.65)]">
+            SHOP
+          </span>
         </button>
 
-        {/* Center 4 Horizontal Game Cards */}
+        {/* 2-5. Center 4 Glossy Royal-Blue Beveled Game Cards */}
         <div className="hub-slots">
-          {/* Slot 1: Singles / Doubles quick toggle (with format badge) */}
+          {/* Card 2: Court Mode 1v1 / 2v2 quick toggle */}
           <button
             type="button"
             onClick={() => selectMatchType(matchType === 'doubles' ? 'singles' : 'doubles')}
@@ -1394,27 +1426,27 @@ export default function GamePage() {
               e.preventDefault();
               cycleFormat();
             }}
-            className={`hub-slot ${matchType === 'doubles' ? 'ring-1 ring-sky-400/70' : ''}`}
+            className={`hub-slot ${matchType === 'doubles' ? 'is-cyan' : ''}`}
             title="Bấm để chuyển nhanh giữa Đánh Đơn 1v1 và Đánh Đôi 2v2"
           >
             <span className="hub-slot-icon">
               <img src={HUB_ICONS.format} alt="" className="hub-slot-img" draggable="false" />
-              <span className={`absolute -bottom-0.5 -right-0.5 px-1.5 py-0.5 rounded-full text-[8.5px] font-black leading-none shadow border ${matchType === 'doubles' ? 'bg-sky-400 text-slate-950 border-sky-100' : 'bg-emerald-400 text-slate-950 border-emerald-100'}`}>
-                {matchType === 'doubles' ? '2V2' : FORMAT_BADGE[format] || '1V1'}
+              <span className={`absolute -bottom-0.5 -right-0.5 px-1.5 py-0.5 rounded-full text-[8.5px] font-black leading-none shadow border ${matchType === 'doubles' ? 'bg-cyan-300 text-slate-950 border-white' : 'bg-emerald-400 text-slate-950 border-emerald-100'}`}>
+                {matchType === 'doubles' ? '2V2' : FORMAT_BADGE[format] || '11'}
               </span>
             </span>
             <span className="hub-slot-body">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300">Chế độ sân</span>
+              <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300">Chế độ sân</span>
               <span className="font-display text-xs sm:text-sm font-black text-white leading-tight">
                 {matchType === 'doubles' ? 'Đánh Đôi 2v2' : 'Đánh Đơn 1v1'}
               </span>
-              <span className="text-[10px] text-slate-300/80 hidden lg:inline">
+              <span className="text-[10px] text-sky-100/85 hidden lg:inline font-semibold">
                 {matchType === 'doubles' ? 'Bạn + 1 Bot vs 2 Bot ↻' : 'Bấm đổi sang 2v2 ↻'}
               </span>
             </span>
           </button>
 
-          {/* Slot 2: BWF World Tour Tournament Picker */}
+          {/* Card 3: Active BWF Tournament Card */}
           <button
             type="button"
             onClick={() => setModal('bots')}
@@ -1423,24 +1455,24 @@ export default function GamePage() {
           >
             <span className="hub-slot-icon flex-col">
               <span className="text-2xl sm:text-3xl leading-none drop-shadow">{currentTour.flag}</span>
-              <span className="mt-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[8.5px] font-black leading-none shadow">
+              <span className="mt-0.5 px-1.5 py-0.5 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 text-[8.5px] font-black leading-none shadow border border-amber-100/70">
                 ★ {totalStars}/{MAX_TOURNAMENT_STARS}
               </span>
             </span>
             <span className="hub-slot-body">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+              <span className="text-[10px] font-black uppercase tracking-wider text-amber-300 truncate">
                 Giải đấu · {currentTour.tier}
               </span>
-              <span className="font-display text-xs sm:text-sm font-black text-white leading-tight truncate max-w-full">
+              <span className="font-display text-xs sm:text-sm font-black text-white truncate max-w-full">
                 {currentTour.name}
               </span>
-              <span className="text-[10px] text-amber-200 font-bold hidden lg:inline">
+              <span className="text-[10px] text-amber-200 font-bold hidden lg:inline truncate">
                 {FORMAT_SHORT[format]} · +{currentBot.points}đ{currentBotCoins != null ? ` · +${currentBotCoins} xu` : ''}
               </span>
             </span>
           </button>
 
-          {/* Slot 3: Quick Ranked Matchmaking */}
+          {/* Card 4: Quick Ranked Matchmaking */}
           <button
             type="button"
             onClick={searching ? cancelFind : findMatch}
@@ -1452,19 +1484,19 @@ export default function GamePage() {
               <img src={HUB_ICONS.trophy} alt="" className="hub-slot-img" draggable="false" />
             </span>
             <span className="hub-slot-body">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+              <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
                 {searching ? 'Đang ghép' : 'Xếp hạng'}
               </span>
               <span className="font-display text-xs sm:text-sm font-black text-white leading-tight">
                 {searching ? `${searchSecs}s · Huỷ` : '⚔️ Tìm trận'}
               </span>
-              <span className="mt-0.5 hidden lg:inline-block w-fit rounded-full bg-black/35 border border-white/15 px-2 py-0.5 text-[9.5px] font-bold text-slate-200">
+              <span className="mt-0.5 hidden lg:inline-block w-fit rounded-full bg-slate-950/45 border border-sky-300/25 px-2 py-0.5 text-[9.5px] font-bold text-sky-100">
                 1v1 · 11đ
               </span>
             </span>
           </button>
 
-          {/* Slot 4: Private room / friends */}
+          {/* Card 5: Private room / friends */}
           <button
             type="button"
             onClick={() => setModal('online')}
@@ -1475,19 +1507,19 @@ export default function GamePage() {
               <img src={HUB_ICONS.friends} alt="" className="hub-slot-img" draggable="false" />
             </span>
             <span className="hub-slot-body">
-              <span className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-sky-300">
+              <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-cyan-300">
                 <span>Bạn bè</span>
-                {(room || others.length > 0) && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />}
+                {(room || others.length > 0) && <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shadow-[0_0_8px_#f43f5e]" />}
               </span>
               <span className="font-display text-xs sm:text-sm font-black text-white leading-tight">
-                {room ? `🏠 ${room.code}` : '🏠 Phòng riêng'}
+                {room ? `🏠 ${room.code}` : 'Phòng riêng'}
               </span>
-              <span className="text-[10px] text-slate-300/80 hidden lg:inline">🤝 Giao hữu</span>
+              <span className="text-[10px] text-sky-100/85 hidden lg:inline font-semibold">♥ Giao hữu</span>
             </span>
           </button>
         </div>
 
-        {/* Big Right Gold Button: PLAY */}
+        {/* 6. Big Right Blazing Gold-Orange Button: PLAY */}
         <button type="button" onClick={() => playBot(selectedBotLevel)} className="hub-btn-play">
           <img
             src={HUB_ICONS.play}
@@ -1495,7 +1527,7 @@ export default function GamePage() {
             className="hub-play-burst object-contain"
             draggable="false"
           />
-          <span className="flex items-center gap-1.5 font-display text-xl sm:text-2xl font-black leading-none text-amber-950 drop-shadow-[0_1px_0_rgba(255,255,255,0.6)]">
+          <span className="flex items-center gap-1.5 font-display text-2xl sm:text-3xl font-black leading-none tracking-wide text-[#2A1402] drop-shadow-[0_1.5px_0_rgba(255,251,235,0.75)]">
             <img src={HUB_ICONS.play} alt="" className="hub-play-inline-icon object-contain" draggable="false" />
             <span>PLAY</span>
           </span>

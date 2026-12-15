@@ -482,7 +482,7 @@ export default function OnlineLobbyScreen({
                           {STATUS_LABEL[p.status] || 'Online'}
                         </span>
                       </div>
-                      <div className="font-display text-sm sm:text-base font-black text-white truncate leading-tight mt-0.5">
+                      <div className="font-display text-sm sm:text-base font-black text-white truncate mt-0.5">
                         {p.name}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1">

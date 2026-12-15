@@ -88,7 +88,7 @@ export default function TournamentAwardsModal({ run, userLook = null, onConfirm 
               <div className="text-[10.5px] font-black tracking-[0.18em] uppercase" style={{ color: meta.color }}>
                 {meta.badge} · {t.name} ({t.tier})
               </div>
-              <h2 className="font-display text-lg sm:text-xl font-black text-white leading-tight truncate">
+              <h2 className="font-display text-lg sm:text-xl font-black text-white truncate">
                 {meta.title}
               </h2>
             </div>
