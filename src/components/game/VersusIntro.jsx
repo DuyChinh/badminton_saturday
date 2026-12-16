@@ -287,10 +287,10 @@ export default function VersusIntro({
       <div className="vs-side vs-side-l">
         <div className="vs-player-card is-left">
           <div className="vs-card-bar" style={{ background: 'linear-gradient(90deg, #34D399, #22D3EE, transparent)' }} />
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 w-full min-w-0">
             <VsBadgeAvatar src={me.avatarUrl} name={me.name} accent="#34D399" hex />
-            <div className="min-w-0">
-              <div className="vs-name">{me.flag || '🇻🇳'} {me.name}</div>
+            <div className="min-w-0 flex-1">
+              <div className="vs-name" title={me.name}>{me.flag || '🇻🇳'} {me.name}</div>
               {isDoubles && partner && (
                 <div className="vs-meta" style={{ color: '#7dd3fc', fontWeight: 700 }}>
                   + {partner.name}
@@ -326,9 +326,9 @@ export default function VersusIntro({
       <div className="vs-side vs-side-r">
         <div className="vs-player-card is-right">
           <div className="vs-card-bar" style={{ background: 'linear-gradient(270deg, #FBBF24, #FB7185, transparent)' }} />
-          <div className="flex items-center justify-end gap-2.5">
-            <div className="min-w-0 text-right">
-              <div className="vs-name">{opp.flag || '🇻🇳'} {opp.name}</div>
+          <div className="flex items-center justify-end gap-2.5 w-full min-w-0">
+            <div className="min-w-0 flex-1 text-right">
+              <div className="vs-name" title={opp.name}>{opp.flag || '🇻🇳'} {opp.name}</div>
               {isDoubles && opp2 && (
                 <div className="vs-meta justify-end" style={{ color: '#fda4af', fontWeight: 700 }}>
                   + {opp2.name}
@@ -370,7 +370,28 @@ export default function VersusIntro({
         <div className="vs-vs">VS</div>
       </div>
 
-      {/* Bottom Unified Stat Dock + Prominent Ready CTA */}
+      {/* Under-Feet Ready Bar: User "SẴN SÀNG" button (left) & Bot auto "ĐÃ SẴN SÀNG" badge (right) */}
+      <div className="vs-foot-actions">
+        <div className="vs-foot-slot">
+          <button
+            type="button"
+            onClick={() => onDone?.()}
+            className="vs-ready-btn cursor-pointer"
+          >
+            <span className="text-base leading-none">🏸</span>
+            <span>{requireReady ? 'SẴN SÀNG' : `SẴN SÀNG (${left}s)`}</span>
+          </button>
+        </div>
+
+        <div className="vs-foot-slot">
+          <div className="vs-opp-ready" role="status">
+            <span className="vs-opp-ready-dot" aria-hidden="true">✓</span>
+            <span>ĐÃ SẴN SÀNG</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Unified Stat Dock */}
       <div className="vs-bottom">
         <div className="vs-dock">
           <div className="vs-bars">
@@ -378,21 +399,10 @@ export default function VersusIntro({
               <StatRow key={r.k} row={r} a={stats[0][r.k]} b={stats[1][r.k]} />
             ))}
           </div>
-
-          <div className="vs-cta-wrap">
-            <button
-              type="button"
-              onClick={() => onDone?.()}
-              className="vs-ready-btn cursor-pointer"
-            >
-              <span className="text-lg leading-none">🏸</span>
-              <span>{requireReady ? 'SẴN SÀNG · VÀO TRẬN!' : `SẴN SÀNG NGAY (${left}s) →`}</span>
-            </button>
-            <div className="vs-ready-hint">
-              {requireReady
-                ? 'Chọn áo cho bạn & đối thủ ở hai bên, sau đó bấm Sẵn sàng (hoặc Enter) để ra sân'
-                : `Trận online tự động bắt đầu sau ${left} giây…`}
-            </div>
+          <div className="vs-ready-hint">
+            {requireReady
+              ? 'Chọn áo hai bên rồi bấm Sẵn sàng (hoặc Enter) để ra sân'
+              : `Trận online tự động bắt đầu sau ${left} giây…`}
           </div>
         </div>
       </div>

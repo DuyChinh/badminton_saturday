@@ -165,15 +165,16 @@ function numberFor(name) {
   return 1 + (h % 23);
 }
 
-// Exact 3D sculpted shorts cuff hem planes in FBX bind-pose space (measured directly from player.glb cuff-lip vertices):
-// - Right leg (x < 0): back cuff hangs to y = -0.1771 at z = -0.068, front cuff to y = -0.162 at z = +0.044
-// - Left leg  (x > 0): front cuff hangs to y = -0.1567 at z = +0.045, back cuff to y = -0.1538 at z = -0.064
+// Exact 3D sculpted shorts cuff hem in FBX bind-pose space (fitted directly to player.glb cuff-underside faces):
+// - Bare inner thigh emerges cleanly below the raised cuff underside (r <= 0.042 R / 0.048 L)
+// - Wide overhanging shorts cuff skirt (r >= 0.048 R / 0.052 L) extends cleanly to the physical fabric lip
 function shortsHemY(x, z) {
-  const hr = -0.1705 + 0.145 * z; // x < 0 (Right leg)
-  const hl = -0.1615 - 0.030 * z; // x > 0 (Left leg)
+  const ax = Math.abs(x);
+  const innerR = -0.1535 + 0.145 * ax - 0.045 * z;
+  const innerL = -0.1595 + 0.255 * ax - 0.095 * z;
   const t = clamp((x + 0.015) / 0.03, 0, 1);
   const s = t * t * (3 - 2 * t);
-  return hr * (1 - s) + hl * s;
+  return innerR * (1 - s) + innerL * s;
 }
 
 function buildRegionMask(fbx) {
@@ -1448,33 +1449,42 @@ if (uHasVipJersey > 0.5 || uHasShortsHem > 0.5 || uHasFlag > 0.5 || uHasBackName
   }
 
   if (uHasShortsHem > 0.5) {
-    // Exact 3D sculpted cuff hem measured from player.glb cuff-lip vertices:
-    // Covers 100% of the physical shorts cuff lip (front, back & sides) so ZERO beige flaps stick out and
-    // bare thigh skin flows seamlessly below with ZERO horizontal color band!
-    float hemR = -0.1705 + 0.145 * vBindPos.z; // Right leg (x < 0)
-    float hemL = -0.1615 - 0.030 * vBindPos.z; // Left leg  (x > 0)
+    // Exact 3D cuff-lip + radial-overhang shorts mask fitted to player.glb geometry:
+    // - Inner bare thigh cylinder (rR <= 0.043, rL <= 0.048) cuts cleanly at the raised cuff underside so ZERO dark
+    //   compression-short band ever bleeds onto bare thigh skin.
+    // - Outer wide sculpted shorts skirt (rR >= 0.048, rL >= 0.052) extends cleanly to the physical cuff lip front & back.
+    float innerR = -0.1535 + 0.145 * ax - 0.045 * vBindPos.z;
+    float outerR = -0.1685 + 0.140 * vBindPos.z;
+    float rRight = length(vec2(vBindPos.x + 0.0734, vBindPos.z + 0.0150));
+    float hemR = mix(innerR, outerR, smoothstep(0.0445, 0.0485, rRight));
+
+    float innerL = -0.1595 + 0.255 * ax - 0.095 * vBindPos.z;
+    float outerL = -0.1610;
+    float rLeft = length(vec2(vBindPos.x - 0.0695, vBindPos.z + 0.0203));
+    float hemL = mix(innerL, outerL, smoothstep(0.0485, 0.0525, rLeft));
+
     float hemY = mix(hemR, hemL, smoothstep(-0.015, 0.015, vBindPos.x));
     float shortsW =
-      smoothstep(hemY - 0.0016, hemY + 0.0016, vBindPos.y) *
+      smoothstep(hemY - 0.0014, hemY + 0.0014, vBindPos.y) *
       (1.0 - smoothstep(0.013, 0.017, vBindPos.y)) *
       step(ax, 0.148);
     if (shortsW > 0.01) {
       if (uHasVipShorts > 0.5) {
-        // Map V directly from the tilted cuff hem (0.0) to waistband (1.0)
+        // Map V cleanly inside pure shorts cloth (cropping out the flat-lay PNG's bottom black outline border)
         float shVNorm = clamp((vBindPos.y - hemY) / max(0.09, 0.015 - hemY), 0.0, 1.0);
         float shUSigned = clamp(vBindPos.x / 0.118, -1.0, 1.0);
         float innerMin = mix(0.18, 0.0, smoothstep(0.0, 0.44, shVNorm));
         float shUSafe = (shUSigned >= 0.0 ? 1.0 : -1.0) * max(abs(shUSigned), innerMin);
-        float shHalfW = mix(0.362, 0.255, shVNorm);
+        float shHalfW = mix(0.352, 0.255, shVNorm);
         float shUFront = 0.5 + shUSafe * shHalfW;
         // Back uses clean right-leg side mirrored so logo stays strictly on front left thigh (never wraps around back seam!)
         float shUBack = 0.5 - abs(shUSafe) * shHalfW;
         float shFrontMix = smoothstep(0.005, 0.028, vBindPos.z);
         float shProjU = mix(shUBack, shUFront, shFrontMix);
-        float shProjV = mix(0.195, 0.775, shVNorm);
+        float shProjV = mix(0.248 + 0.014 * abs(shUSigned), 0.775, shVNorm);
         // Enlarge brand logo on lower-left front thigh (~38% bigger & super clear!) with seamless blend
         if (shFrontMix > 0.5 && vBindPos.x > 0.015 && shVNorm < 0.60) {
-          vec2 logoCenter = vec2(0.768, 0.278);
+          vec2 logoCenter = vec2(0.768, 0.302);
           vec2 dLogo = vec2(shProjU, shProjV) - logoCenter;
           float distLogo = length(dLogo);
           float zoomW = 1.0 - smoothstep(0.085, 0.145, distLogo);
