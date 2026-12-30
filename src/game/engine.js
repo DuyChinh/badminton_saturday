@@ -324,12 +324,13 @@ export class Engine {
     if (this.phase === 'serve') this.phase = 'rally';
     this.rallyHits++;
     this.predictLanding();
-    const n = Math.max(0, Math.min(60, forwardTicks | 0));
+    const maxForward = h.midRally ? 600 : 60;
+    const n = Math.max(0, Math.min(maxForward, forwardTicks | 0));
     for (let i = 0; i < n && !s.landed; i++) {
       stepShuttle(s);
       s.tick++;
     }
-    this.afterHit(p, h.shot, h.speed, h.perfect);
+    if (!h.midRally) this.afterHit(p, h.shot, h.speed, h.perfect);
     if (s.landed) this.onLanded();
   }
 

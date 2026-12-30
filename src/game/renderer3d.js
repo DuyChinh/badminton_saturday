@@ -2100,7 +2100,7 @@ export class Renderer3D {
       this.crowdWave = 3.2;
       this.excite = 1;
       this.triggerCrowdFlashes(22);
-      if (d.winner !== 0) return;
+      if (d.winner !== 0 && !d.spectator) return;
       const cols = ['#FDE68A', '#34D399', '#FF7A45', '#A78BFA', '#5EEAD4'];
       for (let i = 0; i < 5; i++) this.burst((Math.random() - 0.5) * 8, 5 + Math.random() * 2, (Math.random() - 0.5) * 5, 45, 2.5, cols[i], 1.2, 3.5);
     }
@@ -2142,7 +2142,7 @@ export class Renderer3D {
     this.updateCrowd(dt, sh);
     this.updateParticles(dt);
     for (const t of this.ledBoards) t.offset.x = (t.offset.x + dt * 0.035) % 1;
-    this.updateCamera(engine, players, sh, frame, replay, dt);
+    this.updateCamera(engine, players, sh, frame, replay, dt, opts.camMode || 'team0');
 
     this.gl.render(this.scene, this.camera);
     this.drawOverlay(engine, sh, frame, replay, dt);
@@ -2544,9 +2544,11 @@ export class Renderer3D {
     this.partGeo.attributes.color.needsUpdate = true;
   }
 
-  updateCamera(engine, players, sh, frame, replay, dt) {
+  updateCamera(engine, players, sh, frame, replay, dt, camMode = 'team0') {
     const k = this.portraitK || 0;
-    const me = players[0];
+    const isTeam1Cam = camMode === 'team1';
+    const isBroadcastCam = camMode === 'broadcast';
+    const me = isTeam1Cam ? (players[1] || players[0]) : players[0];
     let px;
     let py;
     let pz;
@@ -2581,7 +2583,34 @@ export class Renderer3D {
         this.camera.fov = this.camFov;
         this.camera.updateProjectionMatrix();
       }
+    } else if (isBroadcastCam) {
+      // Spectator TV Broadcast camera: high sideline angle showing both halves of the court
+      const aspect = this.camera.aspect || 1.6;
+      const trackX = sh.active ? sh.x : 0;
+      px = clamp(trackX * 0.22, -2.1, 2.1);
+      py = lerp(5.3, 7.6, k);
+      pz = lerp(-12.2, -16.8, k);
+      lx = clamp(trackX * 0.32, -2.4, 2.4);
+      ly = 1.15;
+      lz = 0.2;
+      const dist = Math.hypot(pz - lz, py - ly);
+      const halfSpan = 7.7;
+      const needH = 2 * Math.atan(halfSpan / Math.max(4, dist));
+      const fovFromW = (2 * Math.atan(Math.tan(needH / 2) / aspect)) / deg;
+      let shuttleFov = 0;
+      if (sh.active && sh.y > 3.2) {
+        const dy = sh.y + 0.8 - ly;
+        shuttleFov = (2 * Math.atan(dy / Math.max(4, dist))) / deg + 16;
+      }
+      const wantFov = clamp(Math.max(this.minFov || 44, fovFromW, shuttleFov), 44, 78);
+      this.camFov = lerp(this.camFov || wantFov, wantFov, 1 - Math.exp(-dt * 4));
+      if (Math.abs(this.camera.fov - this.camFov) > 0.05) {
+        this.camera.fov = this.camFov;
+        this.camera.updateProjectionMatrix();
+      }
+      rate = 3.8;
     } else {
+      const sign = isTeam1Cam ? -1 : 1; // +1 = behind Team 0 (x < 0 looking +x), -1 = behind Team 1 (x > 0 looking -x)
       const wantZ = clamp((me.z ?? 0) * 0.4 + (sh.active ? (sh.z ?? 0) * 0.15 : 0), -1.3, 1.3);
       this.camZ = lerp(this.camZ, wantZ, 1 - Math.exp(-dt * 3));
       // Frame the shot from geometry every frame: the near baseline (under our feet), the far
@@ -2596,17 +2625,17 @@ export class Renderer3D {
       let pitch = 0;
       let fov = minFov;
       for (let i = 0; i < 8; i++) {
-        px = -HALF - back + clamp(me.x + 3.3, -1.5, 2.5) * 0.22;
+        px = sign * (-HALF - back + clamp(sign * me.x + 3.3, -1.5, 2.5) * 0.22);
         py = hgt;
-        const ang = (x, y) => Math.atan2(y - py, Math.max(0.5, x - px));
-        let lo = Math.min(ang(-HALF - 0.35, 0), ang(me.x - 0.4, 0));
-        let hi = ang(HALF + 1.2, 2.3);
+        const ang = (x, y) => Math.atan2(y - py, Math.max(0.5, (x - px) * sign));
+        let lo = Math.min(ang(-sign * (HALF + 0.35), 0), ang(me.x - sign * 0.4, 0));
+        let hi = ang(sign * (HALF + 1.2), 2.3);
         if (shuttleUp) {
           lo = Math.min(lo, ang(sh.x, Math.max(0, sh.y - 0.4)));
           hi = Math.max(hi, ang(sh.x, sh.y + 0.7));
         }
         // the court must also fit side to side at the near baseline (wider in doubles)
-        const nearD = Math.hypot(-HALF - px, py);
+        const nearD = Math.hypot(-sign * HALF - px, py);
         const halfW = engine.isDoubles ? 3.72 : 3.3;
         const needH = 2 * Math.atan((halfW + Math.abs(this.camZ)) / nearD);
         const fovFromW = (2 * Math.atan(Math.tan(needH / 2) / aspect)) / deg;
@@ -2625,7 +2654,7 @@ export class Renderer3D {
         this.camera.updateProjectionMatrix();
       }
       pz = this.camZ;
-      lx = px + Math.cos(pitch) * 10;
+      lx = px + sign * Math.cos(pitch) * 10;
       ly = py + Math.sin(pitch) * 10;
       lz = this.camZ * 0.55;
       rate = 4.5;

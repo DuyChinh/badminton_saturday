@@ -4,10 +4,14 @@ const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 export function commentate(pt, names, youIdx = 0) {
   const w = names[pt.winner];
   const l = names[1 - pt.winner];
-  const youWon = pt.winner === youIdx;
-  const tone = youWon ? 'good' : 'bad';
+  const isSpectator = youIdx < 0;
+  const youWon = !isSpectator && pt.winner === youIdx;
+  const tone = isSpectator ? (pt.reason === 'in' ? 'hot' : 'info') : youWon ? 'good' : 'bad';
 
-  if (pt.matchWon) return { title: youWon ? 'CHIẾN THẮNG!' : 'THẤT BẠI', sub: `${w} thắng trận`, tone, big: true };
+  if (pt.matchWon) {
+    if (isSpectator) return { title: `${w.toUpperCase()} THẮNG!`, sub: 'Trận đấu kết thúc', tone: 'hot', big: true };
+    return { title: youWon ? 'CHIẾN THẮNG!' : 'THẤT BẠI', sub: `${w} thắng trận`, tone, big: true };
+  }
   if (pt.gameWon) return { title: 'KẾT THÚC VÁN', sub: `${w} thắng ván đấu`, tone, big: true };
 
   if (pt.reason === 'delay') return { title: 'GIAO CẦU QUÁ GIỜ', sub: `${l} bị phạt lỗi trì hoãn`, tone };

@@ -58,6 +58,7 @@ const HUB_ICONS = {
   coins: '/icon_game_10.png',
 };
 const roomLink = (code) => `${window.location.origin}/game?room=${code}`;
+const watchLink = (matchId) => `${window.location.origin}/game?watch=${matchId}`;
 const hasZeroMatches = (p) =>
   !p ||
   ((p.wins || 0) === 0 &&
@@ -130,7 +131,7 @@ export default function GamePage() {
   const [recent, setRecent] = useState([]);
   const [board, setBoard] = useState([]);
   const [records, setRecords] = useState({});
-  const [lobby, setLobby] = useState({ players: [], queue: 0, matches: 0 });
+  const [lobby, setLobby] = useState({ players: [], queue: 0, matches: 0, liveMatches: [] });
   const [conn, setConn] = useState(hasPlayer ? 'connecting' : 'off');
   const [connError, setConnError] = useState(null);
   const [searching, setSearching] = useState(null);
@@ -146,6 +147,7 @@ export default function GamePage() {
   const [roomCode, setRoomCode] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
   const [pendingRoom, setPendingRoom] = useState(() => (searchParams.get('room') || '').toUpperCase() || null);
+  const [pendingWatch, setPendingWatch] = useState(() => (searchParams.get('watch') || '').trim() || null);
   const [nickOpen, setNickOpen] = useState(false);
   // Shop: catalog for everyone, plus coins / owned / equipped for the current player.
   const [shop, setShop] = useState(null);
@@ -487,6 +489,37 @@ export default function GamePage() {
     });
   }, [pendingRoom, hasPlayer, conn, setSearchParams, setModal]);
 
+  // Opened from a shared /game?watch=MATCH_ID link: ask for a name first if needed, then join as spectator.
+  useEffect(() => {
+    if (!pendingWatch) return;
+    if (!hasPlayer) {
+      setGate({});
+      return;
+    }
+    if (conn !== 'on' || !socketRef.current) return;
+    const matchId = pendingWatch;
+    setPendingWatch(null);
+    setSearchParams({}, { replace: true });
+    socketRef.current.emit('spectate:join', { matchId }, (r) => {
+      if (!r?.ok) {
+        toast.error(r?.message || 'Trận đấu đã kết thúc hoặc không tồn tại');
+        setModal('online');
+        return;
+      }
+      setRoom(null);
+      setSearching(null);
+      setOutgoing(null);
+      setIncoming(null);
+      setChallengeTarget(null);
+      setModal(null);
+      setActive({
+        mode: 'spectate',
+        matchType: r.state?.matchType === 'doubles' ? 'doubles' : 'singles',
+        key: `spectate-${r.state.id}-${Date.now()}`,
+        online: { socket: socketRef.current, start: r.state },
+      });
+    });
+  }, [pendingWatch, hasPlayer, conn, setSearchParams, setModal]);
   // Live countdowns for matchmaking and invites.
   useEffect(() => {
     if (!searching && !incoming && !outgoing) return undefined;
@@ -527,12 +560,12 @@ export default function GamePage() {
 
   // First-time players with 0 recorded matches are routed straight into Interactive 3D Training once.
   useEffect(() => {
-    if (!hasPlayer || !profileLoaded || active || pendingRoom || autoTrainedRef.current) return;
+    if (!hasPlayer || !profileLoaded || active || pendingRoom || pendingWatch || autoTrainedRef.current) return;
     if (!isTutorialDoneFor(myId) && hasZeroMatches(profile)) {
       autoTrainedRef.current = true;
       startTraining();
     }
-  }, [hasPlayer, profileLoaded, active, pendingRoom, myId, profile, startTraining]);
+  }, [hasPlayer, profileLoaded, active, pendingRoom, pendingWatch, myId, profile, startTraining]);
 
   // Pick a real Vietnamese or international pro player from the tournament's official roster (no "bot" suffix!)
   const pickBot = (lvl, used = new Set()) => {
@@ -752,7 +785,7 @@ export default function GamePage() {
         ? `Chào mừng ${g.name} quay lại! Đã tải lại hồ sơ của bạn.`
         : `Chào ${g.name}! Thành tích của bạn sẽ được lưu.`
     );
-    if (!g.resumed && !isTutorialDoneFor(String(g.id)) && !pendingRoom) {
+    if (!g.resumed && !isTutorialDoneFor(String(g.id)) && !pendingRoom && !pendingWatch) {
       autoTrainedRef.current = true;
       startTraining(pending || null);
       return;
@@ -922,14 +955,68 @@ export default function GamePage() {
     }
   };
 
+  const watchMatch = useCallback(
+    (matchId) => {
+      if (!matchId) return;
+      if (!hasPlayer) {
+        setGate({ pending: () => setPendingWatch(matchId) });
+        return;
+      }
+      const s = socketRef.current;
+      if (!s?.connected) return toast.error('Chưa kết nối được máy chủ game');
+      s.emit('spectate:join', { matchId }, (r) => {
+        if (!r?.ok || !r.state) {
+          toast.error(r?.message || 'Không vào xem được trận đấu');
+          return;
+        }
+        setRoom(null);
+        setSearching(null);
+        setOutgoing(null);
+        setIncoming(null);
+        setChallengeTarget(null);
+        setModal(null);
+        setActive({
+          mode: 'spectate',
+          matchType: r.state.matchType === 'doubles' ? 'doubles' : 'singles',
+          key: `spectate-${r.state.id}-${Date.now()}`,
+          online: { socket: s, start: r.state },
+        });
+      });
+    },
+    [hasPlayer, setModal]
+  );
+
+  const shareWatch = async (matchId) => {
+    if (!matchId) return;
+    const url = watchLink(matchId);
+    const text = 'Vào khán đài xem trận cầu lông 3D trực tiếp cùng mình nhé!';
+    try {
+      if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ title: 'Khán đài Đấu cầu 3D', text, url });
+      } else {
+        await navigator.clipboard.writeText(`${text}\n${url}`);
+        toast.success('Đã chép link xem trực tiếp, gửi bạn bè vào cổ vũ nhé!');
+      }
+    } catch {
+      /* share sheet closed */
+    }
+  };
+
   const exitMatch = (result = null) => {
+    const wasSpectate = active?.mode === 'spectate';
+    const spectateMatchId = wasSpectate ? active?.online?.start?.id : null;
     const finishedTourId = active?.tournamentId;
     const wasPractice = !!active?.isPractice;
+    if (wasSpectate && spectateMatchId) {
+      socketRef.current?.emit('spectate:leave', { matchId: spectateMatchId });
+    }
     setActive(null);
     loadMe();
     loadBoard();
     loadShop();
-    if (finishedTourId && result) {
+    if (wasSpectate) {
+      setModal('online');
+    } else if (finishedTourId && result) {
       handleTournamentResult(finishedTourId, result);
     } else if (finishedTourId) {
       // Stopped mid-match: return cleanly to Tournament Hub with progress preserved!
@@ -1016,6 +1103,8 @@ export default function GamePage() {
         revivePrice={shop?.revivePrice ?? 10}
         onCoins={setCoins}
         onExit={exitMatch}
+        onWatchMatch={watchMatch}
+        onShareWatch={shareWatch}
         tournamentRound={active.roundLabel || null}
         isPractice={!!active.isPractice}
         onPlayAgain={(lvl) => {
@@ -1157,6 +1246,12 @@ export default function GamePage() {
             <span className={`w-2 h-2 rounded-full shrink-0 ${conn === 'on' ? 'bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]' : 'bg-amber-400'}`} />
             <span className="text-xs sm:text-sm font-black text-white tabular-nums">{lobby.players.length}</span>
             <span className="hidden md:inline text-xs text-cyan-100 font-extrabold">online</span>
+            {lobby.matches > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/30 border border-rose-300/60 px-1.5 py-0.5 text-[10px] font-black text-rose-100 leading-none">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
+                <span>{lobby.matches} LIVE</span>
+              </span>
+            )}
             <span className="hub-plus-dot hidden sm:inline-flex" aria-hidden="true">+</span>
           </button>
 
@@ -1702,6 +1797,7 @@ export default function GamePage() {
             onShareRoom={shareRoom}
             onCloseRoom={closeRoom}
             onChallenge={setChallengeTarget}
+            onWatchMatch={watchMatch}
             onInviteFilterChange={setInviteFilter}
           />
         </ArenaScreen>

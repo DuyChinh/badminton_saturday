@@ -80,6 +80,8 @@ export default function MatchView({
   online,
   onExit,
   onPlayAgain,
+  onWatchMatch,
+  onShareWatch,
   loggedIn,
   guestToken,
   gear,
@@ -93,6 +95,8 @@ export default function MatchView({
   tournamentRound = null,
   isPractice = false,
 }) {
+  const isSpectator = mode === 'spectate' || !!online?.start?.spectator;
+  const isOnline = mode === 'online' || isSpectator;
   const matchType = online?.start?.matchType === 'doubles' || matchTypeProp === 'doubles' ? 'doubles' : 'singles';
   const isDoubles = matchType === 'doubles';
   const effPartnerLevel = partnerLevel || level;
@@ -105,13 +109,14 @@ export default function MatchView({
   const rendererRef = useRef(null);
   const audioRef = useRef(null);
   const botsRef = useRef([]);
-  const seqRef = useRef(0);
-  const youRef = useRef(online?.start?.you ?? 0);
+  const seqRef = useRef(online?.start?.seq || 0);
+  const youRef = useRef(isSpectator ? 0 : (online?.start?.you ?? 0));
 
-  // Build exact canonical <-> local slot maps so local player is ALWAYS slot 0 on Team 0 (x < 0)
+  // Build exact canonical <-> local slot maps so local player is ALWAYS slot 0 on Team 0 (x < 0).
+  // Spectators view canonical coordinates directly (Team 0 on x < 0, Team 1 on x > 0).
   const slotMapRef = useRef(null);
   if (!slotMapRef.current) {
-    const you = online?.start?.you ?? 0;
+    const you = isSpectator ? 0 : (online?.start?.you ?? 0);
     const youTeam = teamOf(you);
     if (isDoubles) {
       const toCanon = [you, youTeam ^ 1, you ^ 2, (youTeam ^ 1) | 2];
@@ -134,6 +139,9 @@ export default function MatchView({
     if (online?.start?.players?.length >= 4 && isDoubles) {
       return slotMapRef.current.toCanon.map((c) => online.start.players[c]);
     }
+    if (isSpectator && online?.start?.players?.length >= 2) {
+      return online.start.players.slice(0, 2);
+    }
     if (isDoubles) {
       return [
         me,
@@ -143,7 +151,7 @@ export default function MatchView({
       ];
     }
     return [me, opponent || { name: 'Đối thủ' }];
-  }, [online?.start?.players, isDoubles, me, opponent, partner, opponent2]);
+  }, [online?.start?.players, isDoubles, isSpectator, me, opponent, partner, opponent2]);
 
   const teamDisplayNames = isDoubles
     ? [`${slotPlayers[0]?.name || 'Bạn'} / ${slotPlayers[2]?.name || 'Đồng đội'}`, `${slotPlayers[1]?.name || 'Đối thủ 1'} / ${slotPlayers[3]?.name || 'Đối thủ 2'}`]
@@ -167,9 +175,9 @@ export default function MatchView({
   );
 
   const [score, setScore] = useState(() => {
-    if (online?.start?.resumed) {
+    if (online?.start?.resumed || isSpectator) {
       const s = online.start;
-      const yt = teamOf(s.you ?? 0);
+      const yt = isSpectator ? 0 : teamOf(s.you ?? 0);
       return {
         points: [s.points?.[yt] ?? 0, s.points?.[1 - yt] ?? 0],
         games: [s.games?.[yt] ?? 0, s.games?.[1 - yt] ?? 0],
@@ -181,7 +189,7 @@ export default function MatchView({
     }
     return { points: [0, 0], games: [0, 0], server: 0, serverSlot: 0, receiverSlot: 1, status: [null, null] };
   });
-  const [phase, setPhase] = useState('countdown');
+  const [phase, setPhase] = useState(() => (isSpectator ? (online?.start?.phase || 'rally') : 'countdown'));
   const [banner, setBanner] = useState(null);
   const [sub, setSub] = useState(null);
   const [rally, setRally] = useState(0);
@@ -203,13 +211,20 @@ export default function MatchView({
   const userMissStreakRef = useRef(0);
   const userPendingSwingRef = useRef(false);
   const [paused, setPaused] = useState(false);
-  const [intro, setIntro] = useState(() => !online?.start?.resumed); // pre-match broadcast lobby & jersey selector
+  const [intro, setIntro] = useState(() => !online?.start?.resumed && !isSpectator); // pre-match broadcast lobby & jersey selector
   const [webglError, setWebglError] = useState(false);
   const [oppOffline, setOppOffline] = useState(null);
+  const [oppOfflineName, setOppOfflineName] = useState(null);
   const [emotes, setEmotes] = useState([]);
-  const [showHelp, setShowHelp] = useState(() => localStorage.getItem('game_help_seen') !== '1');
+  const [showHelp, setShowHelp] = useState(() => !isSpectator && localStorage.getItem('game_help_seen') !== '1');
   const [rematchAsked, setRematchAsked] = useState(false);
   const [oppRematch, setOppRematch] = useState(false);
+  const [rematchMatchId, setRematchMatchId] = useState(null);
+  const [spectators, setSpectators] = useState(() => online?.start?.spectators || []);
+  const [showSpectatorList, setShowSpectatorList] = useState(false);
+  const [camMode, setCamMode] = useState(() => (isSpectator ? 'broadcast' : 'team0'));
+  const camModeRef = useRef(camMode);
+  camModeRef.current = camMode;
   const [netLost, setNetLost] = useState(false);
   const [orphaned, setOrphaned] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
@@ -449,7 +464,7 @@ export default function MatchView({
     );
     const socket = online?.socket;
     const you = youRef.current;
-    const isOnlineHost = !!(online?.start && (online.start.hostSlot ?? 0) === you);
+    const isOnlineHost = !isSpectator && !!(online?.start && (online.start.hostSlot ?? 0) === you);
     let lastServer = null;
     let finished = false;
     let replayShown = false;
@@ -517,7 +532,7 @@ export default function MatchView({
           break;
         case 'point': {
           const youWon = d.winner === 0;
-          if (youWon) audio.cheer(Math.min(1, 0.45 + d.rally * 0.04));
+          if (isSpectator || youWon) audio.cheer(Math.min(1, 0.45 + d.rally * 0.04));
           else audio.groan();
           // Auto-enable landing-spot assist when user whiffs or misses incoming shots repeatedly (3+ misses)
           if (mode === 'bot' && !assistRef.current && !autoAssistUsedRef.current) {
@@ -535,7 +550,7 @@ export default function MatchView({
           }
           userPendingSwingRef.current = false;
           setScore((s) => ({ ...s, points: [...d.points], games: [...d.games], server: d.winner, status: d.status || [null, null] }));
-          const c = commentate(d, namesRef.current, 0);
+          const c = commentate(d, namesRef.current, isSpectator ? -1 : 0);
           if (c) flashBanner({ text: c.title, sub: c.sub, kind: c.tone, big: c.big }, d.replay ? 2600 : 1800);
           const sl = streakLine(d.streak, namesRef.current);
           if (sl) setTimeout(() => flashSub(`🔥 ${sl}`), 1400);
@@ -573,40 +588,77 @@ export default function MatchView({
     };
 
     const onLocalHit = (h) => {
-      if (!socket) return;
+      if (!socket || isSpectator) return;
       const canonSlot = toCanon[h.slot ?? 0] ?? you;
       socket.emit('match:hit', { ...h, slot: canonSlot, x: h.x * mir, z: h.z * mir, vx: h.vx * mir, vz: h.vz * mir, seq: seqRef.current });
     };
 
-    // Determine which slots are simulated locally (human slot 0 + bots in local mode, or host-simulated bots in online doubles)
+    // Determine which slots are simulated locally (human slot 0 + bots in local mode, host bots in online doubles, or none when spectating)
     const hostBotLocalSlots = [];
-    if (mode === 'online' && isDoubles && isOnlineHost && online?.start?.players) {
+    if (!isSpectator && mode === 'online' && isDoubles && isOnlineHost && online?.start?.players) {
       slotPlayers.forEach((pl, localIdx) => {
         if (pl?.isBot) hostBotLocalSlots.push(localIdx);
       });
     }
-    const localSlots = mode === 'online' ? [0, ...hostBotLocalSlots] : (isDoubles ? [0, 1, 2, 3] : [0, 1]);
+    const localSlots = isSpectator
+      ? []
+      : mode === 'online'
+        ? [0, ...hostBotLocalSlots]
+        : (isDoubles ? [0, 1, 2, 3] : [0, 1]);
 
     const engine = new Engine({
-      mode: mode === 'online' ? 'online' : 'local',
+      mode: isOnline ? 'online' : 'local',
       matchType,
       format: online?.start?.format || format,
-      firstServer: Math.random() < 0.5 ? 0 : 1,
+      firstServer: online?.start?.server ?? (Math.random() < 0.5 ? 0 : 1),
       localSlots,
       onEvent,
       onLocalHit,
     });
     engineRef.current = engine;
-    // Gear stats count in bot and friendly matches, not in ranked ones.
-    if (gear?.stats && !(mode === 'online' && online?.start?.ranked)) engine.setGear(0, gear.stats);
-    if (online?.start?.resumed) {
+    // Gear stats count in bot and friendly matches, not in ranked ones (and never for spectators).
+    if (!isSpectator && gear?.stats && !(mode === 'online' && online?.start?.ranked)) engine.setGear(0, gear.stats);
+    if (online?.start?.resumed || isSpectator) {
       const s = online.start;
       engine.score.points = [s.points[youTeam], s.points[1 - youTeam]];
       engine.score.games = [s.games[youTeam], s.games[1 - youTeam]];
+      engine.score.history = (s.history || []).map((g) => [g[youTeam], g[1 - youTeam]]);
+      engine.score.server = s.server === youTeam ? 0 : 1;
       if (Array.isArray(s.courtSide) && s.courtSide.length === 4) {
         engine.score.courtSide = toCanon.map((c) => s.courtSide[c]);
       }
-      engine.phaseT = 2.5;
+      if (isSpectator) {
+        const snapPositions = () => {
+          if (!Array.isArray(s.positions)) return;
+          s.positions.forEach((pos, idx) => {
+            if (!pos || !engine.players[idx]) return;
+            engine.players[idx].x = engine.players[idx].tx = pos.x;
+            engine.players[idx].z = engine.players[idx].tz = pos.z;
+          });
+        };
+        if (s.phase === 'serve') {
+          engine.phaseT = 3;
+          engine.startServe(s.server ?? 0, {
+            courtSide: s.courtSide,
+            serverSlot: s.serverSlot,
+            receiverSlot: s.receiverSlot,
+          });
+          snapPositions();
+        } else if (s.phase === 'rally' && s.activeFlight) {
+          engine.phase = 'rally';
+          engine.phaseT = 3;
+          snapPositions();
+          const af = s.activeFlight;
+          const forward = (af.elapsedTicks || 0) + Math.round((getRtt() / 2 / 1000) * 120);
+          engine.applyRemoteHit({ ...af, midRally: true }, forward);
+        } else if (s.phase === 'point') {
+          engine.phase = 'waiting';
+          engine.phaseT = 3;
+          snapPositions();
+        }
+      } else {
+        engine.phaseT = 2.5;
+      }
     }
     if (mode === 'bot') {
       if (isDoubles) {
@@ -735,8 +787,8 @@ export default function MatchView({
         setPaused(false);
         startReel();
         const won = r.winner === youTeam;
-        renderer.event('over', { winner: won ? 0 : 1 });
-        if (won) audio.cheer(1);
+        renderer.event('over', { winner: isSpectator ? r.winner : (won ? 0 : 1), spectator: isSpectator });
+        if (isSpectator || won) audio.cheer(1);
         else audio.groan();
         const sumSide = (team) => {
           const idxs = isDoubles ? [team, team + 2] : [team];
@@ -749,6 +801,20 @@ export default function MatchView({
             perfects: idxs.reduce((a, c) => a + (engine.stats[toLocal[c]]?.perfects || 0), 0),
           };
         };
+        if (isSpectator) {
+          setResult({
+            spectator: true,
+            winner: r.winner,
+            winnerName: namesRef.current[r.winner] || `Đội ${r.winner + 1}`,
+            online: true,
+            endedBy: r.endedBy,
+            ranked: r.ranked,
+            games: (r.games?.length ? r.games : [r.points]).map((g) => [g[0], g[1]]),
+            stats: [sumSide(0), sumSide(1)],
+            longestRally: r.longestRally,
+          });
+          return;
+        }
         setResult({
           won,
           online: true,
@@ -768,7 +834,12 @@ export default function MatchView({
         engine.setRemote({ ...p, x: p.x * mir, z: (p.z || 0) * mir }, localSlot);
       };
       handlers['match:revive'] = (d) => engine.drinkRevive(mapSlot(d.from));
+      handlers['match:spectators'] = (d) => setSpectators(d?.list || []);
+      handlers['match:rematch-started'] = (d) => {
+        if (isSpectator && d?.matchId) setRematchMatchId(d.matchId);
+      };
       handlers['match:coins'] = (d) => {
+        if (isSpectator) return;
         pendingCoinsGained = d.gained;
         setResult((cur) => (cur ? { ...cur, coinsGained: d.gained } : cur));
         setCoins(d.coins);
@@ -776,15 +847,27 @@ export default function MatchView({
       };
       handlers['match:emote'] = (e) => {
         const key = Math.random();
-        const side = mapTeam(teamOf(e.from));
-        setEmotes((cur) => [...cur.slice(-4), { key, e: e.e, side }]);
-        setTimeout(() => setEmotes((cur) => cur.filter((x) => x.key !== key)), 2200);
+        if (e.spectator) {
+          setEmotes((cur) => [...cur.slice(-5), { key, e: e.e, spectator: true, name: e.name || 'Khán giả' }]);
+        } else {
+          const side = mapTeam(teamOf(e.from));
+          setEmotes((cur) => [...cur.slice(-5), { key, e: e.e, side }]);
+        }
+        setTimeout(() => setEmotes((cur) => cur.filter((x) => x.key !== key)), 2400);
       };
-      handlers['match:opponent-offline'] = (d) => setOppOffline(d.seconds);
+      handlers['match:opponent-offline'] = (d) => {
+        setOppOffline(d.seconds);
+        setOppOfflineName(d.name || null);
+      };
       handlers['match:opponent-online'] = (d) => {
-        if (!d?.stillOffline) setOppOffline(null);
+        if (!d?.stillOffline) {
+          setOppOffline(null);
+          setOppOfflineName(null);
+        }
       };
-      handlers['match:rematch-requested'] = () => setOppRematch(true);
+      handlers['match:rematch-requested'] = () => {
+        if (!isSpectator) setOppRematch(true);
+      };
       let orphanTimer = null;
       handlers.disconnect = () => {
         clearTimeout(orphanTimer);
@@ -794,18 +877,24 @@ export default function MatchView({
       handlers.connect = () => {
         setNetLost(false);
         clearTimeout(orphanTimer);
+        if (isSpectator) {
+          if (!finished) setOrphaned(true);
+          return;
+        }
         // A live match is re-sent as match:start (the parent remounts us). Silence means it is gone.
         if (!finished) orphanTimer = setTimeout(() => setOrphaned(true), 5000);
       };
       handlers.__cleanup = () => clearTimeout(orphanTimer);
       Object.entries(handlers).forEach(([ev, fn]) => ev !== '__cleanup' && socket.on(ev, fn));
-      posTimer = setInterval(() => {
-        for (const localSlot of engine.localSlots) {
-          const s = engine.snapshotForNet(localSlot);
-          const canonSlot = toCanon[localSlot] ?? you;
-          socket.volatile.emit('match:pos', { ...s, slot: canonSlot, x: s.x * mir, z: s.z * mir });
-        }
-      }, 50);
+      if (!isSpectator) {
+        posTimer = setInterval(() => {
+          for (const localSlot of engine.localSlots) {
+            const s = engine.snapshotForNet(localSlot);
+            const canonSlot = toCanon[localSlot] ?? you;
+            socket.volatile.emit('match:pos', { ...s, slot: canonSlot, x: s.x * mir, z: s.z * mir });
+          }
+        }, 50);
+      }
     }
 
     // ---- sizing
@@ -828,16 +917,18 @@ export default function MatchView({
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const eng = engineRef.current;
-      // keyboard + joystick, in screen terms: up = toward the net (+x), right = +z
-      const k = keysRef.current;
-      const j = joyRef.current;
-      const inp0 = eng.inputs[0];
-      const mx = Math.max(-1, Math.min(1, (k.up ? 1 : 0) - (k.down ? 1 : 0) + j.y));
-      const mz = Math.max(-1, Math.min(1, (k.right ? 1 : 0) - (k.left ? 1 : 0) + j.x));
-      // only on change, so a test harness (or future autoplay) can drive input 0 too
-      if (mx !== lastMove.mx || mz !== lastMove.mz) {
-        inp0.mx = lastMove.mx = mx;
-        inp0.mz = lastMove.mz = mz;
+      if (!isSpectator) {
+        // keyboard + joystick, in screen terms: up = toward the net (+x), right = +z
+        const k = keysRef.current;
+        const j = joyRef.current;
+        const inp0 = eng.inputs[0];
+        const mx = Math.max(-1, Math.min(1, (k.up ? 1 : 0) - (k.down ? 1 : 0) + j.y));
+        const mz = Math.max(-1, Math.min(1, (k.right ? 1 : 0) - (k.left ? 1 : 0) + j.x));
+        // only on change, so a test harness (or future autoplay) can drive input 0 too
+        if (mx !== lastMove.mx || mz !== lastMove.mz) {
+          inp0.mx = lastMove.mx = mx;
+          inp0.mz = lastMove.mz = mz;
+        }
       }
       if (!eng.paused) {
         const slow = mode === 'bot' && renderer.hitStop > 0 ? 0.15 : 1;
@@ -845,25 +936,29 @@ export default function MatchView({
         eng.update(dt * slow);
         audio.setTension(Math.min(1, eng.rallyHits / 16) * (eng.phase === 'rally' ? 1 : 0.4));
       }
-      renderer.draw(eng, dt, { assist: assistRef.current });
+      renderer.draw(eng, dt, { assist: !isSpectator && assistRef.current, camMode: camModeRef.current });
       barT += dt;
       if (barT > 0.15) {
         barT = 0;
         const [a, b] = eng.players;
         const nb = [{ e: Math.round(a.energy), b: Math.round(a.breath) }, { e: Math.round(b.energy), b: Math.round(b.breath) }];
         setBars((cur) => (cur[0].e === nb[0].e && cur[0].b === nb[0].b && cur[1].e === nb[1].e && cur[1].b === nb[1].b ? cur : nb));
-        const cr = eng.canRevive(0);
-        setCanRevive((c) => (c === cr ? c : cr));
+        if (!isSpectator) {
+          const cr = eng.canRevive(0);
+          setCanRevive((c) => (c === cr ? c : cr));
+        }
       }
       if (!!eng.replay !== replayShown) {
         replayShown = !!eng.replay;
         setReplayOn(replayShown);
       }
-      const p0 = eng.players[0];
-      const nextAim = !eng.replay && p0.aimLatT > 0 && Math.abs(p0.aimLat) > 0.3 ? Math.sign(p0.aimLat) : 0;
-      if (nextAim !== lastAim) {
-        lastAim = nextAim;
-        setAimDir(nextAim);
+      if (!isSpectator) {
+        const p0 = eng.players[0];
+        const nextAim = !eng.replay && p0.aimLatT > 0 && Math.abs(p0.aimLat) > 0.3 ? Math.sign(p0.aimLat) : 0;
+        if (nextAim !== lastAim) {
+          lastAim = nextAim;
+          setAimDir(nextAim);
+        }
       }
       raf = requestAnimationFrame(loop);
     };
@@ -881,6 +976,19 @@ export default function MatchView({
         setShowGuide(false);
         return;
       }
+      // S during a replay skips it (in the end-of-match reel: skips the whole reel)
+      if (e.code === 'KeyS' && !e.repeat && engineRef.current?.replay) {
+        e.preventDefault();
+        engineRef.current.skipReplay();
+        return;
+      }
+      if (isSpectator) {
+        if (e.code === 'KeyC' && !e.repeat) {
+          e.preventDefault();
+          setCamMode((cur) => (cur === 'broadcast' ? 'team0' : cur === 'team0' ? 'team1' : 'broadcast'));
+        }
+        return;
+      }
       if (e.code === 'Escape' && mode === 'bot' && !finished) {
         setPaused((p) => !p);
         return;
@@ -888,12 +996,6 @@ export default function MatchView({
       if (e.code === 'KeyR' && !e.repeat && !finished) {
         e.preventDefault();
         setReviveOpen((o) => !o);
-        return;
-      }
-      // S during a replay skips it (in the end-of-match reel: skips the whole reel)
-      if (e.code === 'KeyS' && !e.repeat && engineRef.current?.replay) {
-        e.preventDefault();
-        engineRef.current.skipReplay();
         return;
       }
       if (!a || overlayBlockingRef.current) return;
@@ -930,7 +1032,7 @@ export default function MatchView({
     // The click that opened the match counts as a user gesture, so audio can start right away.
     audio.unlock();
     const warnLeave = (e) => {
-      if (mode === 'online' && !finished) e.preventDefault();
+      if (mode === 'online' && !isSpectator && !finished) e.preventDefault();
     };
     window.addEventListener('beforeunload', warnLeave);
     const onHidden = () => {
@@ -1047,6 +1149,11 @@ export default function MatchView({
   };
 
   const leave = () => {
+    if (isSpectator) {
+      online?.socket?.emit('spectate:leave', { matchId: online?.start?.id });
+      onExit?.(null);
+      return;
+    }
     if (mode === 'online' && !result) {
       if (!window.confirm('Rời trận bây giờ sẽ bị xử thua. Bạn chắc chứ?')) return;
       online.socket.emit('match:leave');
@@ -1168,12 +1275,17 @@ export default function MatchView({
       )}
 
       {/* Scoreboard */}
-      <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 pointer-events-none">
+      <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-20 pointer-events-none">
         <div className="rounded-xl overflow-hidden border border-white/10 shadow-2xl" style={{ background: 'rgba(6,14,11,0.88)', backdropFilter: 'blur(8px)' }}>
           <div className="px-3 py-1 text-[10px] font-bold tracking-[0.18em] text-emerald-300/80 bg-emerald-500/10 flex items-center gap-2 max-w-[320px] sm:max-w-none flex-wrap leading-snug">
             <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            {isSpectator && (
+              <span className="rounded bg-rose-500/25 border border-rose-400/45 px-1.5 py-0.5 text-[9px] font-black text-rose-200 tracking-wider">
+                👁 KHÁN GIẢ
+              </span>
+            )}
             {isDoubles && <span className="rounded bg-sky-400/25 px-1.5 py-0.5 text-[9px] font-extrabold text-sky-200 tracking-wider">ĐÔI 2V2</span>}
-            {mode === 'online'
+            {isOnline
               ? (online?.start?.ranked ? 'XẾP HẠNG' : 'GIAO HỮU')
               : tournamentRound
                 ? `${isPractice ? '🤖' : '🏆'} ${tournamentRound.toUpperCase()}`
@@ -1182,7 +1294,7 @@ export default function MatchView({
           {[0, 1].map((i) => (
             <div key={i} className={`flex items-center gap-2 px-2.5 py-1.5 ${i === 0 ? 'border-b border-white/5' : ''}`}>
               <span className={`w-2 h-2 rounded-full ${score.server === i ? 'bg-yellow-300 shadow-[0_0_8px_#fde047]' : 'bg-transparent'}`} />
-              <Avatar src={i === 0 ? me.avatarUrl : slotPlayers[1]?.avatarUrl} name={names[i]} color={colors[i]} size={22} />
+              <Avatar src={slotPlayers[i]?.avatarUrl} name={names[i]} color={colors[i]} size={22} />
               <span className="inline-flex items-center gap-1 rounded bg-white/10 border border-white/15 px-1.5 py-0.5 shrink-0">
                 <span className="text-[13px] leading-none">{teamCountryInfo[i].flag}</span>
                 <span className="text-[9.5px] font-black tracking-wider text-slate-200">{teamCountryInfo[i].country}</span>
@@ -1205,7 +1317,38 @@ export default function MatchView({
             </div>
           ))}
         </div>
-        {isDoubles && phase === 'serve' && !result && (
+        {isOnline && (spectators.length > 0 || isSpectator) && (
+          <div className="mt-1.5 relative pointer-events-auto inline-block">
+            <button
+              type="button"
+              onClick={() => setShowSpectatorList((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/35 px-2.5 py-1 text-[11px] font-extrabold text-sky-100 hover:border-sky-300/70 transition-colors cursor-pointer"
+              style={{ background: 'rgba(6,18,30,0.84)', backdropFilter: 'blur(6px)' }}
+              title="Danh sách khán giả đang xem"
+            >
+              <span>👁️</span>
+              <span className="font-mono">{spectators.length}</span>
+              <span>khán giả</span>
+            </button>
+            {showSpectatorList && spectators.length > 0 && (
+              <div
+                className="mt-1.5 min-w-[180px] max-w-[240px] max-h-[160px] overflow-y-auto rounded-xl border border-white/15 p-2 space-y-1 shadow-2xl"
+                style={{ background: 'rgba(6,14,24,0.94)', backdropFilter: 'blur(10px)' }}
+              >
+                <div className="text-[10px] font-black uppercase tracking-wider text-sky-300 px-1 pb-1 border-b border-white/10">
+                  Đang theo dõi ({spectators.length})
+                </div>
+                {spectators.map((sp) => (
+                  <div key={sp.userId} className="flex items-center gap-2 px-1 py-0.5 text-xs text-white/90">
+                    <Avatar src={sp.avatarUrl} name={sp.name} color="#38BDF8" size={18} />
+                    <span className="truncate font-semibold">{sp.name}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {!isSpectator && isDoubles && phase === 'serve' && !result && (
           <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold text-sky-100 border border-sky-400/35" style={{ background: 'rgba(6,18,30,0.82)' }}>
             {score.serverSlot === 0
               ? '🏸 BẠN GIAO CẦU (J/K)'
@@ -1236,6 +1379,16 @@ export default function MatchView({
             🎯
           </button>
         )}
+        {isSpectator && onShareWatch && online?.start?.id && (
+          <button
+            onClick={() => onShareWatch(online.start.id)}
+            className="game-btn"
+            data-tip="Chép link mời bạn vào xem"
+            aria-label="Chép link mời bạn vào xem"
+          >
+            🔗
+          </button>
+        )}
         {document.fullscreenEnabled && (
           <button onClick={toggleFullscreen} className="game-btn" data-tip="Toàn màn hình" aria-label="Toàn màn hình">
             ⛶
@@ -1262,7 +1415,7 @@ export default function MatchView({
             ⏸
           </button>
         )}
-        {!result && (
+        {!isSpectator && !result && (
           <button
             onClick={() => setReviveOpen(true)}
             className={`game-btn ${canRevive ? 'ring-1 ring-sky-300/70' : 'opacity-60'}`}
@@ -1276,29 +1429,87 @@ export default function MatchView({
             />
           </button>
         )}
-        <button onClick={() => setShowGuide(true)} className="game-btn font-bold" data-tip="Hướng dẫn chơi" aria-label="Hướng dẫn chơi">
-          ?
-        </button>
-        <button onClick={leave} className="game-btn" data-tip="Rời trận đấu" aria-label="Rời trận đấu">
+        {!isSpectator && (
+          <button onClick={() => setShowGuide(true)} className="game-btn font-bold" data-tip="Hướng dẫn chơi" aria-label="Hướng dẫn chơi">
+            ?
+          </button>
+        )}
+        <button onClick={leave} className="game-btn" data-tip={isSpectator ? 'Rời chế độ xem' : 'Rời trận đấu'} aria-label={isSpectator ? 'Rời chế độ xem' : 'Rời trận đấu'}>
           ✕
         </button>
       </div>
 
-      {/* Emotes */}
-      {mode === 'online' && !result && (
+      {/* Emotes (players + spectators cheer bar) */}
+      {isOnline && !result && (
         <div className="absolute top-[260px] sm:top-14 right-2 sm:right-3 z-10 flex flex-col gap-1">
           {EMOTES.map((e) => (
-            <button key={e} onClick={() => sendEmote(e)} className="w-8 h-8 rounded-lg bg-black/40 hover:bg-black/70 text-[16px]">
+            <button
+              key={e}
+              onClick={() => sendEmote(e)}
+              title={isSpectator ? 'Cổ vũ trận đấu' : 'Gửi biểu cảm'}
+              className="w-8 h-8 rounded-lg bg-black/40 hover:bg-black/70 text-[16px] cursor-pointer"
+            >
               {e}
             </button>
           ))}
         </div>
       )}
-      {emotes.map((em) => (
+      {emotes.filter((em) => !em.spectator).map((em) => (
         <div key={em.key} className="absolute z-20 text-5xl pointer-events-none animate-[popIn_0.4s_ease-out]" style={{ top: '18%', left: em.side === 0 ? '22%' : '72%' }}>
           {em.e}
         </div>
       ))}
+      {emotes.some((em) => em.spectator) && (
+        <div className="pointer-events-none absolute left-3 sm:left-4 bottom-20 sm:bottom-20 z-20 flex flex-col gap-1.5 items-start">
+          {emotes.filter((em) => em.spectator).map((em) => (
+            <div
+              key={em.key}
+              className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/40 bg-black/75 backdrop-blur px-3 py-1 text-xs font-bold text-white shadow-lg animate-[popIn_0.35s_ease-out]"
+            >
+              <span className="text-lg leading-none">{em.e}</span>
+              <span className="text-sky-200 max-w-[140px] truncate">{em.name}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Spectator bottom camera & control dock */}
+      {isSpectator && !result && !replayOn && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 sm:bottom-5 z-20 flex justify-center px-3">
+          <div
+            className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-white/15 px-2.5 py-2 shadow-2xl"
+            style={{ background: 'rgba(6, 16, 26, 0.86)', backdropFilter: 'blur(12px)' }}
+          >
+            {[
+              { id: 'broadcast', label: '📺 Góc TV' },
+              { id: 'team0', label: `🎥 ${names[0].slice(0, 14)}` },
+              { id: 'team1', label: `🎥 ${names[1].slice(0, 14)}` },
+            ].map((cam) => (
+              <button
+                key={cam.id}
+                type="button"
+                onClick={() => setCamMode(cam.id)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all cursor-pointer ${
+                  camMode === cam.id
+                    ? 'bg-sky-400 text-slate-950 shadow-[0_0_14px_rgba(56,189,248,0.45)]'
+                    : 'bg-white/8 text-slate-200 hover:bg-white/15'
+                }`}
+                title="Đổi góc camera (phím C)"
+              >
+                {cam.label}
+              </button>
+            ))}
+            <span className="hidden sm:inline-block w-px h-5 bg-white/15 mx-0.5" />
+            <button
+              type="button"
+              onClick={leave}
+              className="rounded-xl border border-rose-400/40 bg-rose-500/18 hover:bg-rose-500/30 px-3 py-1.5 text-xs font-extrabold text-rose-100 transition-colors cursor-pointer"
+            >
+              Rời xem
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Banners */}
       {banner && (
@@ -1323,7 +1534,7 @@ export default function MatchView({
       )}
 
       {/* Touch controls: floating joystick on the left, strokes on the right */}
-      {isTouch && !result && (
+      {!isSpectator && isTouch && !result && (
         <>
           <div
             className="absolute left-0 bottom-0 z-10 w-1/2 h-[62%] touch-none"
@@ -1365,7 +1576,7 @@ export default function MatchView({
       )}
 
       {/* PC controls: Glossy 3D Arcade D-pad bottom-left, skill orbs bottom-right */}
-      {!isTouch && !result && (
+      {!isSpectator && !isTouch && !result && (
         <>
           <div className="absolute left-5 bottom-5 z-10 grid grid-cols-3 grid-rows-2 gap-2">
             {DPAD.map(([d, arrow, hint, cell]) => (
@@ -1407,7 +1618,7 @@ export default function MatchView({
       )}
 
       {/* Live tap-to-aim direction cue (fades after 0.42s or right when the shot lands) */}
-      {aimDir !== 0 && !replayOn && !result && !showHelp && !showGuide && (
+      {!isSpectator && aimDir !== 0 && !replayOn && !result && !showHelp && !showGuide && (
         <div className="pointer-events-none absolute inset-x-0 bottom-4 sm:bottom-5 z-20 flex justify-center">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-black/75 backdrop-blur-sm px-3 py-1 text-[11px] font-extrabold tracking-wide text-emerald-300 shadow-lg">
             {aimDir < 0 ? (
@@ -1473,10 +1684,16 @@ export default function MatchView({
       )}
 
       {oppOffline != null && !result && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/50">
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/50 pointer-events-none">
           <div className="rounded-2xl bg-black/85 border border-white/10 px-6 py-5 text-center text-white">
-            <div className="text-lg font-bold">Đối thủ mất kết nối</div>
-            <div className="text-sm text-white/70 mt-1">Chờ kết nối lại… {oppOffline}s, sau đó bạn được xử thắng.</div>
+            <div className="text-lg font-bold">
+              {isSpectator ? `${oppOfflineName || 'Người chơi'} mất kết nối` : 'Đối thủ mất kết nối'}
+            </div>
+            <div className="text-sm text-white/70 mt-1">
+              {isSpectator
+                ? `Đang chờ kết nối lại… ${oppOffline}s`
+                : `Chờ kết nối lại… ${oppOffline}s, sau đó bạn được xử thắng.`}
+            </div>
           </div>
         </div>
       )}
@@ -1486,14 +1703,20 @@ export default function MatchView({
           <div className="rounded-2xl bg-black/85 border border-white/10 px-6 py-5 text-center text-white max-w-xs">
             {orphaned ? (
               <>
-                <div className="text-lg font-bold">Trận đấu đã bị huỷ</div>
-                <div className="text-sm text-white/70 mt-1">Máy chủ vừa khởi động lại nên trận này không còn. Không ai bị trừ điểm.</div>
+                <div className="text-lg font-bold">{isSpectator ? 'Đã ngắt kết nối trận đấu' : 'Trận đấu đã bị huỷ'}</div>
+                <div className="text-sm text-white/70 mt-1">
+                  {isSpectator
+                    ? 'Kết nối tới máy chủ vừa gián đoạn. Bạn có thể quay lại sảnh để vào xem lại.'
+                    : 'Máy chủ vừa khởi động lại nên trận này không còn. Không ai bị trừ điểm.'}
+                </div>
                 <button onClick={() => onExit?.(null)} className="btn-primary mt-4 w-full">Về sảnh</button>
               </>
             ) : (
               <>
                 <div className="text-lg font-bold">Mất kết nối…</div>
-                <div className="text-sm text-white/70 mt-1">Đang kết nối lại. Bạn có 20 giây trước khi bị xử thua.</div>
+                <div className="text-sm text-white/70 mt-1">
+                  {isSpectator ? 'Đang kết nối lại máy chủ…' : 'Đang kết nối lại. Bạn có 20 giây trước khi bị xử thua.'}
+                </div>
               </>
             )}
           </div>
@@ -1576,11 +1799,31 @@ export default function MatchView({
       {result && !reel && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/70 p-3 overflow-y-auto">
           <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0B1813] text-white shadow-2xl overflow-hidden animate-scale-up my-auto">
-            <div className="relative px-6 pt-6 pb-5 text-center" style={{ background: result.won ? 'linear-gradient(135deg, rgba(16,185,129,0.35), rgba(253,230,138,0.15))' : 'linear-gradient(135deg, rgba(255,107,107,0.25), rgba(124,58,237,0.15))' }}>
-              <div className="text-5xl mb-1">{result.won ? '🏆' : '💔'}</div>
-              <div className="font-display text-3xl font-extrabold">{result.won ? 'CHIẾN THẮNG!' : 'THUA RỒI…'}</div>
+            <div
+              className="relative px-6 pt-6 pb-5 text-center"
+              style={{
+                background:
+                  result.spectator || result.won
+                    ? 'linear-gradient(135deg, rgba(16,185,129,0.35), rgba(253,230,138,0.15))'
+                    : 'linear-gradient(135deg, rgba(255,107,107,0.25), rgba(124,58,237,0.15))',
+              }}
+            >
+              <div className="text-5xl mb-1">{result.spectator || result.won ? '🏆' : '💔'}</div>
+              <div className="font-display text-2xl sm:text-3xl font-extrabold">
+                {result.spectator ? `${result.winnerName} THẮNG!` : result.won ? 'CHIẾN THẮNG!' : 'THUA RỒI…'}
+              </div>
               <div className="text-sm text-white/75 mt-1">
-                {result.endedBy === 'forfeit' ? (result.won ? 'Đối thủ bỏ cuộc' : 'Bạn đã rời trận') : result.won ? 'Một trận đấu đáng nhớ!' : 'Phục thù ngay thôi!'}
+                {result.spectator
+                  ? result.endedBy === 'forfeit'
+                    ? 'Trận đấu kết thúc do có người rời trận'
+                    : 'Trận đấu đã khép lại!'
+                  : result.endedBy === 'forfeit'
+                    ? result.won
+                      ? 'Đối thủ bỏ cuộc'
+                      : 'Bạn đã rời trận'
+                    : result.won
+                      ? 'Một trận đấu đáng nhớ!'
+                      : 'Phục thù ngay thôi!'}
               </div>
               <div className="mt-3 flex justify-center gap-2 font-mono">
                 {result.games.map((g, i) => (
@@ -1591,10 +1834,10 @@ export default function MatchView({
                   </span>
                 ))}
               </div>
-              {result.online && result.ranked && (
+              {!result.spectator && result.online && result.ranked && (
                 <RatingChange delta={result.delta} rating={result.rating} />
               )}
-              {result.coinsGained > 0 && (
+              {!result.spectator && result.coinsGained > 0 && (
                 <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-300/15 border border-amber-300/40 px-3 py-1 text-sm font-extrabold text-amber-200">
                   💰 +{result.coinsGained} xu
                 </div>
@@ -1632,7 +1875,18 @@ export default function MatchView({
               </div>
             )}
             <div className="px-6 pb-6 flex flex-col gap-2">
-              {tournamentRound && !isPractice ? (
+              {result.spectator ? (
+                <>
+                  {rematchMatchId && onWatchMatch && (
+                    <button
+                      onClick={() => onWatchMatch(rematchMatchId)}
+                      className="btn-primary w-full py-3 font-extrabold cursor-pointer"
+                    >
+                      ▶ Xem trận tái đấu ngay!
+                    </button>
+                  )}
+                </>
+              ) : tournamentRound && !isPractice ? (
                 <button onClick={() => onExit?.(result)} className="btn-primary w-full py-3 font-extrabold">
                   🏆 Tiếp tục giải đấu →
                 </button>
@@ -1659,13 +1913,13 @@ export default function MatchView({
                   onClick={() => {
                     if (engineRef.current?.playReel()) setReel(true);
                   }}
-                  className="w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5"
+                  className="w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5 cursor-pointer"
                 >
                   🎬 Xem lại pha hay ({engineRef.current.highlights.length})
                 </button>
               )}
-              <button onClick={() => onExit?.(result)} className="w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5">
-                {isPractice ? 'Chọn cấp Bot khác' : 'Về sảnh'}
+              <button onClick={leave} className="w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5 cursor-pointer">
+                {result.spectator ? 'Về sảnh Online' : isPractice ? 'Chọn cấp Bot khác' : 'Về sảnh'}
               </button>
             </div>
           </div>

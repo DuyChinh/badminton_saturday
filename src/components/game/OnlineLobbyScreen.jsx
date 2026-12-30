@@ -7,6 +7,7 @@ const STATUS_LABEL = {
   idle: 'Sẵn sàng',
   queue: 'Đang tìm trận',
   match: 'Đang thi đấu',
+  spectate: 'Đang xem trận',
   bot: 'Đang đấu máy',
   room: 'Đang chờ trong phòng',
 };
@@ -15,7 +16,13 @@ const HEX_CLIP = 'polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%)';
 
 function HexAvatar({ src, name, status = 'idle' }) {
   const ringColor =
-    status === 'idle' ? '#34D399' : status === 'match' ? '#FB7185' : '#FBBF24';
+    status === 'idle'
+      ? '#34D399'
+      : status === 'match'
+        ? '#FB7185'
+        : status === 'spectate'
+          ? '#38BDF8'
+          : '#FBBF24';
   const initial = (name || '?').trim().charAt(0).toUpperCase() || '?';
 
   return (
@@ -80,9 +87,11 @@ export default function OnlineLobbyScreen({
   onShareRoom,
   onCloseRoom,
   onChallenge,
+  onWatchMatch,
   onInviteFilterChange,
 }) {
   const [clubOpen, setClubOpen] = useState(true);
+  const liveMatches = lobby?.liveMatches || [];
 
   if (!hasPlayer) {
     return (
@@ -435,8 +444,102 @@ export default function OnlineLobbyScreen({
         )}
       </section>
 
-      {/* ==================== RIGHT COLUMN: ONLINE PLAYERS & CLUB INVITE ACCORDION ==================== */}
+      {/* ==================== RIGHT COLUMN: LIVE MATCHES, ONLINE PLAYERS & CLUB INVITE ==================== */}
       <div className="space-y-4">
+        {/* Card 0: TRẬN ĐANG DIỄN RA (SPECTATOR MODE) */}
+        <section
+          className="rounded-2xl border border-rose-400/30 p-4 sm:p-5 shadow-2xl"
+          style={{
+            background: 'linear-gradient(165deg, rgba(24, 15, 36, 0.88), rgba(7, 15, 29, 0.92))',
+            backdropFilter: 'blur(14px)',
+            boxShadow: '0 20px 50px rgba(2, 8, 22, 0.52), inset 0 1px 0 rgba(251, 113, 133, 0.16)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+            <div className="flex items-center gap-2 font-display text-xs sm:text-sm font-black uppercase tracking-[0.12em] text-white">
+              <span className={`w-2.5 h-2.5 rounded-full ${liveMatches.length > 0 ? 'bg-rose-500 animate-pulse shadow-[0_0_10px_#f43f5e]' : 'bg-slate-500'}`} />
+              <span>KHÁN ĐÀI TRỰC TIẾP ({liveMatches.length})</span>
+            </div>
+            <span className="text-[11px] font-bold text-rose-200/80">Chế độ khán giả</span>
+          </div>
+
+          <div className="mt-3 max-h-[240px] overflow-y-auto space-y-2.5 pr-0.5">
+            {liveMatches.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-white/12 bg-black/25 py-5 px-4 text-center text-xs text-slate-400">
+                Chưa có trận online nào đang diễn ra. Khi có cặp đấu, bạn có thể bấm vào xem trực tiếp tại đây!
+              </div>
+            ) : (
+              liveMatches.map((m) => {
+                const isDbl = m.matchType === 'doubles';
+                const t0 = isDbl
+                  ? `${m.players[0]?.name || 'Đội A'} / ${m.players[2]?.name || ''}`
+                  : m.players[0]?.name || 'Tay vợt 1';
+                const t1 = isDbl
+                  ? `${m.players[1]?.name || 'Đội B'} / ${m.players[3]?.name || ''}`
+                  : m.players[1]?.name || 'Tay vợt 2';
+                const isMyMatch = m.players.some((pl) => pl.userId === myId);
+                return (
+                  <div
+                    key={m.id}
+                    className="rounded-xl border border-rose-400/30 px-3.5 py-2.5 transition-colors hover:border-rose-300/65 space-y-2"
+                    style={{
+                      background: 'linear-gradient(135deg, rgba(244, 63, 94, 0.14), rgba(10, 18, 34, 0.88))',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] font-extrabold">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/25 border border-rose-400/45 px-2 py-0.5 text-rose-200">
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
+                          LIVE
+                        </span>
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-200">
+                          {isDbl ? 'ĐÔI 2V2' : 'ĐƠN 1V1'}
+                        </span>
+                        <span className="text-slate-300">
+                          {m.ranked ? '⚔️ Xếp hạng' : '🤝 Giao hữu'} · {FORMATS[m.format]?.label || m.format}
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-sky-200 shrink-0">
+                        <span>👁️</span>
+                        <span className="font-mono">{m.spectators || 0}</span>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
+                      <div className="min-w-0 flex-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Avatar src={m.players[0]?.avatarUrl} name={t0} size={24} />
+                          <span className="text-xs sm:text-sm font-black text-emerald-200 truncate">{t0}</span>
+                        </div>
+                        <div className="rounded-lg bg-black/55 border border-white/12 px-2.5 py-1 text-center font-mono text-xs sm:text-sm font-black text-amber-200 shrink-0">
+                          {m.points?.[0] ?? 0} – {m.points?.[1] ?? 0}
+                          {(m.games?.[0] > 0 || m.games?.[1] > 0) && (
+                            <span className="ml-1.5 text-[10px] text-sky-300">({m.games[0]}-{m.games[1]})</span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-end gap-1.5 min-w-0">
+                          <span className="text-xs sm:text-sm font-black text-orange-200 truncate text-right">{t1}</span>
+                          <Avatar src={m.players[1]?.avatarUrl} name={t1} size={24} />
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={conn !== 'on' || isMyMatch}
+                        onClick={() => onWatchMatch?.(m.id)}
+                        className="rounded-xl border border-sky-300/75 bg-gradient-to-r from-sky-500 to-cyan-500 hover:brightness-110 text-slate-950 px-3 py-1.5 text-xs font-black tracking-wide shadow-[0_0_16px_rgba(56,189,248,0.35)] transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 flex items-center gap-1"
+                      >
+                        <span>👁️</span>
+                        <span>Vào xem</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+
         {/* Card 1: ĐANG ONLINE */}
         <section
           className="rounded-2xl border border-white/14 p-4 sm:p-5 shadow-2xl"
@@ -461,12 +564,19 @@ export default function OnlineLobbyScreen({
             ) : (
               others.map((p) => {
                 const canChallenge = (p.status === 'idle' || p.status === 'room') && !outgoing && !searching;
+                const canWatch = p.status === 'match' && !!p.matchId && conn === 'on';
                 return (
                   <div
                     key={p.userId}
-                    className="flex items-center gap-3 rounded-xl border border-emerald-400/25 px-3.5 py-2.5 transition-colors hover:border-emerald-400/50"
+                    className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-colors ${
+                      canWatch
+                        ? 'border-rose-400/35 hover:border-rose-300/65'
+                        : 'border-emerald-400/25 hover:border-emerald-400/50'
+                    }`}
                     style={{
-                      background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(7, 20, 34, 0.82))',
+                      background: canWatch
+                        ? 'linear-gradient(135deg, rgba(244, 63, 94, 0.14), rgba(7, 20, 34, 0.84))'
+                        : 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(7, 20, 34, 0.82))',
                     }}
                   >
                     <HexAvatar src={p.avatarUrl} name={p.name} status={p.status} />
@@ -475,10 +585,26 @@ export default function OnlineLobbyScreen({
                       <div className="flex items-center gap-1.5 text-[11px] font-bold">
                         <span
                           className={`w-1.5 h-1.5 rounded-full ${
-                            p.status === 'idle' ? 'bg-emerald-400' : p.status === 'match' ? 'bg-rose-400' : 'bg-amber-400'
+                            p.status === 'idle'
+                              ? 'bg-emerald-400'
+                              : p.status === 'match'
+                                ? 'bg-rose-400 animate-pulse'
+                                : p.status === 'spectate'
+                                  ? 'bg-sky-400'
+                                  : 'bg-amber-400'
                           }`}
                         />
-                        <span className={p.status === 'idle' ? 'text-emerald-300' : 'text-slate-300'}>
+                        <span
+                          className={
+                            p.status === 'idle'
+                              ? 'text-emerald-300'
+                              : p.status === 'match'
+                                ? 'text-rose-300'
+                                : p.status === 'spectate'
+                                  ? 'text-sky-300'
+                                  : 'text-slate-300'
+                          }
+                        >
                           {STATUS_LABEL[p.status] || 'Online'}
                         </span>
                       </div>
@@ -497,15 +623,26 @@ export default function OnlineLobbyScreen({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={!canChallenge}
-                      onClick={() => onChallenge(p)}
-                      className="rounded-xl border border-emerald-400/70 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 px-3.5 py-2 text-xs font-black tracking-wide shadow-[0_0_14px_rgba(52,211,153,0.22)] transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0 flex items-center gap-1.5"
-                    >
-                      <span>Thách đấu</span>
-                      <span aria-hidden="true">⚔️</span>
-                    </button>
+                    {canWatch ? (
+                      <button
+                        type="button"
+                        onClick={() => onWatchMatch?.(p.matchId)}
+                        className="rounded-xl border border-sky-300/75 bg-sky-500/25 hover:bg-sky-500/40 text-sky-100 px-3.5 py-2 text-xs font-black tracking-wide shadow-[0_0_14px_rgba(56,189,248,0.28)] transition-all cursor-pointer shrink-0 flex items-center gap-1.5"
+                      >
+                        <span aria-hidden="true">👁️</span>
+                        <span>Xem trận</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canChallenge}
+                        onClick={() => onChallenge(p)}
+                        className="rounded-xl border border-emerald-400/70 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 px-3.5 py-2 text-xs font-black tracking-wide shadow-[0_0_14px_rgba(52,211,153,0.22)] transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0 flex items-center gap-1.5"
+                      >
+                        <span>Thách đấu</span>
+                        <span aria-hidden="true">⚔️</span>
+                      </button>
+                    )}
                   </div>
                 );
               })
@@ -597,7 +734,17 @@ export default function OnlineLobbyScreen({
                           </span>
                         </div>
 
-                        {on ? (
+                        {on && on.status === 'match' && on.matchId ? (
+                          <button
+                            type="button"
+                            disabled={conn !== 'on'}
+                            onClick={() => onWatchMatch?.(on.matchId)}
+                            title={`Xem ${m.name} thi đấu trực tiếp`}
+                            className="w-8 h-8 rounded-lg border border-sky-400/60 bg-sky-500/20 hover:bg-sky-500/38 text-sky-200 font-black text-sm flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                          >
+                            👁️
+                          </button>
+                        ) : on ? (
                           <button
                             type="button"
                             disabled={!canChallenge}
