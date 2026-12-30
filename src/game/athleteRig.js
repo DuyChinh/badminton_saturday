@@ -165,16 +165,17 @@ function numberFor(name) {
   return 1 + (h % 23);
 }
 
-// Exact 3D sculpted shorts cuff hem in FBX bind-pose space (fitted directly to player.glb cuff-underside faces):
-// - Bare inner thigh emerges cleanly below the raised cuff underside (r <= 0.042 R / 0.048 L)
-// - Wide overhanging shorts cuff skirt (r >= 0.048 R / 0.052 L) extends cleanly to the physical fabric lip
+// Exact 3D shorts cuff hem in FBX bind-pose space (after `levelShortsCuffGeometry` flattens both cuffs):
+// - Outer shorts skirt hem sits flat & symmetric on both legs at y = -0.153 (painted down to -0.1545)
+// - Inner bare thigh emerges cleanly from the tucked underside seam at y = -0.149 (cuts cleanly at -0.1485)
 function shortsHemY(x, z) {
-  const ax = Math.abs(x);
-  const innerR = -0.1535 + 0.145 * ax - 0.045 * z;
-  const innerL = -0.1595 + 0.255 * ax - 0.095 * z;
-  const t = clamp((x + 0.015) / 0.03, 0, 1);
+  const isRight = x < 0;
+  const cx = isRight ? -0.0734 : 0.0695;
+  const cz = isRight ? -0.0150 : -0.0203;
+  const r = Math.hypot(x - cx, z - cz);
+  const t = clamp((r - 0.0415) / 0.005, 0, 1);
   const s = t * t * (3 - 2 * t);
-  return innerR * (1 - s) + innerL * s;
+  return -0.1485 + (-0.1545 - -0.1485) * s;
 }
 
 function buildRegionMask(fbx) {
@@ -895,6 +896,101 @@ function getDummyWhiteTexture() {
 }
 
 const DEFAULT_JERSEY_CROP = new Vector4(0.225, 0.775, 0.055, 0.825);
+const DEFAULT_SHORTS_CROP = new Vector4(0.115, 0.885, 0.185, 0.820);
+
+// Auto-detect exact fabric bounds inside a 2048x2048 flat-lay shorts PNG so every brand's shorts
+// (whether wide-margin or tight-margin, dark or white with dark contour) map edge-to-edge with
+// their lower-left thigh brand logo centered cleanly on the front left thigh!
+function detectShortsCrop(img) {
+  if (typeof document === 'undefined' || !img) return DEFAULT_SHORTS_CROP.clone();
+  try {
+    const w = 256;
+    const h = 256;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const data = g.getImageData(0, 0, w, h).data;
+
+    const isBg = (x, y) => {
+      const i = (y * w + x) * 4;
+      if (data[i + 3] < 32) return true;
+      const r = data[i];
+      const gr = data[i + 1];
+      const b = data[i + 2];
+      const minC = Math.min(r, gr, b);
+      const maxC = Math.max(r, gr, b);
+      return minC > 224 && maxC - minC < 24;
+    };
+
+    // 1) Top waistband edge (scan downward across central waistband strip)
+    let topY = 0;
+    for (let y = 0; y < h; y++) {
+      let nonBg = 0;
+      for (let x = Math.floor(w * 0.30); x <= Math.floor(w * 0.70); x++) if (!isBg(x, y)) nonBg++;
+      if (nonBg >= w * 0.12) {
+        topY = y;
+        break;
+      }
+    }
+
+    // 2) Bottom pant-leg hem edge (scan upward across left & right leg centers, avoiding crotch V-gap)
+    let bottomY = h - 1;
+    const legBands = [
+      [Math.floor(w * 0.24), Math.floor(w * 0.38)],
+      [Math.floor(w * 0.62), Math.floor(w * 0.76)],
+    ];
+    for (let y = h - 1; y >= 0; y--) {
+      let hits = 0;
+      for (const [x0, x1] of legBands) {
+        for (let x = x0; x <= x1; x++) if (!isBg(x, y)) hits++;
+      }
+      if (hits >= 10) {
+        bottomY = y;
+        break;
+      }
+    }
+
+    // 3) Widest outer left/right edges across the lower leg flare (80%..95% down from waist)
+    let leftX = w - 1;
+    let rightX = 0;
+    const yScan0 = Math.max(topY + 4, Math.round(topY + (bottomY - topY) * 0.72));
+    const yScan1 = Math.max(yScan0, bottomY - 3);
+    for (let y = yScan0; y <= yScan1; y++) {
+      for (let x = 0; x < w >> 1; x++) {
+        if (!isBg(x, y)) {
+          if (x < leftX) leftX = x;
+          break;
+        }
+      }
+      for (let x = w - 1; x >= w >> 1; x--) {
+        if (!isBg(x, y)) {
+          if (x > rightX) rightX = x;
+          break;
+        }
+      }
+    }
+
+    const rawVBot = (h - 1 - bottomY) / h;
+    const rawVTop = (h - 1 - topY) / h;
+    const rawUMin = leftX / w;
+    const rawUMax = rightX / w;
+    const spanV = rawVTop - rawVBot;
+    const spanU = rawUMax - rawUMin;
+    if (spanV < 0.38 || spanU < 0.45) return DEFAULT_SHORTS_CROP.clone();
+
+    // Inset strictly past the thin outer contour stroke so zero black outline leaks while keeping
+    // the full hem stitch, hem trim, side pattern, and 100% of the lower-left brand logo!
+    const cropVBot = rawVBot + spanV * 0.032;
+    const cropVTop = rawVTop - spanV * 0.045;
+    const cropUMin = rawUMin + spanU * 0.016;
+    const cropUMax = rawUMax - spanU * 0.016;
+    return new Vector4(cropUMin, cropUMax, cropVBot, cropVTop);
+  } catch {
+    return DEFAULT_SHORTS_CROP.clone();
+  }
+}
 
 // Auto-detect exact fabric torso bounds inside a 2048x2048 flat-lay PNG so white/transparent outer
 // margins (like Victor Solar Wave / Thunderbolt / Yonex Tour) never bleed as a white band at the hem.
@@ -1162,6 +1258,7 @@ function getVipShortsAsset(shortsKey) {
   entry = {
     url,
     texture: null,
+    crop: DEFAULT_SHORTS_CROP.clone(),
     ready: false,
     listeners: new Set(),
   };
@@ -1170,6 +1267,7 @@ function getVipShortsAsset(shortsKey) {
     const tex = vipTextureLoader.load(
       url,
       (loaded) => {
+        entry.crop = detectShortsCrop(loaded.image);
         const cleanTex = buildDefringedFlatLayTexture(loaded.image);
         if (cleanTex) {
           trackedTextures.delete(loaded);
@@ -1180,7 +1278,7 @@ function getVipShortsAsset(shortsKey) {
           entry.texture = loaded;
         }
         entry.ready = true;
-        for (const fn of entry.listeners) fn(entry.texture);
+        for (const fn of entry.listeners) fn(entry.texture, entry.crop);
         entry.listeners.clear();
       },
       undefined,
@@ -1341,6 +1439,7 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = nul
     uHasShortsHem: { value: hasShortsHem ? 1.0 : 0.0 },
     uShortsFallbackColor: { value: new Color(fallbackShortsColor || '#111827') },
     uShortsMap: { value: shortsAsset?.ready && shortsAsset.texture ? shortsAsset.texture : getDummyWhiteTexture() },
+    uShortsCrop: { value: (shortsAsset?.crop || DEFAULT_SHORTS_CROP).clone() },
     uHasFlag: { value: flagTex ? 1.0 : 0.0 },
     uFlagMap: { value: flagTex || getDummyWhiteTexture() },
     uHasBackName: { value: backNameTex ? 1.0 : 0.0 },
@@ -1363,14 +1462,15 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = nul
 
   let onShortsReady = null;
   if (shortsAsset && !shortsAsset.ready) {
-    onShortsReady = (loadedTex) => {
+    onShortsReady = (loadedTex, crop) => {
       uniforms.uShortsMap.value = loadedTex;
+      if (crop) uniforms.uShortsCrop.value.copy(crop);
       uniforms.uHasVipShorts.value = 1.0;
     };
     shortsAsset.listeners.add(onShortsReady);
   }
 
-  material.customProgramCacheKey = () => 'athlete-vip-planar-v15';
+  material.customProgramCacheKey = () => 'athlete-vip-planar-v16';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -1398,6 +1498,7 @@ uniform float uHasVipShorts;
 uniform float uHasShortsHem;
 uniform vec3 uShortsFallbackColor;
 uniform sampler2D uShortsMap;
+uniform vec4 uShortsCrop;
 uniform float uHasFlag;
 uniform sampler2D uFlagMap;
 uniform float uHasBackName;
@@ -1449,49 +1550,36 @@ if (uHasVipJersey > 0.5 || uHasShortsHem > 0.5 || uHasFlag > 0.5 || uHasBackName
   }
 
   if (uHasShortsHem > 0.5) {
-    // Exact 3D cuff-lip + radial-overhang shorts mask fitted to player.glb geometry:
-    // - Inner bare thigh cylinder (rR <= 0.043, rL <= 0.048) cuts cleanly at the raised cuff underside so ZERO dark
-    //   compression-short band ever bleeds onto bare thigh skin.
-    // - Outer wide sculpted shorts skirt (rR >= 0.048, rL >= 0.052) extends cleanly to the physical cuff lip front & back.
-    float innerR = -0.1535 + 0.145 * ax - 0.045 * vBindPos.z;
-    float outerR = -0.1685 + 0.140 * vBindPos.z;
+    // Symmetric flat tailored 3D shorts hem (matched 1:1 to levelShortsCuffGeometry):
+    // - Outer shorts skirt sits cleanly flat at y = -0.153 (painted to -0.1545 so zero skin leaks on rim)
+    // - Inner bare thigh emerges from tucked underside seam at y = -0.149 (cuts cleanly at -0.1485)
     float rRight = length(vec2(vBindPos.x + 0.0734, vBindPos.z + 0.0150));
-    float hemR = mix(innerR, outerR, smoothstep(0.0445, 0.0485, rRight));
-
-    float innerL = -0.1595 + 0.255 * ax - 0.095 * vBindPos.z;
-    float outerL = -0.1610;
     float rLeft = length(vec2(vBindPos.x - 0.0695, vBindPos.z + 0.0203));
-    float hemL = mix(innerL, outerL, smoothstep(0.0485, 0.0525, rLeft));
-
-    float hemY = mix(hemR, hemL, smoothstep(-0.015, 0.015, vBindPos.x));
+    float rLeg = mix(rRight, rLeft, smoothstep(-0.015, 0.015, vBindPos.x));
+    float hemY = mix(-0.1485, -0.1545, smoothstep(0.0415, 0.0465, rLeg));
     float shortsW =
-      smoothstep(hemY - 0.0014, hemY + 0.0014, vBindPos.y) *
+      smoothstep(hemY - 0.0012, hemY + 0.0012, vBindPos.y) *
       (1.0 - smoothstep(0.013, 0.017, vBindPos.y)) *
       step(ax, 0.148);
     if (shortsW > 0.01) {
       if (uHasVipShorts > 0.5) {
-        // Map V cleanly inside pure shorts cloth (cropping out the flat-lay PNG's bottom black outline border)
+        // Normalize cleanly onto the auto-detected flat-lay fabric box (uShortsCrop) so EVERY brand's
+        // shorts (Yonex / Li-Ning / Victor / Club) display their side trim, hem stitch & lower-left logo!
         float shVNorm = clamp((vBindPos.y - hemY) / max(0.09, 0.015 - hemY), 0.0, 1.0);
-        float shUSigned = clamp(vBindPos.x / 0.118, -1.0, 1.0);
-        float innerMin = mix(0.18, 0.0, smoothstep(0.0, 0.44, shVNorm));
+        float shUSigned = clamp(vBindPos.x / 0.114, -1.0, 1.0);
+        float innerMin = mix(0.14, 0.0, smoothstep(0.0, 0.38, shVNorm));
         float shUSafe = (shUSigned >= 0.0 ? 1.0 : -1.0) * max(abs(shUSigned), innerMin);
-        float shHalfW = mix(0.352, 0.255, shVNorm);
-        float shUFront = 0.5 + shUSafe * shHalfW;
-        // Back uses clean right-leg side mirrored so logo stays strictly on front left thigh (never wraps around back seam!)
-        float shUBack = 0.5 - abs(shUSafe) * shHalfW;
-        float shFrontMix = smoothstep(0.005, 0.028, vBindPos.z);
+        float cropCenterU = 0.5 * (uShortsCrop.x + uShortsCrop.y);
+        float cropHalfW = 0.5 * (uShortsCrop.y - uShortsCrop.x);
+        float shHalfW = cropHalfW * mix(0.98, 0.74, shVNorm);
+        float shUFront = cropCenterU + shUSafe * shHalfW;
+        // Back mirrors logo-free right leg so the front-left brand emblem never duplicates onto the back
+        float shUBack = cropCenterU - abs(shUSafe) * shHalfW;
+        // Leg axis sits around z = -0.018 -> entire front hemisphere (z > -0.004) projects front artwork & logo!
+        float shFrontMix = smoothstep(-0.024, -0.004, vBindPos.z);
         float shProjU = mix(shUBack, shUFront, shFrontMix);
-        float shProjV = mix(0.248 + 0.014 * abs(shUSigned), 0.775, shVNorm);
-        // Enlarge brand logo on lower-left front thigh (~38% bigger & super clear!) with seamless blend
-        if (shFrontMix > 0.5 && vBindPos.x > 0.015 && shVNorm < 0.60) {
-          vec2 logoCenter = vec2(0.768, 0.302);
-          vec2 dLogo = vec2(shProjU, shProjV) - logoCenter;
-          float distLogo = length(dLogo);
-          float zoomW = 1.0 - smoothstep(0.085, 0.145, distLogo);
-          vec2 zoomedUV = logoCenter + dLogo * 0.72;
-          shProjU = mix(shProjU, zoomedUV.x, zoomW);
-          shProjV = mix(shProjV, zoomedUV.y, zoomW);
-        }
+        float spanV = uShortsCrop.w - uShortsCrop.z;
+        float shProjV = mix(uShortsCrop.z + spanV * (0.018 + 0.028 * abs(shUSigned)), uShortsCrop.w, shVNorm);
         vec3 shortsCol = texture2D(uShortsMap, vec2(shProjU, shProjV)).rgb;
         diffuseColor.rgb = mix(diffuseColor.rgb, shortsCol, shortsW);
       } else {
@@ -1552,11 +1640,110 @@ if (uHasVipJersey > 0.5 || uHasShortsHem > 0.5 || uHasFlag > 0.5 || uHasBackName
 let cachedTemplate = null;
 let loadPromise = null;
 
+// Level the AI-sculpted jagged shorts cuffs on player_rigged.fbx into a razor-flat, symmetric
+// tailored horizontal hem on both legs (outer skirt lip = -0.153, tucked underside seam = -0.149).
+// Operates on welded vertex clusters so split UV seams move together with zero cracks!
+function levelShortsCuffGeometry(geometry) {
+  const pos = geometry?.attributes?.position;
+  if (!pos || pos.count < 3) return false;
+
+  const idx = geometry.index;
+  const count = pos.count;
+  const triCount = idx ? Math.floor(idx.count / 3) : Math.floor(count / 3);
+  const clusters = new Map();
+  const keys = new Array(count);
+
+  for (let i = 0; i < count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const k = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+    keys[i] = k;
+    let cl = clusters.get(k);
+    if (!cl) {
+      cl = { x, y, z, nyMin: 1, idxs: [] };
+      clusters.set(k, cl);
+    }
+    cl.idxs.push(i);
+  }
+
+  const a = new Vector3();
+  const b = new Vector3();
+  const c = new Vector3();
+  const e1 = new Vector3();
+  const e2 = new Vector3();
+  const fn = new Vector3();
+
+  for (let t = 0; t < triCount; t++) {
+    const i0 = idx ? idx.getX(t * 3) : t * 3;
+    const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+    const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+    a.fromBufferAttribute(pos, i0);
+    b.fromBufferAttribute(pos, i1);
+    c.fromBufferAttribute(pos, i2);
+    e1.subVectors(b, a);
+    e2.subVectors(c, a);
+    fn.crossVectors(e1, e2);
+    const len = fn.length();
+    if (len < 1e-10) continue;
+    const uny = fn.y / len;
+    for (const vi of [i0, i1, i2]) {
+      const cl = clusters.get(keys[vi]);
+      if (uny < cl.nyMin) cl.nyMin = uny;
+    }
+  }
+
+  const smoothstep = (e0, e1v, v) => {
+    const t = clamp((v - e0) / (e1v - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+
+  const HEM_OUTER_Y = -0.153;
+  const HEM_INNER_Y = -0.149;
+  let moved = false;
+
+  for (const cl of clusters.values()) {
+    const { x, y, z, nyMin } = cl;
+    const ax = Math.abs(x);
+    if (y < -0.184 || y > -0.120 || ax < 0.015 || ax > 0.148) continue;
+
+    const cx = x < 0 ? -0.0734 : 0.0695;
+    const cz = x < 0 ? -0.0150 : -0.0203;
+    const r = Math.hypot(x - cx, z - cz);
+    const crotchW = smoothstep(0.015, 0.024, ax);
+    let targetY = y;
+
+    if (nyMin < -0.28) {
+      // Cuff-lip & horizontal cuff-underside vertices: level completely flat!
+      const flatY = HEM_INNER_Y + (HEM_OUTER_Y - HEM_INNER_Y) * smoothstep(0.041, 0.047, r);
+      targetY = y + (flatY - y) * crotchW;
+    } else if (r > 0.043 && y < HEM_OUTER_Y) {
+      // Outer skirt vertices hanging below the flat hem line: lift flush to HEM_OUTER_Y
+      targetY = y + (HEM_OUTER_Y - y) * crotchW;
+    } else if (r <= 0.043 && y > HEM_INNER_Y && y < -0.144) {
+      // Bare thigh vertices right under the cuff seam: keep tucked cleanly beneath HEM_INNER_Y
+      targetY = y + (HEM_INNER_Y - y) * crotchW;
+    }
+
+    if (Math.abs(targetY - y) > 1e-5) {
+      for (const vi of cl.idxs) pos.setY(vi, targetY);
+      moved = true;
+    }
+  }
+
+  if (moved) {
+    pos.needsUpdate = true;
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
+  return moved;
+}
+
 // Compute area-weighted smooth vertex normals for non-indexed FBX meshes that ship without a
 // `normal` buffer (e.g. player_rigged.fbx). Missing normals default to (0,0,0) in WebGL, where
 // `normalize(vec3(0.0))` evaluates to NaN on Linux/Ubuntu Mesa & OpenGL drivers -> pitch-black mesh!
-function ensureSmoothVertexNormals(geometry) {
-  if (!geometry || geometry.attributes?.normal) return;
+function ensureSmoothVertexNormals(geometry, force = false) {
+  if (!geometry || (!force && geometry.attributes?.normal)) return;
   const pos = geometry.attributes?.position;
   if (!pos || pos.count < 3) return;
 
@@ -1658,7 +1845,8 @@ export function loadPlayerModel() {
 
       fbx.traverse((o) => {
         if (!o.isMesh) return;
-        ensureSmoothVertexNormals(o.geometry);
+        const leveled = levelShortsCuffGeometry(o.geometry);
+        ensureSmoothVertexNormals(o.geometry, leveled);
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         const missingMap = mats.every((m) => !m || !m.map);
         if (missingMap && glbTex.map) {
