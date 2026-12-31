@@ -20,7 +20,7 @@ import {
   ACESFilmicToneMapping,
   SRGBColorSpace,
 } from 'three';
-import { PlayerRig, gearLook, stagePose, setMaxAnisotropy, buildProRacket } from './athleteRig.js';
+import { PlayerRig, gearLook, kitArtReady, loadPlayerModel, stagePose, setMaxAnisotropy, buildProRacket } from './athleteRig.js';
 
 const FOV = 26;
 const ARENA_FOV = 36;
@@ -319,14 +319,38 @@ export class PreviewStage {
   }
 
   // looks: [{ shirt, shorts, shoes, racket, racketAccent } | null], names: [string], colors: [string]
+  // The current figures stay until the new artwork is loaded; swapping earlier would flash the
+  // plain stand-in shirt first.
   setLooks(looks, names = [], colors = []) {
+    const token = (this.looksToken = (this.looksToken || 0) + 1);
+    const kits = Array.from({ length: this.count }, (_, i) => gearLook(looks?.[i]));
+    const show = () => {
+      if (!this.dead && token === this.looksToken) this.buildFigures(kits, names, colors);
+    };
+    const wait = kitArtReady(kits);
+    if (!wait) {
+      show();
+      return;
+    }
+    loadPlayerModel()?.catch?.(() => {}); // fetch the body meanwhile
+    let timer = null;
+    const slow = new Promise((done) => {
+      timer = setTimeout(done, this.slots.length ? 8000 : 4000);
+    });
+    Promise.race([wait, slow]).then(() => {
+      clearTimeout(timer);
+      show();
+    });
+  }
+
+  buildFigures(kits, names, colors) {
     this.slots.forEach((a) => {
       this.scene.remove(a.holder);
       a.dispose();
     });
     this.slots = [];
     for (let i = 0; i < this.count; i++) {
-      const a = new PlayerRig({ name: names[i] || '', color: colors[i] || '#10B981', isBot: i === 1, ...gearLook(looks?.[i]) });
+      const a = new PlayerRig({ name: names[i] || '', color: colors[i] || '#10B981', isBot: i === 1, ...kits[i] });
       a.holder = new Group();
       a.holder.add(a.root);
       this.scene.add(a.holder);

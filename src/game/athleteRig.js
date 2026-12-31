@@ -949,6 +949,13 @@ const VIP_SHORTS_SPECS = {
 };
 
 const vipTextureLoader = new TextureLoader();
+
+// Artwork finished loading or failed: release everyone waiting for it
+function settleArt(entry) {
+  entry.settled = true;
+  entry.waiters?.forEach((fn) => fn());
+  entry.waiters = null;
+}
 const vipAssetCache = new Map();
 const vipShortsCache = new Map();
 let dummyWhiteTex = null;
@@ -1306,10 +1313,12 @@ function getVipJerseyAsset(vipKey) {
         entry.ready = true;
         for (const fn of entry.listeners) fn(entry.texture, entry.crop);
         entry.listeners.clear();
+        settleArt(entry);
       },
       undefined,
       (err) => {
         console.warn(`Failed to load VIP jersey texture ${spec.url}:`, err);
+        settleArt(entry);
       },
     );
     registerTexture(tex);
@@ -1351,10 +1360,12 @@ function getVipShortsAsset(shortsKey) {
         entry.ready = true;
         for (const fn of entry.listeners) fn(entry.texture, entry.crop);
         entry.listeners.clear();
+        settleArt(entry);
       },
       undefined,
       (err) => {
         console.warn(`Failed to load VIP shorts texture ${url}:`, err);
+        settleArt(entry);
       },
     );
     registerTexture(tex);
@@ -1688,9 +1699,11 @@ function getShoeAsset(shoesId) {
     entry.ready = Boolean(entry.texture);
     if (entry.ready) for (const fn of entry.listeners) fn(entry.texture);
     entry.listeners.clear();
+    settleArt(entry);
   };
   img.onerror = () => {
     shoeAssetCache.delete(shoesId); // allow a retry; the recolored base shoe stays visible meanwhile
+    settleArt(entry);
     console.warn(`Failed to load shoe artwork ${url}`);
   };
   img.src = url;
@@ -3549,6 +3562,20 @@ function evaluateThreePhaseSwing(
 
 // ------------------------------------------------------------------ Unified PlayerRig Class
 
+function jerseyKeyOf(kit) {
+  return [kit.shirtId, kit.shirtKit, kit.shirtPattern].find((k) => VIP_JERSEY_SPECS[k]) || null;
+}
+
+// Starts loading the shirt, shorts and shoe artwork of these kits (gearLook results). Returns null
+// when everything is already usable, otherwise a promise that resolves once it is (or failed).
+export function kitArtReady(kits) {
+  const pending = kits
+    .flatMap((k) => [getVipJerseyAsset(jerseyKeyOf(k)), getVipShortsAsset(k.shortsId), getShoeAsset(k.shoesId || 'basic-shoes')])
+    .filter((e) => e && !e.settled);
+  if (!pending.length) return null;
+  return Promise.all(pending.map((e) => new Promise((done) => (e.waiters ||= []).push(done))));
+}
+
 export class PlayerRig {
   constructor({
     name = '',
@@ -3699,15 +3726,7 @@ export class PlayerRig {
 
     // Generate / retrieve exact dynamic kit texture (instant try-on for any shirt, shorts, or shoes!)
     const selectedMap = getDynamicKitTexture(tpl, this.kitOpts);
-    const vipKey = !this.isUmpire
-      ? (VIP_JERSEY_SPECS[this.kitOpts.shirtId]
-          ? this.kitOpts.shirtId
-          : VIP_JERSEY_SPECS[this.kitOpts.shirtKit]
-            ? this.kitOpts.shirtKit
-            : VIP_JERSEY_SPECS[this.kitOpts.shirtPattern]
-              ? this.kitOpts.shirtPattern
-              : null)
-      : null;
+    const vipKey = !this.isUmpire ? jerseyKeyOf(this.kitOpts) : null;
     const vipShortsKey = !this.isUmpire && VIP_SHORTS_SPECS[this.kitOpts.shortsId] ? this.kitOpts.shortsId : null;
     const fallbackShortsColor = this.kitOpts.shorts || (this.isUmpire ? '#1e293b' : '#111827');
 
