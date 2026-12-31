@@ -1,13 +1,13 @@
 import GameIcon from './GameIcon';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Engine } from '../../game/engine';
+import { Engine, netForwardTicks } from '../../game/engine';
 import { Renderer3D } from '../../game/renderer3d';
 import { ArenaAudio } from '../../game/audio';
 import { Bot, DoublesCoordinator, BOT_LEVELS, MAX_BOT_LEVEL } from '../../game/ai';
 import { FORMATS, teamOf } from '../../game/physics';
 import { commentate, streakLine } from '../../game/commentary';
-import { getRtt } from '../../game/net';
+import { getPing, getRtt } from '../../game/net';
 import api from '../../api/axios';
 import VictoryCelebration from './VictoryCelebration';
 import VersusIntro from './VersusIntro';
@@ -62,6 +62,22 @@ function Avatar({ src, name, color, size = 28 }) {
   return (
     <span className="rounded-full flex items-center justify-center font-bold text-[12px] shrink-0" style={{ width: size, height: size, background: color, color: '#04231A' }}>
       {initials(name)}
+    </span>
+  );
+}
+
+// Round trip to the server, so a laggy match can be told apart from a slow device.
+function PingBadge({ className = '' }) {
+  const [ms, setMs] = useState(getPing);
+  useEffect(() => {
+    const id = setInterval(() => setMs(getPing()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  if (ms == null) return null;
+  const color = ms < 90 ? '#6EE7B7' : ms < 180 ? '#FDE047' : '#FDA4AF';
+  return (
+    <span className={`match-ping font-mono whitespace-nowrap ${className}`} style={{ color }} title="Độ trễ tới máy chủ">
+      {ms} ms
     </span>
   );
 }
@@ -769,7 +785,8 @@ export default function MatchView({
         seqRef.current = h.seq;
         const localHitter = mapSlot(h.hitter);
         const mirrored = { ...h, hitter: localHitter, x: h.x * mir, z: (h.z || 0) * mir, vx: h.vx * mir, vz: (h.vz || 0) * mir };
-        const forward = Math.round(((h.lag + getRtt() / 2) / 1000) * 120);
+        const forward = netForwardTicks(h.lag, getRtt());
+        engine.netDelay = (getRtt() + 100) / 1000;
         if (engine.localSlots.has(localHitter)) {
           engine.reconcileLocalHit(mirrored, forward);
           return;
@@ -903,11 +920,20 @@ export default function MatchView({
       handlers.__cleanup = () => clearTimeout(orphanTimer);
       Object.entries(handlers).forEach(([ev, fn]) => ev !== '__cleanup' && socket.on(ev, fn));
       if (!isSpectator) {
+        const sent = new Map(); // slot -> last pose sent, how often it repeated, and when
+        const round = (v) => Math.round(v * 1000) / 1000;
         posTimer = setInterval(() => {
+          const now = performance.now();
           for (const localSlot of engine.localSlots) {
             const s = engine.snapshotForNet(localSlot);
-            const canonSlot = toCanon[localSlot] ?? you;
-            socket.volatile.emit('match:pos', { ...s, slot: canonSlot, x: s.x * mir, z: s.z * mir });
+            const pose = { x: round(s.x * mir), y: round(s.y), z: round(s.z * mir), sw: s.sw == null ? null : round(s.sw) };
+            const key = `${pose.x},${pose.y},${pose.z},${pose.sw}`;
+            const prev = sent.get(localSlot);
+            const same = prev?.key === key ? prev.same + 1 : 0;
+            // Standing still: two samples to settle, then only a keep-alive.
+            if (same > 1 && now - prev.at < 250) continue;
+            sent.set(localSlot, { key, same, at: now });
+            socket.volatile.emit('match:pos', { ...s, ...pose, slot: toCanon[localSlot] ?? you, t: round(now / 1000) });
           }
         }, 50);
       }
@@ -930,7 +956,9 @@ export default function MatchView({
     const lastMove = { mx: 0, mz: 0 };
     let lastAim = 0;
     const loop = (now) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const real = (now - last) / 1000;
+      const dt = Math.min(0.05, real);
+      const simDt = isOnline ? Math.min(0.5, real) : dt; // online: a slow frame must not put us behind the server
       last = now;
       const eng = engineRef.current;
       if (!isSpectator) {
@@ -948,8 +976,8 @@ export default function MatchView({
       }
       if (!eng.paused) {
         const slow = mode === 'bot' && renderer.hitStop > 0 ? 0.15 : 1;
-        for (const bot of botsRef.current) bot.update(eng, dt * slow);
-        eng.update(dt * slow);
+        for (const bot of botsRef.current) bot.update(eng, simDt * slow);
+        eng.update(simDt * slow);
         audio.setTension(Math.min(1, eng.rallyHits / 16) * (eng.phase === 'rally' ? 1 : 0.4));
       }
       renderer.draw(eng, dt, { assist: !isSpectator && assistRef.current, camMode: camModeRef.current });
@@ -1310,6 +1338,7 @@ export default function MatchView({
               : tournamentRound
                 ? tournamentRound.toUpperCase()
                 : `ĐẤU MÁY · ${botInfo?.name.toUpperCase()}`} · {fmt.label.toUpperCase()}
+            {isOnline && <PingBadge className="ml-auto pl-2" />}
           </div>
           {[0, 1].map((i) => (
             <div key={i} className={`match-board-row ${score.server === i ? 'is-serving' : ''}`}>
@@ -1342,6 +1371,7 @@ export default function MatchView({
             </div>
           ))}
         </div>
+        {isOnline && <PingBadge className="match-ping-chip" />}
         {isOnline && (spectators.length > 0 || isSpectator) && (
           <div className="mt-1.5 relative pointer-events-auto inline-block">
             <button

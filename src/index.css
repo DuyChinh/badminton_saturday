@@ -5902,3 +5902,6 @@ body {
 @media (max-width: 340px) { .vs-player-card.is-left .vs-meta { flex-wrap: wrap; row-gap: 2px; } }
 @media (min-width: 1280px) and (max-width: 1439px) { .arcade-header-title { font-size: 15.5px; letter-spacing: 0; } }
 @media (min-width: 1280px) and (max-width: 1365px) { .arcade-header-title { font-size: 14px; } .arcade-title-dots { display: none; } }
+/* ping: in the scoreboard header, or a chip under the board where the header is hidden */
+.match-ping-chip { display: none; }
+@media (max-width: 767px), (max-height: 520px) { .match-ping-chip { display: table; margin-top: 4px; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; background: rgba(6, 18, 30, 0.78); } }

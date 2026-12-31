@@ -15,9 +15,17 @@ let socket = null;
 let token = null;
 let rtt = 120;
 let pingTimer = null;
+let samples = [];
+let pingSentAt = 0; // 0 when no ping is waiting for its answer
 
 export function getRtt() {
   return rtt;
+}
+
+// For display: climbs while an answer is overdue, so a stall shows at once. null until measured.
+export function getPing() {
+  if (!socket?.connected || !samples.length) return null;
+  return Math.round(Math.max(rtt, pingSentAt ? performance.now() - pingSentAt : 0));
 }
 
 // token: a guest's game token; without it the logged-in member's token is used.
@@ -36,16 +44,26 @@ export function connectGame(guestToken) {
     reconnectionDelay: 800,
     reconnectionDelayMax: 4000,
   });
+  // A quick burst on connect, then once a second. The median ignores one-off stalls.
   const ping = () => {
-    if (!socket?.connected) return;
+    if (!socket?.connected || (pingSentAt && performance.now() - pingSentAt < 5000)) return;
     const t0 = performance.now();
+    pingSentAt = t0;
     socket.emit('net:ping', rtt, () => {
-      const sample = performance.now() - t0;
-      rtt = rtt * 0.7 + sample * 0.3;
+      if (pingSentAt !== t0) return;
+      pingSentAt = 0;
+      samples.push(performance.now() - t0);
+      if (samples.length > 9) samples.shift();
+      rtt = [...samples].sort((a, b) => a - b)[samples.length >> 1];
+      if (samples.length < 5) ping();
     });
   };
-  socket.on('connect', ping);
-  pingTimer = setInterval(ping, 2000);
+  socket.on('connect', () => {
+    samples = [];
+    pingSentAt = 0;
+    ping();
+  });
+  pingTimer = setInterval(ping, 1000);
   return socket;
 }
 
@@ -58,4 +76,6 @@ export function closeGame() {
   }
   socket = null;
   token = null;
+  samples = [];
+  pingSentAt = 0;
 }

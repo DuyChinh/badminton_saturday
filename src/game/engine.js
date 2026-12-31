@@ -104,6 +104,14 @@ function emptyStats() {
   return { smashes: 0, maxSmash: 0, winners: 0, errors: 0, perfects: 0, points: 0 };
 }
 
+// Online: how far to fast-forward a relayed stroke, in ticks. lagMs is hitter -> server, rttMs is ours.
+// A little of the delay is kept back so the receiver gets more time to react; the server's landing
+// grace (220 ms + half the round trip) leaves plenty of room for it.
+export function netForwardTicks(lagMs, rttMs) {
+  const total = Math.max(0, lagMs + rttMs / 2);
+  return Math.round(((total - Math.min(60, total * 0.4)) / 1000) * 120);
+}
+
 export class Engine {
   // mode 'local': this engine judges rallies and keeps score (bot matches).
   // mode 'online': localSlots are driven by this browser (player 0 + any host-simulated bot slots); other slots are network puppets.
@@ -123,6 +131,9 @@ export class Engine {
     this.inputs = Array.from({ length: count }, () => newInput());
     this.shuttle = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, active: false, landed: false, net: false, tick: 0, lastHitter: null, serve: false, serveTarget: null, shot: null, seq: 0, predict: null };
     this.serveHandPos = Array(count).fill(null); // live world position of each player's left hand bone during serve ready
+    this.catchUp = null; // online: the drawn shuttle runs along its path to where the real one already is
+    this.landWait = 0; // online: a landing held back while the other side's return may still be on its way
+    this.netDelay = 0; // online: seconds a reply can take to reach us
     this.trail = [];
     this.score = createScore(format, firstServer, this.matchType);
     this.courts = null;
@@ -150,7 +161,7 @@ export class Engine {
 
   update(realDt) {
     if (this.paused) return;
-    const dt = Math.min(realDt, 0.1);
+    const dt = Math.min(realDt, this.mode === 'online' ? 0.5 : 0.1); // online never falls behind the server
     if (this.replay) {
       this.replay.pos += dt * 120 * this.replay.speed;
       if (this.replay.pos >= this.replay.frames.length - 1) {
@@ -254,7 +265,10 @@ export class Engine {
     s.shot = null;
     s.predict = null;
     this.trail = [];
+    this.catchUp = null;
+    this.landWait = 0;
     for (const p of this.players) {
+      if (p.net) p.net.buf.length = 0;
       if (this.isDoubles) {
         if (p.idx === srvSlot) {
           // Doubles server stands close to the short-service T inside their active service box
@@ -321,17 +335,51 @@ export class Engine {
     Object.assign(s, { x: h.x, y: h.y, z: h.z, vx: h.vx, vy: h.vy, vz: h.vz, active: true, landed: false, net: false, tick: 0, lastHitter: slot, serve: !!h.serve, shot: h.shot, seq: h.seq });
     s.serveTarget = h.serve ? this.courts?.targetSign ?? null : null;
     this.trail = [];
-    if (this.phase === 'serve') this.phase = 'rally';
+    // The server only relays strokes of a live rally, so a landing we predicted meanwhile did not happen.
+    if (this.phase === 'serve' || this.phase === 'dead') this.phase = 'rally';
+    this.landWait = 0;
+    this.catchUp = null;
     this.rallyHits++;
     this.predictLanding();
     const maxForward = h.midRally ? 600 : 60;
     const n = Math.max(0, Math.min(maxForward, forwardTicks | 0));
+    const path = [s.x, s.y, s.z];
     for (let i = 0; i < n && !s.landed; i++) {
       stepShuttle(s);
       s.tick++;
+      path.push(s.x, s.y, s.z);
     }
-    if (!h.midRally) this.afterHit(p, h.shot, h.speed, h.perfect);
+    if (!h.midRally) {
+      // Draw the stroke from the racket and let it catch up, instead of popping up metres away.
+      const left = s.predict.ticks - s.tick;
+      const dur = Math.min(Math.max(12, n * 2), Math.floor(left * 0.55));
+      if (n > 1 && !s.landed && dur > 2) this.catchUp = { path, n, t: 0, dur, view: { ...s, x: h.x, y: h.y, z: h.z } };
+      this.afterHit(p, h.shot, h.speed, h.perfect, h);
+    }
     if (s.landed) this.onLanded();
+  }
+
+  // The shuttle as it should be drawn (same as the real one except while catching up).
+  shuttleView() {
+    return this.catchUp ? this.catchUp.view : this.shuttle;
+  }
+
+  stepCatchUp() {
+    const c = this.catchUp;
+    const s = this.shuttle;
+    if (!c) return;
+    c.t++;
+    c.path.push(s.x, s.y, s.z);
+    if (c.t >= c.dur || s.landed || !s.active) {
+      this.catchUp = null;
+      return;
+    }
+    const left = 1 - c.t / c.dur;
+    const at = Math.max(0, c.n + c.t - c.n * left * left);
+    const i = Math.min(Math.floor(at), c.path.length / 3 - 2);
+    const u = at - i;
+    const mix = (k) => c.path[i * 3 + k] + (c.path[i * 3 + 3 + k] - c.path[i * 3 + k]) * u;
+    Object.assign(c.view, { x: mix(0), y: mix(1), z: mix(2), vx: s.vx, vy: s.vy, vz: s.vz, net: s.net, tick: s.tick });
   }
 
   // Online: reconcile our own local hit against the server's authoritative velocity/position
@@ -343,6 +391,7 @@ export class Engine {
     const dv = Math.hypot((h.vx || 0) - prev.vx, (h.vy || 0) - prev.vy, (h.vz || 0) - prev.vz);
     const dp = Math.hypot((h.x || 0) - prev.x, (h.y || 0) - prev.y, (h.z || 0) - prev.z);
     if (dv <= 0.8 && dp <= 0.35) return;
+    this.catchUp = null;
     Object.assign(s, { x: h.x, y: h.y, z: h.z, vx: h.vx, vy: h.vy, vz: h.vz, tick: 0, net: false, landed: false });
     this.predictLanding();
     const n = Math.max(0, Math.min(60, forwardTicks | 0));
@@ -353,21 +402,65 @@ export class Engine {
     if (s.landed) this.onLanded();
   }
 
-  // Online: remote player's body, sent ~20 times a second.
+  // Online: remote player's body, sent ~20 times a second while it moves. r.t is the sender's clock
+  // in seconds: playing the samples back on that clock hides uneven arrival times.
   setRemote(r, slot = 1) {
     const p = this.players[slot];
     if (!p) return;
-    p.tx = r.x;
-    p.tz = r.z ?? p.tz;
-    p.y = r.y;
-    p.onGround = r.y <= 0.001;
+    // Nobody moves before the serve; samples arriving now are leftovers of the previous rally.
+    if (this.phase !== 'serve') {
+      p.tx = r.x;
+      p.tz = r.z ?? p.tz;
+      this.pushRemoteSample(p, { t: Number.isFinite(r.t) ? r.t : this.time, x: r.x, y: Math.max(0, r.y || 0), z: p.tz });
+    }
     p.energy = r.st ?? p.energy;
     p.breath = r.br ?? p.breath;
     if (r.sw != null && !p.swing) p.swing = { t: r.sw, kind: r.k || 'power', hit: true, style: r.sv === 'u' ? 'under' : 'over' };
   }
 
+  pushRemoteSample(p, smp) {
+    const n = (p.net ||= { buf: [], off: null, jit: 0, play: null });
+    const buf = n.buf;
+    let last = buf[buf.length - 1];
+    const late = this.time - smp.t;
+    // First sample, or the sender's clock restarted (page reload).
+    if (n.off == null || Math.abs(late - n.off) > 3) {
+      Object.assign(n, { off: late, jit: 0, play: null });
+      buf.length = 0;
+      last = undefined;
+    }
+    if (last && smp.t <= last.t) return;
+    n.off = late < n.off ? late : n.off + (late - n.off) * 0.01;
+    n.jit = Math.max(late - n.off, n.jit * 0.97);
+    // Players standing still send almost nothing: hold the old spot until just before the new sample.
+    const prev = buf[buf.length - 2];
+    if (last && smp.t - last.t > 0.12 && prev && prev.x === last.x && prev.y === last.y && prev.z === last.z) buf.push({ ...last, t: smp.t - 0.05 });
+    buf.push(smp);
+    if (buf.length > 24) buf.splice(0, buf.length - 24);
+  }
+
+  // Where the remote body was at its own time t, continuing its last movement for a moment if data is late.
+  sampleRemote(buf, t) {
+    const last = buf[buf.length - 1];
+    if (t >= last.t) {
+      const prev = buf[buf.length - 2];
+      const gap = prev ? last.t - prev.t : 0;
+      if (gap <= 0 || gap > 0.2) return last;
+      const k = Math.min(t - last.t, 0.08) / gap;
+      return { x: last.x + (last.x - prev.x) * k, y: Math.max(0, last.y + (last.y - prev.y) * k), z: last.z + (last.z - prev.z) * k };
+    }
+    let i = buf.length - 1;
+    while (i > 0 && buf[i - 1].t > t) i--;
+    if (i === 0) return buf[0];
+    const a = buf[i - 1];
+    const b = buf[i];
+    const u = (t - a.t) / (b.t - a.t);
+    return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u };
+  }
+
   // Online: the server judged the rally. pt is already in local team/slot order.
   applyServerPoint(pt) {
+    if (this.landWait > 0) this.announceLanding();
     this.score.points = pt.points;
     this.score.games = pt.games;
     this.score.history = pt.history || this.score.history;
@@ -464,7 +557,9 @@ export class Engine {
     if (s.active && !s.landed) {
       stepShuttle(s);
       s.tick++;
-      this.trail.push(s.x, s.y, s.z);
+      this.stepCatchUp();
+      const v = this.shuttleView();
+      this.trail.push(v.x, v.y, v.z);
       if (this.trail.length > 66) this.trail.splice(0, 3);
       if (s.landed) this.onLanded();
     }
@@ -476,6 +571,10 @@ export class Engine {
       }
     }
 
+    if (this.landWait > 0) {
+      this.landWait -= DT;
+      if (this.landWait <= 0) this.announceLanding();
+    }
     if (this.judgeTimer > 0) {
       this.judgeTimer -= DT;
       if (this.judgeTimer <= 0) this.judgeLocal();
@@ -627,13 +726,28 @@ export class Engine {
   }
 
   updatePuppet(p) {
-    const k = Math.min(1, DT * 14);
-    const nx = p.x + (p.tx - p.x) * k;
-    const nz = p.z + (p.tz - p.z) * k;
-    p.vx = (nx - p.x) / DT;
-    p.vz = (nz - p.z) / DT;
-    p.x = nx;
-    p.z = nz;
+    const n = p.net;
+    let to = { x: p.tx, y: 0, z: p.tz };
+    if (n?.buf.length) {
+      const want = this.time - n.off - Math.min(0.16, 0.055 + n.jit);
+      const gap = n.play == null ? Infinity : want - n.play - DT;
+      if (Math.abs(gap) > 0.4) n.play = want;
+      else n.play += DT + Math.max(-DT * 0.5, Math.min(DT * 0.5, gap * 0.05));
+      to = this.sampleRemote(n.buf, n.play);
+    }
+    const k = Math.min(1, DT * 40);
+    const x0 = p.x;
+    const y0 = p.y;
+    const z0 = p.z;
+    p.x += (to.x - p.x) * k;
+    p.y += (to.y - p.y) * k;
+    p.z += (to.z - p.z) * k;
+    if (to.y <= 0.001 && p.y < 0.02) p.y = 0;
+    this.clamp(p);
+    p.onGround = p.y <= 0.001;
+    p.vx = (p.x - x0) / DT;
+    p.vy = (p.y - y0) / DT;
+    p.vz = (p.z - z0) / DT;
     const sp = Math.hypot(p.vx, p.vz);
     if (sp > 0.3 && p.onGround) p.run += sp * DT * 2.4;
     if (p.swing) {
@@ -771,6 +885,8 @@ export class Engine {
     s.vx = plan.vx;
     s.vy = plan.vy;
     s.vz = plan.vz;
+    this.catchUp = null;
+    this.landWait = 0;
     this.lastLocalLaunch = { x: s.x, y: s.y, z: s.z, vx: plan.vx, vy: plan.vy, vz: plan.vz };
     s.active = true;
     s.landed = false;
@@ -787,7 +903,8 @@ export class Engine {
     this.afterHit(p, plan.shot, plan.speed, plan.perfect);
   }
 
-  afterHit(p, shot, speed, perfect) {
+  // at: where the racket met the shuttle, when the shuttle itself has already moved on.
+  afterHit(p, shot, speed, perfect, at = this.shuttle) {
     const st = this.stats[p.idx];
     const kmh = Math.round((speed || 0) * 3.6 * 1.85);
     if (shot === 'smash' || shot === 'jumpSmash') {
@@ -796,8 +913,7 @@ export class Engine {
     }
     if (perfect) st.perfects++;
     this.lastHit = { player: p.idx, shot, kmh };
-    const s = this.shuttle;
-    this.onEvent('hit', { player: p.idx, shot, kmh, perfect, rally: this.rallyHits, x: s.x, y: s.y, z: s.z });
+    this.onEvent('hit', { player: p.idx, shot, kmh, perfect, rally: this.rallyHits, x: at.x, y: at.y, z: at.z });
   }
 
   predictLanding() {
@@ -808,6 +924,20 @@ export class Engine {
 
   onLanded() {
     const s = this.shuttle;
+    // Online, a remote receiver may have played it just before the floor: give that stroke time to arrive.
+    if (this.mode === 'online' && this.phase === 'rally' && !s.net && s.lastHitter != null && this.netDelay > 0) {
+      const receivers = this.players.filter((p) => p.team !== teamOf(s.lastHitter));
+      if (receivers.some((p) => !this.localSlots.has(p.idx))) {
+        this.landWait = Math.min(0.45, this.netDelay);
+        return;
+      }
+    }
+    this.announceLanding();
+  }
+
+  announceLanding() {
+    const s = this.shuttle;
+    this.landWait = 0;
     if (this.phase === 'rally') this.phase = 'dead';
     this.onEvent('land', { x: s.x, z: s.z, net: s.net });
     if (this.mode === 'local' && this.judgeTimer <= 0 && this.nextTimer <= 0) this.judgeTimer = 0.32;
@@ -837,6 +967,7 @@ export class Engine {
 
   finishPoint(pt) {
     const s = this.shuttle;
+    this.catchUp = null;
     s.active = false;
     s.landed = true;
     const hitter = pt.hitter ?? s.lastHitter;
@@ -966,7 +1097,7 @@ export class Engine {
 
   recordFrame() {
     if (this.replay) return;
-    const s = this.shuttle;
+    const s = this.shuttleView();
     const snap = (p) => ({
       x: p.x,
       y: p.y,

@@ -2170,7 +2170,7 @@ export class Renderer3D {
     if (this.hitStop > 0) this.hitStop -= dt;
     const replay = engine.replay;
     const frame = replay ? replay.frames[Math.min(replay.frames.length - 1, Math.floor(replay.pos))] : null;
-    const sh = frame ? frame.s : engine.shuttle;
+    const sh = frame ? frame.s : engine.shuttleView();
     const players = frame
       ? frame.p.map((fp, i) => ({
           ...engine.players[i],
