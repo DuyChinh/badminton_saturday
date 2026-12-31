@@ -1400,7 +1400,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
 
   return (
     <section className="shop-panel arcade-shop-shell">
-      <div className="grid gap-4 lg:grid-cols-[316px_minmax(0,1fr)] xl:grid-cols-[336px_minmax(0,1fr)] lg:items-start">
+      <div className="shop-layout grid gap-4 lg:grid-cols-[316px_minmax(0,1fr)] xl:grid-cols-[336px_minmax(0,1fr)] lg:items-start">
         {/* Left Glossy Beveled Blue Preview & Equipped Panel */}
         <aside className="shop-fitting lg:sticky lg:top-[84px]">
           {/* Category Tabs inside Left Panel (Active = Vibrant Golden-Amber) */}
@@ -1468,7 +1468,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
           </div>
 
           {/* Quick Camera Zoom Presets */}
-          <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Góc nhìn chi tiết">
+          <div className="shop-pose-row mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Góc nhìn chi tiết">
             {ZOOM_PRESETS.map((z) => {
               const active = stageView.preset === z.id && (z.id !== 'full' ? liveZoom > 1.15 : liveZoom <= 1.15);
               return (
@@ -1485,7 +1485,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
           </div>
 
           {/* Quick 3D Pose Presets */}
-          <div className="mt-1.5 grid grid-cols-4 gap-1.5" role="group" aria-label="Tư thế xem thử 3D">
+          <div className="shop-pose-row mt-1.5 grid grid-cols-4 gap-1.5" role="group" aria-label="Tư thế xem thử 3D">
             {POSE_OPTIONS.map((p) => (
               <button
                 key={p.id}

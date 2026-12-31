@@ -74,14 +74,14 @@ export default function TournamentAwardsModal({ run, userLook = null, onConfirm 
 
   const node = (
     <div
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/82 backdrop-blur-md p-2.5 sm:p-5 overflow-y-auto"
+      className="award-root game-skin fixed inset-0 z-[130] flex items-center justify-center bg-[#031544]/85 backdrop-blur-md p-2.5 sm:p-5 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label={`Lễ trao giải ${t.name}`}
     >
-      <div className="relative w-full max-w-4xl max-h-[95vh] overflow-y-auto rounded-3xl border-2 border-amber-300/45 bg-[#061329] shadow-[0_30px_90px_rgba(0,0,0,0.85)] text-white">
+      <div className="award-panel game-panel relative w-full max-w-4xl max-h-[95vh] overflow-y-auto text-white">
         {/* Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-white/10 bg-gradient-to-r from-[#091D3D] via-[#0F2C5C] to-[#091D3D]">
+        <div className="award-head flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-sky-300/30">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="text-2xl leading-none">{t.flag}</span>
             <div className="min-w-0">
@@ -103,16 +103,13 @@ export default function TournamentAwardsModal({ run, userLook = null, onConfirm 
             className="rounded-xl border border-amber-300/35 bg-amber-400/15 hover:bg-amber-400/25 px-3 py-1.5 text-xs font-extrabold text-amber-200 cursor-pointer shrink-0 transition-colors"
             title="Phát lại toàn bộ nghi thức trao huy chương & cúp"
           >
-            ↺ Phát lại nghi thức
+            ↺ Phát lại<span className="hidden sm:inline"> nghi thức</span>
           </button>
         </div>
 
         {/* LIVE 3D BWF PODIUM & MEDAL PRESENTATION STAGE */}
-        <div className="relative w-full h-[300px] sm:h-[390px] bg-[#061329] overflow-hidden border-b border-white/10">
-          <div ref={boxRef} className="w-full h-full" />
-
           {/* Top-left Ceremony Step Indicator */}
-          <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-1.5">
+          <div className="award-steps">
             {['🥉 Đồng', '🥈 Bạc', '🥇 Vàng & Cúp', '🏆 Đăng quang'].map((lbl, idx) => (
               <span
                 key={lbl}
@@ -121,7 +118,7 @@ export default function TournamentAwardsModal({ run, userLook = null, onConfirm 
                     ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-[0_0_12px_rgba(250,204,21,0.7)]'
                     : ceremonyAct > idx
                       ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400/40'
-                      : 'bg-black/45 text-white/50 border-white/15'
+                      : 'bg-[#051F5C]/70 text-sky-100/80 border-sky-300/30'
                 }`}
               >
                 {lbl}
@@ -129,35 +126,38 @@ export default function TournamentAwardsModal({ run, userLook = null, onConfirm 
             ))}
           </div>
 
+        <div className="award-stage relative w-full h-[300px] sm:h-[390px] bg-[#0A3180] overflow-hidden border-b border-white/10">
+          <div ref={boxRef} className="w-full h-full" />
+
           {/* Top-right 360° hint */}
-          <div className="pointer-events-none absolute top-3 right-3 hidden sm:block rounded-full bg-black/55 border border-white/15 px-2.5 py-0.5 text-[10.5px] font-bold text-slate-200 backdrop-blur">
+          <div className="award-hint pointer-events-none absolute top-3 right-3 hidden sm:block rounded-full bg-black/55 border border-white/15 px-2.5 py-0.5 text-[10.5px] font-bold text-slate-200 backdrop-blur">
             ↔ Kéo để xoay sân khấu 3D
           </div>
 
           {/* Live Vietnamese BWF Announcer Broadcast Bar */}
           <div className="pointer-events-none absolute bottom-3 inset-x-3 flex justify-center">
-            <div className="rounded-2xl bg-black/72 border border-amber-300/35 px-4 py-2 text-xs sm:text-sm font-bold text-amber-100 text-center backdrop-blur-md shadow-xl max-w-2xl">
+            <div className="rounded-2xl bg-[#051F5C]/90 border border-amber-300/35 px-4 py-2 text-xs sm:text-sm font-bold text-amber-100 text-center backdrop-blur-md shadow-xl max-w-2xl">
               {announcerLines[ceremonyAct] || announcerLines[3]}
             </div>
           </div>
         </div>
 
         {/* Podium Nameplates (#2 | #1 | #3) + Rewards + Confirm CTA */}
-        <div className="p-4 sm:p-5 space-y-4">
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 text-center">
-            <div className={`rounded-xl border p-2.5 ${podium.second?.isUser ? 'border-emerald-400/50 bg-emerald-400/12' : 'border-slate-300/25 bg-white/[0.04]'}`}>
-              <div className="text-[10.5px] font-black text-slate-300">🥈 HẠNG NHÌ · Á QUÂN</div>
+        <div className="award-body p-4 sm:p-5 space-y-4">
+          <div className="award-names grid grid-cols-3 gap-2 sm:gap-3 text-center">
+            <div className={`rounded-xl border p-2.5 ${podium.second?.isUser ? 'border-emerald-400/50 bg-emerald-400/12' : 'border-slate-300/25 bg-[#051F5C]/60'}`}>
+              <div className="text-[10.5px] font-black text-slate-300">🥈 Á QUÂN</div>
               <div className="font-display text-xs sm:text-sm font-black text-white mt-0.5 truncate">
                 {podium.second?.flag} {podium.second?.name || '—'}
               </div>
             </div>
             <div className={`rounded-xl border-2 p-2.5 ${podium.first?.isUser ? 'border-amber-300 bg-amber-400/18 shadow-[0_0_20px_rgba(250,204,21,0.2)]' : 'border-amber-400/50 bg-amber-400/12'}`}>
-              <div className="text-[10.5px] font-black text-amber-300">🥇 NHÀ VÔ ĐỊCH</div>
+              <div className="text-[10.5px] font-black text-amber-300">🥇 VÔ ĐỊCH</div>
               <div className="font-display text-xs sm:text-base font-black text-amber-200 mt-0.5 truncate">
                 {podium.first?.flag} {podium.first?.name || '—'}
               </div>
             </div>
-            <div className={`rounded-xl border p-2.5 ${podium.third?.isUser ? 'border-emerald-400/50 bg-emerald-400/12' : 'border-orange-400/25 bg-white/[0.04]'}`}>
+            <div className={`rounded-xl border p-2.5 ${podium.third?.isUser ? 'border-emerald-400/50 bg-emerald-400/12' : 'border-orange-400/25 bg-[#051F5C]/60'}`}>
               <div className="text-[10.5px] font-black text-orange-300">🥉 HẠNG BA</div>
               <div className="font-display text-xs sm:text-sm font-black text-white mt-0.5 truncate">
                 {podium.third?.flag} {podium.third?.name || '—'}
@@ -165,11 +165,11 @@ export default function TournamentAwardsModal({ run, userLook = null, onConfirm 
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5 text-center">
+          <div className="award-rewards grid grid-cols-3 gap-2.5 text-center">
             <div className="rounded-2xl border border-amber-400/35 bg-amber-400/12 py-2.5 px-2">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-200/80">Thưởng giải</div>
               <div className="font-display text-lg sm:text-xl font-black text-amber-300 mt-0.5 tabular-nums">
-                +{fmt(run.coinsEarned)} 🪙
+                +{fmt(run.coinsEarned)} <img src="/icon_game_10.webp" alt="xu" className="inline-block w-7 h-7 object-contain -my-1" draggable="false" />
               </div>
             </div>
             <div className="rounded-2xl border border-sky-400/35 bg-sky-400/12 py-2.5 px-2">
@@ -189,7 +189,7 @@ export default function TournamentAwardsModal({ run, userLook = null, onConfirm 
           <button
             type="button"
             onClick={onConfirm}
-            className="w-full rounded-2xl py-3.5 px-5 font-display text-base font-black text-slate-950 bg-gradient-to-b from-amber-300 to-amber-500 hover:brightness-105 shadow-[0_6px_0_#92400E,0_14px_28px_rgba(0,0,0,0.5)] cursor-pointer transition-all"
+            className="award-cta btn-primary w-full py-3 px-5 font-display text-base cursor-pointer"
           >
             {run.isPreview
               ? '✓ Đóng xem thử nghi thức trao giải'

@@ -118,8 +118,9 @@ function JerseyPicker({
             onClick={onRandom}
             className="vs-kit-rand cursor-pointer"
             title="Chọn ngẫu nhiên áo"
+            aria-label="Chọn ngẫu nhiên áo"
           >
-            <GameIcon name="dice" /> Ngẫu nhiên
+            <GameIcon name="dice" /> <span>Ngẫu nhiên</span>
           </button>
         )}
       </div>
@@ -333,6 +334,11 @@ export default function VersusIntro({
               {isDoubles && opp2 && (
                 <div className="vs-meta justify-end" style={{ color: '#fda4af', fontWeight: 700 }}>
                   + {opp2.name}
+                </div>
+              )}
+              {opp.rating == null && me.rating != null && (
+                <div className="vs-meta justify-end mt-0.5">
+                  <span className="inline-flex items-center rounded-full bg-black/45 border border-white/14 px-2 py-0.5 text-[10.5px]">Đối thủ máy</span>
                 </div>
               )}
               {opp.rating != null && (

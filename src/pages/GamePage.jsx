@@ -988,9 +988,15 @@ export default function GamePage() {
       matchCoins: result.coinsGained || 0,
     });
 
+    // Kept outside the run, so match history still knows the round after the run is reset
+    const logged = nextRun.recentLogs?.[0];
+    if (logged) logged.at = Date.now();
     updateTourStore((prev) => ({
       ...prev,
       activeRuns: { ...(prev.activeRuns || {}), [tourId]: nextRun },
+      matchLog: logged
+        ? [{ ...logged, tournamentId: tourId }, ...(prev.matchLog || [])].slice(0, 60)
+        : prev.matchLog || [],
     }));
 
     if (nextRun.phase === 'finished') {
@@ -1460,7 +1466,7 @@ export default function GamePage() {
             draggable="false"
           />
           <span className="hub-side-tile-label">Giải đấu</span>
-          <span className="hub-side-badge">+{totalStars}</span>
+          {totalStars > 0 && <span className="hub-side-badge">{totalStars} ★</span>}
         </button>
         <button
           type="button"
@@ -1475,7 +1481,7 @@ export default function GamePage() {
             draggable="false"
           />
           <span className="hub-side-tile-label">Tập luyện</span>
-          <span className="hub-side-badge">{BOT_LEVELS.length} Cấp</span>
+          <span className="hub-side-badge is-info">{BOT_LEVELS.length} Cấp</span>
         </button>
 
         {hubShirts.length === 2 && (
@@ -1626,7 +1632,7 @@ export default function GamePage() {
               <span className="text-[10px] font-black uppercase tracking-wider text-amber-300 truncate">
                 Giải đấu<span className="hidden min-[1700px]:inline"> · {currentTour.tier}</span>
               </span>
-              <span className="font-display text-xs sm:text-sm font-black text-white truncate max-w-full">
+              <span className="hub-slot-tour font-display text-xs sm:text-sm font-black text-white truncate max-w-full">
                 {currentTour.name}
               </span>
               <span className="text-[10px] text-amber-200 font-bold hidden lg:inline truncate">

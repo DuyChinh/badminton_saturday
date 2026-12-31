@@ -1919,8 +1919,11 @@ export class Renderer3D {
     // 3) 4 Line Judges seated neatly at the baseline / sideline corners inside the BWF corridor
     addOfficial(HALF + 1.15, -DOUBLES_Z - 1.10, -Math.PI * 0.34, 'line', whiteUniform);
     addOfficial(HALF + 1.15, DOUBLES_Z + 1.10, -Math.PI * 0.66, 'line', whiteUniform);
-    addOfficial(-HALF + 0.45, -DOUBLES_Z - 1.65, 0.48, 'line', whiteUniform);
-    addOfficial(-HALF + 0.45, DOUBLES_Z + 1.65, Math.PI - 0.48, 'line', whiteUniform);
+    // On touch screens the near pair would sit right under the joystick and the stroke buttons
+    if (!isMobile && !window.matchMedia?.('(pointer: coarse)').matches) {
+      addOfficial(-HALF + 0.45, -DOUBLES_Z - 1.65, 0.48, 'line', whiteUniform);
+      addOfficial(-HALF + 0.45, DOUBLES_Z + 1.65, Math.PI - 0.48, 'line', whiteUniform);
+    }
 
     // court markers: player rings, landing marks, service court, prediction
     this.playerRings = [0, 1].map((i) => {

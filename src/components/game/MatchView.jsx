@@ -1300,7 +1300,11 @@ export default function MatchView({
                 <span className="text-[9.5px] font-black tracking-wider text-slate-200">{teamCountryInfo[i].country}</span>
               </span>
               <span className="flex flex-col min-w-0">
-                <span className="match-board-name">{names[i]}</span>
+                <span className={`match-board-name ${isDoubles ? 'is-pair' : ''}`}>
+                  {isDoubles
+                    ? [i, i + 2].map((p, n) => <span key={p}>{n > 0 && <i> / </i>}{slotNamesRef.current[p]}</span>)
+                    : names[i]}
+                </span>
                 <StaminaBars e={bars[i].e} b={bars[i].b} />
               </span>
               {score.status[i] && (
@@ -1352,7 +1356,7 @@ export default function MatchView({
         {!isSpectator && isDoubles && phase === 'serve' && !result && (
           <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold text-sky-100 border border-sky-400/35" style={{ background: 'rgba(6,18,30,0.82)' }}>
             {score.serverSlot === 0
-              ? 'BẠN GIAO CẦU (J/K)'
+              ? `BẠN GIAO CẦU${isTouch ? '' : ' (J/K)'}`
               : score.serverSlot === 2
                 ? `${slotNamesRef.current[2]} đang giao cầu…`
                 : score.receiverSlot === 0
@@ -1514,7 +1518,7 @@ export default function MatchView({
 
       {/* Banners */}
       {banner && (
-        <div key={banner.key} className="absolute inset-x-0 top-[26%] z-20 flex flex-col items-center pointer-events-none px-4 text-center">
+        <div key={banner.key} className={`absolute inset-x-0 top-[26%] z-20 flex flex-col items-center pointer-events-none px-4 text-center ${banner.kind === 'count' ? '' : 'match-callout'}`}>
           <div
             className="font-display font-extrabold tracking-tight animate-[popIn_0.35s_ease-out]"
             style={{
@@ -1525,7 +1529,7 @@ export default function MatchView({
           >
             {banner.text}
           </div>
-          {banner.sub && <div className="mt-1 text-sm sm:text-base font-semibold text-white/85" style={{ textShadow: '0 2px 10px rgba(0,0,0,0.8)' }}>{banner.sub}</div>}
+          {banner.sub && <div className="mt-0.5 max-w-[34em] text-[13px] sm:text-base font-semibold text-white" style={{ textShadow: '0 2px 10px rgba(0,0,0,0.8)' }}>{banner.sub}</div>}
         </div>
       )}
       {sub && (
@@ -1559,7 +1563,7 @@ export default function MatchView({
             )}
           </div>
           <div className="absolute bottom-4 right-4 z-10 hud-skill-grid">
-            {STROKES.map(([a, label, hint, variant]) => (
+            {STROKES.map(([a, label, , variant]) => (
               <button
                 key={a}
                 type="button"
@@ -1569,7 +1573,6 @@ export default function MatchView({
                 style={{ gridArea: a }}
               >
                 <span className="hud-skill-label">{label}</span>
-                <span className="hud-key-pill">{hint}</span>
               </button>
             ))}
           </div>

@@ -68,7 +68,7 @@ export default function ArenaScreen({
               </svg>
             </button>
 
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="arena-title-row flex items-center gap-2.5 min-w-0">
               {icon &&
                 (typeof icon === 'string' && icon.startsWith('/') ? (
                   <img

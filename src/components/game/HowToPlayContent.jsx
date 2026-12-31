@@ -27,11 +27,11 @@ export default function HowToPlayContent({
 
   const controls = [
     ['Di chuyển', isTouch ? 'Kéo nửa trái màn hình' : 'W A S D / ↑ ← ↓ →', dark ? 'text-emerald-300' : 'text-primary'],
-    ['Phông cầu', isTouch ? 'Nút PHÔNG' : 'J / Z', dark ? 'text-sky-300' : 'text-sky-500'],
-    ['Đánh nhẹ, bỏ nhỏ', isTouch ? 'Nút NHẸ' : 'K / X', dark ? 'text-violet-300' : 'text-violet-500'],
-    ['Đập cầu (Smash)', isTouch ? 'Nút ĐẬP' : 'L', dark ? 'text-orange-300' : 'text-orange-500'],
+    ['Phông cầu', isTouch ? 'Nút PHÔNG' : 'J / Z', 'text-sky-300'],
+    ['Đánh nhẹ, bỏ nhỏ', isTouch ? 'Nút NHẸ' : 'K / X', 'text-fuchsia-200'],
+    ['Đập cầu (Smash)', isTouch ? 'Nút ĐẬP' : 'L', 'text-orange-300'],
     ['Nhảy (Jump Smash)', isTouch ? 'Nút NHẢY' : 'Space', dark ? 'text-white' : 'text-main'],
-    ['Uống Revive', isTouch ? 'Nút chai Revive' : 'R', dark ? 'text-sky-300' : 'text-sky-500'],
+    ['Uống Revive', isTouch ? 'Nút chai Revive' : 'R', 'text-sky-300'],
     ...(isTouch ? [] : [['Tạm dừng / đóng', 'Esc', dark ? 'text-white/70' : 'text-muted']]),
   ];
 
@@ -77,10 +77,10 @@ export default function HowToPlayContent({
             <b className={dark ? 'text-white' : 'text-main'}>Đổi hướng khi đang vung vợt</b>: bấm đánh trước rồi gõ nhanh hướng ({isTouch ? 'trái / phải' : <><kbd className={kbdCls}>A</kbd> / <kbd className={kbdCls}>D</kbd></>}) trước lúc vợt chạm cầu vẫn ăn hướng chuẩn xác.
           </li>
           <li>
-            <b className={dark ? 'text-orange-300' : 'text-orange-500'}>Đập, tạt, chặt sát lưới</b>: nhấn nhanh hoặc giữ {isTouch ? <b>lên</b> : <kbd className={kbdCls}>W / ↑</kbd>} rồi bấm đánh.
+            <b className="text-orange-300">Đập, tạt, chặt sát lưới</b>: nhấn nhanh hoặc giữ {isTouch ? <b>lên</b> : <kbd className={kbdCls}>W / ↑</kbd>} rồi bấm đánh.
           </li>
           <li>
-            <b className={dark ? 'text-sky-300' : 'text-sky-500'}>Phông cao an toàn</b>: nhấn nhanh hoặc giữ {isTouch ? <b>xuống</b> : <kbd className={kbdCls}>S / ↓</kbd>} rồi bấm đánh.
+            <b className="text-sky-300">Phông cao an toàn</b>: nhấn nhanh hoặc giữ {isTouch ? <b>xuống</b> : <kbd className={kbdCls}>S / ↓</kbd>} rồi bấm đánh.
           </li>
           <li>
             <b className={dark ? 'text-white' : 'text-main'}>Đánh giữa sân</b>: không bấm hướng (hoặc thả phím quá 0.4 giây).
@@ -93,19 +93,19 @@ export default function HowToPlayContent({
         <div className={headingCls}><GameIcon name="bulb" /> Mẹo thi đấu & Thể lực</div>
         <ul className="space-y-1.5 list-disc pl-5 leading-relaxed">
           <li>
-            Bấm đánh đúng lúc cầu tới vợt để ra <b className={dark ? 'text-yellow-200' : 'text-amber-500'}>PERFECT</b> (cầu đi hiểm, nhanh và ít hao hơi).
+            Bấm đánh đúng lúc cầu tới vợt để ra <b className="text-yellow-200">PERFECT</b> (cầu đi hiểm, nhanh và ít hao hơi).
           </li>
           <li>
-            <b className={dark ? 'text-red-400' : 'text-rose-500'}>Jump Smash</b>: nhảy ({isTouch ? <b>NHẢY</b> : <kbd className={kbdCls}>Space</kbd>}) rồi bấm <b>Đập</b> ({isTouch ? <b>ĐẬP</b> : <kbd className={kbdCls}>L</kbd>}) hoặc <b>Phông</b> ({isTouch ? <b>PHÔNG</b> : <kbd className={kbdCls}>J</kbd>}) khi cầu cao.
+            <b className="text-rose-300">Jump Smash</b>: nhảy ({isTouch ? <b>NHẢY</b> : <kbd className={kbdCls}>Space</kbd>}) rồi bấm <b>Đập</b> ({isTouch ? <b>ĐẬP</b> : <kbd className={kbdCls}>L</kbd>}) hoặc <b>Phông</b> ({isTouch ? <b>PHÔNG</b> : <kbd className={kbdCls}>J</kbd>}) khi cầu cao.
           </li>
           <li>
-            <b className={dark ? 'text-amber-300' : 'text-amber-500'}>Thể lực</b> (thanh cam dưới tên): tụt dần cả trận; dưới một nửa là chạy chậm và đánh yếu hơn.
+            <b className="text-amber-300">Thể lực</b> (thanh cam dưới tên): tụt dần cả trận; dưới một nửa là chạy chậm và đánh yếu hơn.
           </li>
           <li>
-            <b className={dark ? 'text-sky-300' : 'text-sky-500'}>Hơi</b> (thanh xanh): tụt trong pha cầu dài, càng cạn cầu càng dễ hỏng; hồi đầy khi sang điểm mới.
+            <b className="text-sky-300">Hơi</b> (thanh xanh): tụt trong pha cầu dài, càng cạn cầu càng dễ hỏng; hồi đầy khi sang điểm mới.
           </li>
           <li>
-            <b className={dark ? 'text-sky-300' : 'text-sky-500'}>Revive</b>: {revivePrice} xu, hồi đầy cả hai thanh. Mỗi ván tối đa 1 chai, uống khi cầu đã chết.
+            <b className="text-sky-300">Revive</b>: {revivePrice} xu, hồi đầy cả hai thanh. Mỗi ván tối đa 1 chai, uống khi cầu đã chết.
           </li>
           <li>
             <b className={dark ? 'text-white' : 'text-main'}>Giao cầu</b>: đánh chéo sân vào ô sáng vàng (nhấn nhanh {isTouch ? <b>trái / phải</b> : <><kbd className={kbdCls}>A</kbd> / <kbd className={kbdCls}>D</kbd></>} trước khi giao để lái sát biên hoặc gần vạch giữa).

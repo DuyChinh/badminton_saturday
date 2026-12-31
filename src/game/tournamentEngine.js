@@ -171,6 +171,7 @@ export function loadTourStore(playerKey) {
       activeRuns,
       history: Array.isArray(parsed.history) ? parsed.history : [],
       bestStars: parsed.bestStars || {},
+      matchLog: Array.isArray(parsed.matchLog) ? parsed.matchLog : [],
     };
     if (migrated) saveTourStore(playerKey, store);
     return store;
@@ -544,6 +545,7 @@ export function finalizeAndResetRun(store, finishedRun) {
   };
 
   return {
+    ...store,
     activeRuns: nextRuns,
     history: [entry, ...(store.history || [])].slice(0, 40),
     bestStars: nextBestStars,

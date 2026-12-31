@@ -26,7 +26,7 @@ export default function IdentityGate({ rename, initialName = '', onSubmit, onClo
 
   return createPortal(
     <div className="modal-overlay game-skin" style={{ zIndex: 130 }} onClick={onClose}>
-      <div className="modal-content max-w-md w-full" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div className={`modal-content max-w-md w-full ${rename ? '' : 'gate-modal'}`} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         {!rename && (
           <>
             <div className="text-[11px] font-extrabold tracking-[0.2em] text-primary">VÀO SÂN</div>
@@ -43,7 +43,7 @@ export default function IdentityGate({ rename, initialName = '', onSubmit, onClo
               </Link>
             </div>
 
-            <div className="my-4 flex items-center gap-3 text-[11px] font-bold tracking-widest text-muted">
+            <div className="gate-or my-4 flex items-center gap-3 text-[11px] font-bold tracking-widest text-muted">
               <span className="h-px flex-1 bg-border-color" /> HOẶC <span className="h-px flex-1 bg-border-color" />
             </div>
           </>

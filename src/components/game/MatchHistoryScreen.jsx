@@ -1,8 +1,8 @@
 import GameIcon from './GameIcon';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { BOT_LEVELS } from '../../game/ai';
 import { findPlayerCountry } from '../../game/flags';
-import { tournamentByLevel } from '../../game/tournaments';
+import { tournamentById, tournamentByLevel } from '../../game/tournaments';
 
 function formatRelativeTime(iso) {
   if (!iso) return '';
@@ -68,6 +68,8 @@ function WinRateRing({ pct = 0 }) {
   );
 }
 
+const TOUR_LOG_WINDOW_MS = 30 * 60 * 1000;
+
 export default function MatchHistoryScreen({
   recent = [],
   myId = '',
@@ -86,6 +88,7 @@ export default function MatchHistoryScreen({
     for (const run of runs) {
       const tour = run?.level ? tournamentByLevel(run.level) : null;
       for (const log of run?.recentLogs || []) {
+        if (log.at) continue; // timestamped entries are matched through matchLog
         const key = `${String(log.p2 || '').trim()}|${String(log.score || '').trim()}`;
         if (!map.has(key)) {
           map.set(key, {
@@ -98,6 +101,23 @@ export default function MatchHistoryScreen({
     }
     return map;
   }, [tourStore]);
+
+  // Timestamped log that outlives a finished or reset run. A practice match against the same opponent
+  // with the same score is told apart by when it was played.
+  const findTourLog = useCallback(
+    (opponent, score, createdAt) => {
+      const log = (tourStore?.matchLog || []).find(
+        (l) =>
+          String(l.p2 || '').trim() === opponent &&
+          String(l.score || '').trim() === score &&
+          Math.abs(l.at - new Date(createdAt).getTime()) < TOUR_LOG_WINDOW_MS,
+      );
+      if (!log) return null;
+      const tour = tournamentById(log.tournamentId);
+      return { round: log.round || 'Vòng bảng', city: tour?.city || '', tourName: tour?.name || '' };
+    },
+    [tourStore],
+  );
 
   // Normalize all existing recent matches while preserving 100% of original fields
   const normalized = useMemo(() => {
@@ -152,7 +172,8 @@ export default function MatchHistoryScreen({
         modeLabel = delta !== 0 ? 'Đấu Online · Xếp hạng' : 'Đấu Online · Giao hữu';
       } else {
         const mainOppName = opponents[0]?.name || '';
-        const tourMatch = tourLogIndex.get(`${mainOppName}|${scoreCompact}`);
+        const tourMatch =
+          findTourLog(mainOppName, scoreCompact, m.createdAt) || tourLogIndex.get(`${mainOppName}|${scoreCompact}`);
         const lvlMeta = BOT_LEVELS[(botLevel || 1) - 1];
         const tourMeta = botLevel ? tournamentByLevel(botLevel) : null;
         if (tourMatch) {
@@ -180,7 +201,7 @@ export default function MatchHistoryScreen({
         relTime: formatRelativeTime(m.createdAt),
       };
     });
-  }, [recent, myId, tourLogIndex]);
+  }, [recent, myId, tourLogIndex, findTourLog]);
 
   // Aggregate summary stats from the full recent list
   const summary = useMemo(() => {

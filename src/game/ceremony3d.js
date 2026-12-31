@@ -183,6 +183,13 @@ function buildGoldTrophy() {
   return g;
 }
 
+// Trophy table and where the official stands: beside each medalist, never between them and the camera
+const TABLE_X = 2.4;
+const SIDE_BRONZE = 1.72;
+const SIDE_SILVER = -1.72;
+const SIDE_GOLD = 0.56;
+const faceTo = (fromX, targetX) => Math.atan2(fromX - targetX, 0.92);
+
 // Clean stylized 3D BWF Official Presenter in a tailored dark navy suit, white shirt, crimson tie & dress shoes
 function buildSuitedPresenter() {
   const root = new Group();
@@ -487,9 +494,9 @@ export class CeremonyStage {
     const tblTrimGeo = this.track(new BoxGeometry(0.59, 0.04, 0.59));
     const tblTrimMat = this.track(new MeshStandardMaterial({ color: '#FACC15', roughness: 0.25, metalness: 0.85 }));
     const tbl = new Mesh(tblGeo, tblMat);
-    tbl.position.set(2.05, 0.43, 0.25);
+    tbl.position.set(TABLE_X, 0.43, 0.25);
     const tblTrim = new Mesh(tblTrimGeo, tblTrimMat);
-    tblTrim.position.set(2.05, 0.87, 0.25);
+    tblTrim.position.set(TABLE_X, 0.87, 0.25);
     this.scene.add(tbl, tblTrim);
 
     // Official BWF Backdrop Wall behind podium
@@ -574,7 +581,7 @@ export class CeremonyStage {
 
     // 3D Gold Trophy Cup (rests gleaming on display pedestal during #3 & #2, then presented ONLY to #1 Champion!)
     this.trophy = buildGoldTrophy();
-    this.trophy.position.set(2.05, 0.89, 0.25);
+    this.trophy.position.set(TABLE_X, 0.89, 0.25);
     this.scene.add(this.trophy);
   }
 
@@ -753,7 +760,7 @@ export class CeremonyStage {
       // ACT 1: Awarding #3 Bronze Medal (Presenter carries Bronze Medal ONLY; Trophy rests on display pedestal!)
       stage = 0;
       const u = MathUtils.clamp(t / 0.85, 0, 1);
-      presX = MathUtils.lerp(1.95, 1.04, u);
+      presX = MathUtils.lerp(2.6, SIDE_BRONZE, u);
       presWalk = u < 0.95 ? 1 : 0;
       presPresent = t > 0.85 ? Math.sin(MathUtils.clamp((t - 0.85) / 1.1, 0, 1) * Math.PI) : 0;
       if (t <= 1.35) {
@@ -764,6 +771,7 @@ export class CeremonyStage {
         this.medalBronze.visible = true;
       }
       bronzePose = { bow: t > 0.9 && t < 1.75 ? 1 : 0, cheer: t >= 1.75 ? 1 : 0 };
+      presYaw = Math.PI + faceTo(presX, 1.04) * u;
       camTargetX = 0.55;
       camTargetY = 1.35;
       camDist = 4.25;
@@ -772,7 +780,7 @@ export class CeremonyStage {
       stage = 1;
       const dt2 = t - 2.2;
       const u = MathUtils.clamp(dt2 / 0.95, 0, 1);
-      presX = MathUtils.lerp(1.04, -1.04, u);
+      presX = MathUtils.lerp(SIDE_BRONZE, SIDE_SILVER, u);
       presWalk = u < 0.95 ? 1 : 0;
       presPresent = dt2 > 0.95 ? Math.sin(MathUtils.clamp((dt2 - 0.95) / 1.1, 0, 1) * Math.PI) : 0;
       if (dt2 <= 1.45) {
@@ -784,6 +792,7 @@ export class CeremonyStage {
       }
       silverPose = { bow: dt2 > 1.0 && dt2 < 1.8 ? 1 : 0, cheer: dt2 >= 1.8 ? 1 : 0 };
       bronzePose = { clap: 1 };
+      presYaw = Math.PI + faceTo(presX, -1.04) * u;
       camTargetX = -0.45;
       camTargetY = 1.45;
       camDist = 4.25;
@@ -792,7 +801,7 @@ export class CeremonyStage {
       stage = 2;
       const dt3 = t - 4.4;
       const u = MathUtils.clamp(dt3 / 0.85, 0, 1);
-      presX = MathUtils.lerp(-1.04, 0, u);
+      presX = MathUtils.lerp(SIDE_SILVER, SIDE_GOLD, u);
       presZ = 0.92;
       presWalk = u < 0.95 ? 1 : 0;
       presPresent = dt3 > 0.85 ? 1 : 0;
@@ -807,6 +816,7 @@ export class CeremonyStage {
       silverPose = { clap: 1 };
       bronzePose = { clap: 1 };
       camTargetX = 0;
+      presYaw = Math.PI + faceTo(presX, 0) * u;
       camTargetY = 1.66;
       camDist = 3.75;
       camElev = 1.92;
@@ -815,9 +825,9 @@ export class CeremonyStage {
       stage = 3;
       const dt4 = t - 7.2;
       const u = MathUtils.clamp(dt4 / 1.0, 0, 1);
-      presX = MathUtils.lerp(0, -2.05, u);
+      presX = MathUtils.lerp(SIDE_GOLD, -2.05, u);
       presZ = MathUtils.lerp(0.92, 0.55, u);
-      presYaw = MathUtils.lerp(Math.PI, 0.32, u); // turn gracefully toward audience & podium to applaud
+      presYaw = MathUtils.lerp(Math.PI + faceTo(SIDE_GOLD, 0), 0.32, u); // turn gracefully toward audience & podium to applaud
       presWalk = u < 0.92 ? 1 : 0;
       presClap = u >= 0.92 ? 1 : 0;
       this.medalGold.visible = true;
@@ -857,19 +867,19 @@ export class CeremonyStage {
     // Position handheld presentation medal in Presenter's hands during Acts 1, 2, and first half of Act 3
     this.handMedal.visible = showHandMedal;
     if (showHandMedal) {
-      this.handMedal.position.set(presX, 1.32 + presPresent * 0.24, presZ - 0.28);
+      this.handMedal.position.set(presX + Math.sin(presYaw) * 0.28, 1.32 + presPresent * 0.24, presZ + Math.cos(presYaw) * 0.28);
     }
 
     // Position 3D Gold Trophy:
-    // - Rests gleaming on the Trophy Pedestal Table (x = 2.05, y = 0.89, z = 0.25) during #3 Bronze & #2 Silver!
+    // - Rests gleaming on the Trophy Pedestal Table (x = TABLE_X, y = 0.89, z = 0.25) during #3 Bronze & #2 Silver!
     // - Smoothly brought to Presenter's hands at t = 5.8s..6.6s (after Gold Medal is draped), then hoisted by Champion!
     if (t < 5.75) {
-      this.trophy.position.set(2.05, 0.89, 0.25);
+      this.trophy.position.set(TABLE_X, 0.89, 0.25);
       this.trophy.rotation.y = t * 0.8;
     } else if (t < 6.6) {
       const carryU = MathUtils.clamp((t - 5.75) / 0.55, 0, 1);
       this.trophy.position.set(
-        MathUtils.lerp(2.05, 0, carryU),
+        MathUtils.lerp(TABLE_X, 0.24, carryU),
         MathUtils.lerp(0.89, 1.50, carryU),
         MathUtils.lerp(0.25, 0.56, carryU),
       );
@@ -878,7 +888,7 @@ export class CeremonyStage {
       const liftU = MathUtils.clamp((t - 6.6) / 0.55, 0, 1);
       const bob = Math.sin(t * 3.4) * 0.02;
       this.trophy.position.set(
-        0,
+        MathUtils.lerp(0.24, 0, liftU),
         MathUtils.lerp(1.50, 0.56 + 1.72 + bob, liftU),
         MathUtils.lerp(0.56, 0.24, liftU),
       );
@@ -915,6 +925,13 @@ export class CeremonyStage {
       this.flashLight.position.set((Math.random() - 0.5) * 5, 2.2 + Math.random() * 1.2, 3.6);
     } else {
       this.flashLight.intensity = MathUtils.lerp(this.flashLight.intensity, 0, 1 - Math.exp(-dt * 18));
+    }
+
+    // Narrow (portrait phone) stage: step back and stay centred so all three medalists fit
+    const aspect = this.camera.aspect || 1.6;
+    if (aspect < 1.6) {
+      camTargetX *= 0.15;
+      camDist = Math.max(camDist, 6.7 / aspect);
     }
 
     // Smooth cinematic camera + interactive 360° drag orbit

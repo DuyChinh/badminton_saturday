@@ -40,6 +40,8 @@ const STROKES = [
 
 const isTouch = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
 const JOY_R = 54;
+// Drop the trailing keyboard hint, e.g. "(J)", on touch screens
+const stripKeys = (text) => (isTouch ? text.replace(/ \((J|K|L|Space \+ L)\)$/, '') : text);
 
 const TRAINING_STEPS = [
   {
@@ -69,7 +71,9 @@ const TRAINING_STEPS = [
     instruction: isTouch
       ? 'Đón cầu và bấm nút NHẸ để đánh nhẹ / bỏ nhỏ sát lưới'
       : 'Chờ cầu tới tầm rồi bấm K (hoặc X) để đánh nhẹ / bỏ nhỏ qua lưới',
-    hint: 'Có thể gõ nhanh A hoặc D trước khi bấm K để lái cầu sang góc trái/phải.',
+    hint: isTouch
+      ? 'Gạt nhanh sang trái hoặc phải trước khi bấm NHẸ để lái cầu sang hai góc.'
+      : 'Có thể gõ nhanh A hoặc D trước khi bấm K để lái cầu sang góc trái/phải.',
     highlight: ['soft'],
   },
   {
@@ -203,7 +207,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
       stepCooldown = 0.95;
       feedTimer = 1.05;
       audio.countdownBeep(true);
-      flashBanner(toastTitle, toastSub, 'good', 1700);
+      flashBanner(toastTitle, stripKeys(toastSub), 'good', 1700);
       const eng = engineRef.current;
       if (!eng) return;
 
@@ -567,7 +571,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
 
   if (webglError) {
     return createPortal(
-      <div className="fixed inset-0 z-[85] bg-black/95 flex items-center justify-center p-6">
+      <div className="game-skin fixed inset-0 z-[85] bg-black/95 flex items-center justify-center p-6">
         <div className="glass-card max-w-sm w-full p-6 text-center space-y-4">
           <div className="text-4xl"><GameIcon name="shuttle" /></div>
           <h3 className="text-lg font-bold text-main m-0">Không khởi tạo được đồ họa 3D</h3>
@@ -581,13 +585,13 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[85] bg-black select-none touch-none" style={{ WebkitUserSelect: 'none' }}>
+    <div className="game-skin fixed inset-0 z-[85] bg-black select-none touch-none" style={{ WebkitUserSelect: 'none' }}>
       <div ref={wrapRef} className="absolute inset-0" />
 
       {/* Top-left Training Coach Mission Card */}
-      <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-3.5 z-20 max-w-[332px] sm:max-w-[404px] pointer-events-none">
+      <div className={`absolute top-2.5 left-2.5 sm:top-3.5 sm:left-3.5 z-20 max-w-[332px] sm:max-w-[404px] pointer-events-none ${isTouch ? 'hud-tutorial-touch' : ''}`}>
         <div className="hud-tutorial-card">
-          <div className="flex items-center justify-between gap-2">
+          <div className="hud-tutorial-top flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em] text-cyan-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] animate-pulse" />
               SÂN LUYỆN TẬP TÂN THỦ
@@ -614,7 +618,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
           </div>
 
           <div className="mt-2.5 font-display text-[15px] sm:text-[17px] font-black text-white leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
-            {curStep.title}
+            {stripKeys(curStep.title)}
           </div>
           <div className="mt-1 text-xs sm:text-[13px] font-semibold text-sky-100/95 leading-snug">
             {curStep.instruction}
@@ -624,10 +628,10 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
           {curStep.id === 'move' && (
             <div className="mt-2.5 flex items-center gap-2 flex-wrap">
               {[
-                ['up', 'W', '▲'],
-                ['left', 'A', '◀'],
-                ['down', 'S', '▼'],
-                ['right', 'D', '▶'],
+                ['up', isTouch ? 'Lên' : 'W', '▲'],
+                ['left', isTouch ? 'Trái' : 'A', '◀'],
+                ['down', isTouch ? 'Xuống' : 'S', '▼'],
+                ['right', isTouch ? 'Phải' : 'D', '▶'],
               ].map(([k, keyLbl, arrow]) => (
                 <span
                   key={k}
@@ -651,7 +655,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
             </div>
           )}
 
-          <div className="mt-2.5 pt-2 border-t border-sky-300/15 text-[11.5px] font-semibold text-sky-200/85 leading-snug">
+          <div className="hud-tutorial-hint mt-2.5 pt-2 border-t border-sky-300/15 text-[11.5px] font-semibold text-sky-200/85 leading-snug">
             <GameIcon name="bulb" /> {curStep.hint}
           </div>
         </div>
@@ -728,7 +732,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
             )}
           </div>
           <div className="absolute right-4 bottom-5 z-10 hud-skill-grid">
-            {STROKES.map(([a, label, keyHint, variant]) => {
+            {STROKES.map(([a, label, , variant]) => {
               const glow = highlighted.has(a);
               return (
                 <button
@@ -739,7 +743,6 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
                   className={`hud-skill-btn ${variant} ${glow ? 'is-guide' : ''}`}
                 >
                   <span className="hud-skill-label">{label}</span>
-                  <span className="hud-key-pill">{keyHint}</span>
                 </button>
               );
             })}
@@ -793,8 +796,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
       {completed && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/72 backdrop-blur-sm p-4">
           <div
-            className="max-w-md w-full rounded-3xl border border-emerald-400/45 p-6 text-center text-white shadow-2xl"
-            style={{ background: 'linear-gradient(160deg, rgba(12,33,26,0.96), rgba(6,16,12,0.96))' }}
+            className="max-w-md w-full game-panel max-h-[94dvh] overflow-y-auto p-5 sm:p-6 text-center text-white"
           >
             <div className="text-5xl"><GameIcon name="trophy" /></div>
             <div className="mt-2 inline-block rounded-full bg-emerald-400/20 border border-emerald-400/40 px-3 py-0.5 text-[11px] font-extrabold tracking-[0.16em] text-emerald-300">
@@ -803,7 +805,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
             <h2 className="mt-3 font-display text-2xl sm:text-3xl font-black text-white">
               Sẵn sàng ra sân!
             </h2>
-            <p className="mt-2 text-sm text-emerald-100/80 leading-relaxed">
+            <p className="mt-2 text-sm text-sky-100 leading-relaxed">
               Bạn đã thành thạo đủ các kỹ thuật: <b>Di chuyển, Phông cầu, Bỏ nhỏ, Đập cầu, Nhảy đập</b> và hoàn thành <b>2 quả thực chiến</b> ({sparringScore[0]} - {sparringScore[1]}).
             </p>
             <div className="mt-5 flex flex-col sm:flex-row gap-2.5">

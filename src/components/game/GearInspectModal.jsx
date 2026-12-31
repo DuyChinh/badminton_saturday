@@ -5,6 +5,8 @@ import AthleteStage from './AthleteStage';
 import { RacketShowcaseStage } from '../../game/preview3d';
 import { lookOf } from '../../game/gearUtil';
 
+const isTouch = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+
 const ITEM_FOCUS_PRESET = {
   shirt: { zoom: 1.9, focusY: 1.24, focusZ: 0 },
   shorts: { zoom: 2.15, focusY: 0.78, focusZ: 0 },
@@ -201,7 +203,7 @@ export default function GearInspectModal({
 
   const modalNode = (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-3 sm:p-5 backdrop-blur-sm"
+      className="game-skin fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-3 sm:p-5 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
@@ -209,7 +211,7 @@ export default function GearInspectModal({
         aria-modal="true"
         aria-label={`Xem chi tiết 360° ${item.name}`}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border border-emerald-400/25 bg-[#071411] text-white shadow-2xl"
+        className="w-full max-w-4xl max-h-[92vh] overflow-y-auto game-panel text-white"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
@@ -239,14 +241,14 @@ export default function GearInspectModal({
           {/* Left: Interactive 360° 3D / HD Viewer */}
           <div className="relative p-4 border-b md:border-b-0 md:border-r border-white/10 flex flex-col gap-2.5">
             <div
-              className="relative h-[320px] sm:h-[400px] rounded-xl overflow-hidden border border-white/10"
+              className="inspect-stage relative h-[320px] sm:h-[400px] rounded-xl overflow-hidden border border-white/10"
               style={{
                 background:
-                  'radial-gradient(85% 70% at 50% 60%, rgba(16, 185, 129, 0.24), rgba(5, 16, 14, 0.92) 78%)',
+                  'radial-gradient(85% 70% at 50% 60%, rgba(56, 189, 248, 0.55), rgba(6, 30, 88, 0.95) 78%)',
               }}
             >
               {/* Mode switcher (3D 360° vs HD 2048px) */}
-              <div className="absolute top-2.5 left-2.5 z-10 inline-flex rounded-full bg-black/60 p-0.5 border border-white/15 backdrop-blur">
+              <div className="absolute top-2.5 left-2.5 z-10 inline-flex rounded-full bg-[#051F5C]/85 p-0.5 border border-white/15 backdrop-blur">
                 <button
                   type="button"
                   onClick={() => {
@@ -254,7 +256,7 @@ export default function GearInspectModal({
                     setLiveZoom(item.type === 'racket' ? 1.0 : basePreset.zoom);
                   }}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition-colors cursor-pointer ${
-                    viewMode === '3d' ? 'bg-emerald-400 text-[#04231A]' : 'text-white/75 hover:text-white'
+                    viewMode === '3d' ? 'bg-amber-300 text-[#2A1402]' : 'text-white/75 hover:text-white'
                   }`}
                 >
                   3D 360°
@@ -263,7 +265,7 @@ export default function GearInspectModal({
                   type="button"
                   onClick={() => setViewMode('hd')}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition-colors cursor-pointer ${
-                    viewMode === 'hd' ? 'bg-emerald-400 text-[#04231A]' : 'text-white/75 hover:text-white'
+                    viewMode === 'hd' ? 'bg-amber-300 text-[#2A1402]' : 'text-white/75 hover:text-white'
                   }`}
                 >
                   Ảnh HD
@@ -316,7 +318,7 @@ export default function GearInspectModal({
                   <AthleteStage
                     looks={previewLooks}
                     names={[playerName || 'Bạn']}
-                    colors={['#10B981']}
+                    colors={['#22D3EE']}
                     pose={pose}
                     view={athleteView}
                     onZoomChange={(z) => setLiveZoom(z)}
@@ -348,12 +350,12 @@ export default function GearInspectModal({
 
               {/* Bottom interaction hint */}
               <div className="pointer-events-none absolute bottom-2 inset-x-0 flex justify-center">
-                <span className="rounded-full bg-black/55 border border-white/10 px-3 py-0.5 text-[11px] font-semibold text-white/75 backdrop-blur">
+                <span className="rounded-full bg-[#051F5C]/80 border border-sky-300/40 px-3 py-0.5 text-[11px] font-semibold text-white/75 backdrop-blur">
                   {viewMode === '3d'
-                    ? 'Kéo để xoay 360° · Cuộn chuột để phóng to'
+                    ? `Kéo để xoay 360° · ${isTouch ? 'Bấm + / −' : 'Cuộn chuột'} để phóng to`
                     : hdZoom > 1.08
-                      ? 'Kéo để di chuyển ảnh · Cuộn chuột để zoom'
-                      : 'Kéo để nghiêng góc nhìn · Cuộn chuột để phóng to HD'}
+                      ? `Kéo để di chuyển ảnh · ${isTouch ? 'Bấm + / −' : 'Cuộn chuột'} để zoom`
+                      : `Kéo để nghiêng góc nhìn · ${isTouch ? 'Bấm + / −' : 'Cuộn chuột'} để phóng to`}
                 </span>
               </div>
             </div>
@@ -366,7 +368,7 @@ export default function GearInspectModal({
                   onClick={() => setAutoSpin((s) => !s)}
                   className={`rounded-lg px-3 py-1.5 text-xs font-bold border cursor-pointer transition-colors ${
                     autoSpin
-                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                      ? 'bg-amber-300 text-[#2A1402] border-amber-200'
                       : 'bg-white/5 text-white/70 border-white/15 hover:text-white'
                   }`}
                 >
@@ -392,7 +394,7 @@ export default function GearInspectModal({
                       onClick={() => setPose(p.id)}
                       className={`rounded-lg px-2.5 py-1 text-[11px] font-bold border cursor-pointer transition-colors ${
                         pose === p.id
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                          ? 'bg-amber-300 text-[#2A1402] border-amber-200'
                           : 'bg-white/5 text-white/70 border-white/15 hover:text-white'
                       }`}
                     >
@@ -414,21 +416,21 @@ export default function GearInspectModal({
           {/* Right: Specs, Stats & Buy/Equip */}
           <div className="p-5 flex flex-col gap-4">
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-white/50">Giá bán</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-sky-100/80">Giá bán</div>
               <div className={`mt-0.5 text-2xl font-display font-black ${free ? 'text-emerald-300' : 'text-amber-300'}`}>
                 {free ? 'Miễn phí' : `${Number(item.price || 0).toLocaleString('vi-VN')} xu`}
               </div>
             </div>
 
             {rows.length > 0 && (
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
-                <div className="text-[10.5px] font-extrabold uppercase tracking-[0.16em] text-emerald-300 mb-2">
+              <div className="rounded-xl border border-white/10 bg-[#051F5C]/60 p-3.5">
+                <div className="text-[10.5px] font-extrabold uppercase tracking-[0.16em] text-amber-300 mb-2">
                   Thông số kỹ thuật
                 </div>
                 <dl className="space-y-1.5 text-xs">
                   {rows.map(([k, label]) => (
                     <div key={k} className="flex items-baseline justify-between gap-3 border-b border-dashed border-white/10 pb-1.5 last:border-b-0 last:pb-0">
-                      <dt className="text-white/60">{label}</dt>
+                      <dt className="text-sky-100/85">{label}</dt>
                       <dd className="font-bold text-right text-white">{item.specs?.[k] || '—'}</dd>
                     </div>
                   ))}
@@ -438,7 +440,7 @@ export default function GearInspectModal({
 
             {bars.length > 0 && (
               <div className="space-y-2.5">
-                <div className="text-[10.5px] font-extrabold uppercase tracking-[0.16em] text-white/60">
+                <div className="text-[10.5px] font-extrabold uppercase tracking-[0.16em] text-sky-100/85">
                   Chỉ số cộng thêm
                 </div>
                 {bars.map((k) => {
