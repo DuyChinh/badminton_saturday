@@ -666,7 +666,8 @@ function getBackNamePrintTexture({ name = '', shirtColor = '#F8FAFC', accentColo
   // Bold Player Name across upper shoulder blades
   let size = 70;
   g.font = `900 ${size}px ${FONT}`;
-  while (g.measureText(label).width > W - 40 && size > 28) {
+  // Keep clear of the shoulder blades: letters printed on that curve look bent
+  while (g.measureText(label).width > W - 212 && size > 28) {
     size -= 2;
     g.font = `900 ${size}px ${FONT}`;
   }
@@ -1918,7 +1919,7 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = nul
     shoeAsset.listeners.add(onShoeReady);
   }
 
-  material.customProgramCacheKey = () => 'athlete-vip-planar-v18';
+  material.customProgramCacheKey = () => 'athlete-vip-planar-v22';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -2039,8 +2040,11 @@ if (uHasVipJersey > 0.5 || uHasShortsHem > 0.5 || uHasFlag > 0.5 || uHasBackName
   float ax = abs(vBindPos.x);
 
   if (uHasVipJersey > 0.5) {
-    float torsoW = step(0.5, vipMask.r);
-    float sleeveW = step(0.5, vipMask.g);
+    // Torso and sleeves come from the body position: the mask texture has pinholes along UV seams and
+    // on tan artwork, which let specks of the original shirt through. Only the collar rim needs the mask.
+    float clothTop = vBindPos.z < -0.005 ? 0.345 : min(0.336, 0.292 + ax * 0.45);
+    float torsoW = ax <= 0.108 && vBindPos.y >= 0.015 && vBindPos.y <= clothTop ? 1.0 : step(0.5, vipMask.r);
+    float sleeveW = ax > 0.108 && vBindPos.y <= 0.336 ? 1.0 : step(0.5, vipMask.g);
     // Hard neck/throat & lower-arm spatial guards so skin is 100% crisp with zero bleed
     float sleeveCutoffY = 0.188 + max(0.0, ax - 0.108) * 0.38;
     if (
@@ -2113,7 +2117,7 @@ if (uHasVipJersey > 0.5 || uHasShortsHem > 0.5 || uHasFlag > 0.5 || uHasBackName
 
   // Sublimated national flag printed flush into the jersey fabric on FRONT LEFT UPPER CHEST
   // Aligned horizontally at the exact same upper-chest height as the right-chest brand logo!
-  if (uHasFlag > 0.5 && vBindPos.z > 0.015 && vipMask.r > 0.5) {
+  if (uHasFlag > 0.5 && vBindPos.z > 0.015) {
     float fU = (vBindPos.x - 0.045) / 0.038;
     float fV = (vBindPos.y - 0.257) / 0.025;
     if (fU >= 0.0 && fU <= 1.0 && fV >= 0.0 && fV <= 1.0) {
@@ -2131,7 +2135,7 @@ if (uHasVipJersey > 0.5 || uHasShortsHem > 0.5 || uHasFlag > 0.5 || uHasBackName
   }
 
   // Sublimated player name & jersey number printed flush into the BACK UPPER TORSO (zero floating mesh box!)
-  if (uHasBackName > 0.5 && vBindPos.z < -0.015 && vipMask.r > 0.5) {
+  if (uHasBackName > 0.5 && vBindPos.z < -0.015) {
     float bU = (0.088 - vBindPos.x) / 0.176;
     float bV = (vBindPos.y - 0.135) / 0.150;
     if (bU >= 0.0 && bU <= 1.0 && bV >= 0.0 && bV <= 1.0) {

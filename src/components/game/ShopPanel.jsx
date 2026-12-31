@@ -1,5 +1,5 @@
 import GameIcon from './GameIcon';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import AthleteStage from './AthleteStage';
 import GearInspectModal from './GearInspectModal';
@@ -1319,7 +1319,16 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
     setLiveZoom(next);
   };
   // try-on: hovering a card previews it on the figure; tapping pins it (touch has no hover)
-  const [hover, setHover] = useState(null);
+  const [hover, setHoverNow] = useState(null);
+  // Short delay: moving the mouse across other cards (or the gaps between them) must not flash
+  // those shirts, or the equipped one, before the card the player stops on
+  const hoverTimer = useRef(0);
+  const setHover = (it, wait = 0) => {
+    clearTimeout(hoverTimer.current);
+    if (wait) hoverTimer.current = setTimeout(() => setHoverNow(it), wait);
+    else setHoverNow(it);
+  };
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
   const [pinned, setPinned] = useState({});
 
   const items = useMemo(() => shop?.items || [], [shop]);
@@ -1355,8 +1364,9 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
   const worn = { ...equipped, ...pinned, ...(hover ? { [hover.type]: hover.id } : {}) };
   const looks = useMemo(() => [lookOf(worn, catalogMap)], [worn.racket, worn.shoes, worn.shirt, worn.shorts, catalogMap]); // eslint-disable-line react-hooks/exhaustive-deps
   const tryingOn = SLOTS.filter((s) => worn[s] !== equipped[s]);
-  const tryItem = (it, pin) =>
-    pin
+  const tryItem = (it, pin) => {
+    if (pin) setHover(it); // a click shows the item at once
+    return pin
       ? setPinned((p) => {
           if (p[it.type] === it.id) {
             const next = { ...p };
@@ -1365,7 +1375,8 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
           }
           return { ...p, [it.type]: it.id };
         })
-      : setHover(it);
+      : setHover(it, 140);
+  };
   const resetTry = () => {
     setPinned({});
     setHover(null);
@@ -1581,7 +1592,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
                   onEquip={equip}
                   onNeedPlayer={onNeedPlayer}
                   onTry={tryItem}
-                  onTryEnd={() => setHover(null)}
+                  onTryEnd={() => setHover(null, 220)}
                   onInspect={(item) => setInspectItem(item)}
                   trying={pinned[it.type] === it.id}
                 />

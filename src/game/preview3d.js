@@ -136,6 +136,7 @@ export class PreviewStage {
     }
 
     this.slots = [];
+    this.retired = [];
     this.pose = 'ready';
     this.clock = 0;
     this.yaw = 0;
@@ -344,9 +345,10 @@ export class PreviewStage {
   }
 
   buildFigures(kits, names, colors) {
+    // Freed after the next render, so the new figure can reuse the compiled shaders
     this.slots.forEach((a) => {
       this.scene.remove(a.holder);
-      a.dispose();
+      this.retired.push(a);
     });
     this.slots = [];
     for (let i = 0; i < this.count; i++) {
@@ -457,9 +459,16 @@ export class PreviewStage {
     const sway = this.count === 1 ? Math.sin(this.clock * 0.6) * (this.arena ? 0.2 : this.zoom > 1.25 ? 0.06 : 0.35) : Math.sin(this.clock * 0.8) * 0.06;
     this.slots.forEach((a, i) => {
       a.holder.rotation.y = (a.baseYaw || 0) + sway * (i === 1 ? -1 : 1) + this.dragYaw;
-      stagePose(a, this.clock + i * 0.9, dt, this.pose);
+      // A new figure starts in the pose itself instead of swinging into it from the rest pose
+      const posed = a.posed;
+      a.posed = Boolean(a.model);
+      stagePose(a, this.clock + i * 0.9, posed ? dt : 1, this.pose);
     });
     this.renderer.render(this.scene, this.camera);
+    if (this.retired.length && this.slots.every((a) => a.model)) {
+      this.retired.forEach((a) => a.dispose());
+      this.retired = [];
+    }
   }
 
   dispose() {
@@ -468,7 +477,7 @@ export class PreviewStage {
     if (this._onWheel) this.canvas.removeEventListener('wheel', this._onWheel);
     this.io.disconnect();
     this.ro.disconnect();
-    this.slots.forEach((a) => a.dispose());
+    [...this.slots, ...this.retired].forEach((a) => a.dispose());
     this.arenaDisposables.forEach((d) => d.dispose?.());
     this.arenaDisposables = [];
     this.renderer.dispose();
