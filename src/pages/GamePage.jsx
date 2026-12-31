@@ -1229,7 +1229,7 @@ export default function GamePage() {
             <svg className="w-4 h-4 shrink-0 text-cyan-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
             </svg>
-            <span className="hidden sm:inline tracking-wider">CLB</span>
+            <span className="hub-clb-text hidden sm:inline tracking-wider">CLB</span>
           </Link>
 
           {hasPlayer ? (
@@ -1317,7 +1317,7 @@ export default function GamePage() {
           <button
             type="button"
             onClick={() => startTraining()}
-            className="hub-pill hub-pill-blue h-10 sm:h-11 px-2.5 sm:px-3.5 text-xs font-black text-sky-50 cursor-pointer"
+            className="hub-cap-btn hub-pill hub-pill-blue h-10 sm:h-11 px-2.5 sm:px-3.5 text-xs font-black text-sky-50 cursor-pointer"
             title="Vào sân luyện tập kỹ thuật 3D cùng HLV"
           >
             <span className="text-sm leading-none shrink-0"><GameIcon name="cap" /></span>

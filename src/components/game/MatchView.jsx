@@ -1373,7 +1373,7 @@ export default function MatchView({
       </div>
 
       {/* Top-right controls */}
-      <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-20 flex flex-col sm:flex-row gap-1.5">
+      <div className="match-tools absolute top-2 right-2 sm:top-3 sm:right-3 z-20 flex flex-col sm:flex-row gap-1.5">
         {mode === 'bot' && (
           <button
             onClick={() => setAssist((a) => !a)}
@@ -1446,7 +1446,7 @@ export default function MatchView({
 
       {/* Emotes (players + spectators cheer bar) */}
       {isOnline && !result && (
-        <div className="absolute top-[260px] sm:top-14 right-2 sm:right-3 z-10 flex flex-col gap-1">
+        <div className="match-emotes absolute top-[260px] sm:top-14 right-2 sm:right-3 z-10 flex flex-col gap-1">
           {EMOTES.map((e) => (
             <button
               key={e}
@@ -1669,7 +1669,7 @@ export default function MatchView({
             className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border-2 border-sky-300/70 bg-gradient-to-b from-[#1550B4] to-[#082A6B] text-white shadow-2xl animate-scale-up"
           >
             <div className="flex items-center justify-between px-5 pt-4 pb-2">
-              <div className="font-display text-xl font-extrabold text-emerald-300">Cách chơi & Hướng dẫn</div>
+              <div className="font-display text-xl font-extrabold text-amber-300">Cách chơi & Hướng dẫn</div>
               <button onClick={() => setShowGuide(false)} className="game-btn" title="Đóng (Esc)">
                 ✕
               </button>

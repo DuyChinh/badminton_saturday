@@ -217,7 +217,7 @@ export default function GearInspectModal({
         <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <BrandMark brand={item.brand} size={20} />
-            <h3 className="font-display text-lg font-extrabold truncate">{item.name}</h3>
+            <h3 className="inspect-name font-display text-lg font-extrabold truncate">{item.name}</h3>
             {state === 'equipped' && (
               <span className="shop-tag shop-tag-on">{item.type === 'shirt' ? 'Áo chính' : 'Đang dùng'}</span>
             )}
@@ -230,14 +230,14 @@ export default function GearInspectModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="h-8 w-8 rounded-lg border border-white/15 bg-white/5 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer flex items-center justify-center font-bold"
+            className="h-9 w-9 shrink-0 rounded-lg border border-white/15 bg-white/5 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer flex items-center justify-center font-bold"
           >
             <GameIcon name="close" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="grid md:grid-cols-[1.25fr_0.95fr]">
+        <div className="inspect-body grid md:grid-cols-[1.25fr_0.95fr]">
           {/* Left: Interactive 360° 3D / HD Viewer */}
           <div className="relative p-4 border-b md:border-b-0 md:border-r border-white/10 flex flex-col gap-2.5">
             <div

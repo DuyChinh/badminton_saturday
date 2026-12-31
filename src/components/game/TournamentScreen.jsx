@@ -168,7 +168,7 @@ function GroupStandingsTable({ title, group, highlightTop = 2, isDoubles = false
         <span className="text-[11px] font-extrabold text-emerald-300 shrink-0">Top {highlightTop} vào Bán kết</span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-xs border-collapse">
+        <table className="tmh-table w-full text-xs border-collapse">
           <thead>
             <tr className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-sky-100/75 bg-white/[0.04] border-b border-white/10">
               <th className="py-2.5 pl-4 pr-2 text-left w-10">#</th>
@@ -492,7 +492,7 @@ export default function TournamentScreen({
                       <button
                         type="button"
                         onClick={() => onPreviewAwards(t)}
-                        className="text-amber-300 hover:text-amber-200 font-extrabold underline underline-offset-2 cursor-pointer transition-colors"
+                        className="tmh-link text-amber-300 hover:text-amber-200 font-extrabold underline underline-offset-2 cursor-pointer transition-colors"
                       >
                         <GameIcon name="trophy" /> Xem thử lễ trao giải
                       </button>
@@ -500,7 +500,7 @@ export default function TournamentScreen({
                     <button
                       type="button"
                       onClick={() => onResetTournamentRun?.(t.id)}
-                      className="text-rose-300 hover:text-rose-200 font-bold underline underline-offset-2 cursor-pointer transition-colors"
+                      className="tmh-link text-rose-300 hover:text-rose-200 font-bold underline underline-offset-2 cursor-pointer transition-colors"
                     >
                       Làm mới giải
                     </button>
@@ -781,7 +781,7 @@ export default function TournamentScreen({
                         e.stopPropagation();
                         setInfoOpenId(showInfo ? null : t.id);
                       }}
-                      className="w-6 h-6 rounded-md bg-sky-500 hover:bg-sky-400 text-white font-black text-xs flex items-center justify-center shadow border border-white/40 cursor-pointer shrink-0"
+                      className="tp-info-btn w-6 h-6 rounded-md bg-sky-500 hover:bg-sky-400 text-white font-black text-xs flex items-center justify-center shadow border border-white/40 cursor-pointer shrink-0"
                       title="Xem danh sách tuyển thủ & thể thức giải"
                     >
                       i
@@ -810,7 +810,7 @@ export default function TournamentScreen({
                 {/* INFO OVERLAY */}
                 {showInfo && (
                   <div
-                    className="absolute inset-0 z-20 rounded-[18px] bg-[#0A3180]/95 backdrop-blur-md p-4 flex flex-col justify-between text-left"
+                    className="tp-overlay absolute inset-0 z-20 overflow-y-auto rounded-[18px] bg-[#0A3180]/95 backdrop-blur-md p-4 flex flex-col justify-between text-left"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div>
@@ -853,7 +853,7 @@ export default function TournamentScreen({
                     <button
                       type="button"
                       onClick={() => setInfoOpenId(null)}
-                      className="w-full rounded-xl bg-white/10 hover:bg-white/20 py-2 text-xs font-extrabold text-white cursor-pointer"
+                      className="tp-overlay-close w-full rounded-xl bg-white/10 hover:bg-white/20 py-2 text-xs font-extrabold text-white cursor-pointer"
                     >
                       Đóng thông tin
                     </button>
@@ -893,7 +893,7 @@ export default function TournamentScreen({
                 setInfoOpenId(null);
                 setActiveIdx(idx);
               }}
-              className={`h-2.5 rounded-full transition-all cursor-pointer border ${
+              className={`tour-dot h-2.5 rounded-full transition-all cursor-pointer border ${
                 idx === activeIdx
                   ? 'w-9 bg-amber-400 border-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.75)]'
                   : run

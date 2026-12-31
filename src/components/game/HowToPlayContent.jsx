@@ -19,14 +19,14 @@ export default function HowToPlayContent({
     ? 'rounded-xl border border-white/10 bg-white/5 p-3'
     : 'rounded-xl border border-border-color bg-surface p-3.5';
   const highlightCardCls = dark
-    ? 'rounded-xl border border-emerald-400/35 bg-emerald-400/10 p-3'
+    ? 'rounded-xl border border-amber-300/45 bg-amber-300/10 p-3'
     : 'rounded-xl border border-primary/35 bg-primary/10 p-3.5';
   const kbdCls = dark
     ? 'inline-block px-1.5 py-0.5 rounded bg-white/15 border border-white/15 font-mono text-[11px] font-bold text-white'
     : 'inline-block px-1.5 py-0.5 rounded bg-card border border-border-color font-mono text-[11px] font-bold text-main';
 
   const controls = [
-    ['Di chuyển', isTouch ? 'Kéo nửa trái màn hình' : 'W A S D / ↑ ← ↓ →', dark ? 'text-emerald-300' : 'text-primary'],
+    ['Di chuyển', isTouch ? 'Kéo nửa trái màn hình' : 'W A S D / ↑ ← ↓ →', dark ? 'text-amber-300' : 'text-primary'],
     ['Phông cầu', isTouch ? 'Nút PHÔNG' : 'J / Z', 'text-sky-300'],
     ['Đánh nhẹ, bỏ nhỏ', isTouch ? 'Nút NHẸ' : 'K / X', 'text-fuchsia-200'],
     ['Đập cầu (Smash)', isTouch ? 'Nút ĐẬP' : 'L', 'text-orange-300'],
@@ -57,7 +57,7 @@ export default function HowToPlayContent({
 
       {/* 2. Directional aiming (Tap-to-Aim + Swing Aim) */}
       <div className={highlightCardCls}>
-        <div className={`font-bold mb-1.5 ${dark ? 'text-emerald-300' : 'text-primary'}`}>
+        <div className={`font-bold mb-1.5 ${dark ? 'text-amber-300' : 'text-primary'}`}>
           <GameIcon name="target" /> Chỉnh hướng cầu (không cần giữ phím!)
         </div>
         <ul className="space-y-1.5 list-disc pl-5 leading-relaxed">

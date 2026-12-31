@@ -25,7 +25,7 @@ export function TierBadge({ rating, small }) {
 }
 
 function GuestChip() {
-  return <span className="ml-1.5 rounded border border-border-color bg-surface px-1 text-[10px] font-bold text-muted align-middle">Khách</span>;
+  return <span className="ml-1.5 inline-block whitespace-nowrap rounded border border-border-color bg-surface px-1 text-[10px] font-bold text-muted align-middle">Khách</span>;
 }
 
 const MEDALS = ['#E8C14A', '#C4CCD4', '#D08B57'];
