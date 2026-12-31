@@ -592,7 +592,7 @@ export default function TournamentScreen({
             </div>
 
             {/* Live Group A & Group B Standings directly visible inside the main Tournament screen */}
-            <div className="lg:col-span-2 grid md:grid-cols-2 gap-4">
+            <div className="tmh-standings-grid lg:col-span-2 grid md:grid-cols-2 gap-4">
               <GroupStandingsTable title="Bảng A (Bảng đấu của bạn)" group={run.groupA} highlightTop={2} isDoubles={isDoubles} />
               <GroupStandingsTable title="Bảng B (Bảng đấu còn lại)" group={run.groupB} highlightTop={2} isDoubles={isDoubles} />
             </div>
@@ -601,7 +601,7 @@ export default function TournamentScreen({
 
         {/* TAB 2: OFFICIAL GROUP STANDINGS (BẢNG A & BẢNG B) */}
         {hubTab === 'standings' && run && (
-          <div className="grid md:grid-cols-2 gap-4">
+          <div className="tmh-standings-grid grid md:grid-cols-2 gap-4">
             <GroupStandingsTable title="Bảng A (Bảng đấu của bạn)" group={run.groupA} highlightTop={2} isDoubles={isDoubles} />
             <GroupStandingsTable title="Bảng B (Bảng đấu còn lại)" group={run.groupB} highlightTop={2} isDoubles={isDoubles} />
           </div>

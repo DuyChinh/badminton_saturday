@@ -1557,7 +1557,7 @@ export default function GamePage() {
       {/* Subtle 360° drag-to-rotate hint */}
       {!searching && !room && (
         <div className="hub-rotate-hint">
-          <span>Rê chuột để xoay nhân vật 360°</span>
+          <span>Kéo để xoay nhân vật 360°</span>
         </div>
       )}
 
@@ -1635,7 +1635,7 @@ export default function GamePage() {
               <span className="hub-slot-tour font-display text-xs sm:text-sm font-black text-white truncate max-w-full">
                 {currentTour.name}
               </span>
-              <span className="text-[10px] text-amber-200 font-bold hidden lg:inline truncate">
+              <span className="hub-slot-sub text-[10px] text-amber-200 font-bold hidden lg:inline truncate">
                 {FORMAT_SHORT[format]} · +{currentBot.points}đ{currentBotCoins != null ? ` · +${currentBotCoins} xu` : ''}
               </span>
             </span>

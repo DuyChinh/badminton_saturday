@@ -1532,7 +1532,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
           ) : (
             <p className="shop-fitting-hint">
               <span className="shop-fitting-hint-ico" aria-hidden="true">i</span>
-              <span>Rê chuột hoặc chạm vào món đồ để mặc thử. Kéo ngang để xoay nhân vật.</span>
+              <span>Chạm hoặc di chuột vào món đồ để mặc thử. Kéo ngang để xoay nhân vật.</span>
             </p>
           )}
         </aside>
@@ -1590,7 +1590,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
           )}
 
           <p className="mt-1 text-[11px] leading-relaxed text-sky-100/70">
-            Di chuột hoặc chạm vào món đồ để xem thông số. Thông số tham khảo. Chỉ số đồ có tác dụng khi đấu máy và đấu giao hữu, không
+            Chạm hoặc di chuột vào món đồ để xem thông số. Thông số tham khảo. Chỉ số đồ có tác dụng khi đấu máy và đấu giao hữu, không
             áp dụng cho trận xếp hạng.
           </p>
         </div>

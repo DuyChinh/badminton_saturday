@@ -5640,22 +5640,6 @@ body {
   .tour-bottom-dock { flex-wrap: nowrap; justify-content: space-between; padding: 0 4px 4px; }
   .tour-play-cta { width: auto; min-width: 230px; padding: 5px 22px; }
 
-  .award-panel { display: grid; grid-template-columns: minmax(0, 1fr) 312px; grid-template-rows: auto auto minmax(0, 1fr); height: calc(100dvh - 16px); max-height: none; max-width: 860px; }
-  .award-root { padding: 8px; }
-  .award-hint { display: none; }
-  .award-names { grid-template-columns: minmax(0, 1fr); gap: 5px; }
-  .award-names > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; }
-  .award-names > div > * { margin: 0; white-space: nowrap; }
-  .award-rewards > div { padding: 6px 3px; }
-  .award-rewards > div > :last-child { font-size: 15px; white-space: nowrap; }
-  .award-rewards img { width: 20px; height: 20px; margin: -2px 0; }
-  .award-panel > .award-head { grid-column: 1 / -1; padding: 6px 14px; }
-  .award-panel > .award-steps { grid-column: 1; padding: 5px 8px; flex-wrap: nowrap; white-space: nowrap; }
-  .award-panel > .award-stage { grid-column: 1; height: 100%; min-height: 0; }
-  .award-panel > .award-body { grid-column: 2; grid-row: 2 / 4; padding: 10px 12px; overflow-y: auto; }
-  .award-panel > .award-body > * + * { margin-top: 9px; }
-  .award-cta { padding: 9px 10px; font-size: 13px; }
-
   .inspect-stage { height: 236px; }
   .shop-layout { grid-template-columns: 252px minmax(0, 1fr); align-items: start; gap: 12px; }
   .shop-layout .shop-fitting { position: sticky; top: 8px; padding: 9px; }
@@ -5786,4 +5770,102 @@ body {
   .vs-label { font-size: 8.5px; letter-spacing: 0; }
   .vs-ready-btn { padding: 7px 10px; font-size: 11.5px; }
   .vs-opp-ready { padding: 6px 8px; font-size: 9.5px; }
+}
+
+/* ----- Tablets ----- */
+/* Award ceremony: stage beside the results on any short sideways screen */
+@media (max-height: 700px) and (orientation: landscape) {
+  .award-panel { display: grid; grid-template-columns: minmax(0, 1fr) 312px; grid-template-rows: auto auto minmax(0, 1fr); height: calc(100dvh - 16px); max-height: none; max-width: 860px; }
+  .award-root { padding: 8px; }
+  .award-hint { display: none; }
+  .award-names { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .award-names > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; }
+  .award-names > div > * { margin: 0; white-space: nowrap; }
+  .award-rewards > div { padding: 6px 3px; }
+  .award-rewards > div > :last-child { font-size: 15px; white-space: nowrap; }
+  .award-rewards img { width: 20px; height: 20px; margin: -2px 0; }
+  .award-panel > .award-head { grid-column: 1 / -1; padding: 6px 14px; }
+  .award-panel > .award-steps { grid-column: 1; padding: 5px 8px; flex-wrap: nowrap; white-space: nowrap; }
+  .award-panel > .award-stage { grid-column: 1; height: 100%; min-height: 0; }
+  .award-panel > .award-body { grid-column: 2; grid-row: 2 / 4; padding: 10px 12px; overflow-y: auto; }
+  .award-panel > .award-body > * + * { margin-top: 9px; }
+  .award-cta { padding: 9px 10px; font-size: 13px; }
+}
+@media (min-height: 701px) and (max-height: 860px) and (orientation: landscape) {
+  .award-stage { height: calc(100dvh - 440px); }
+}
+@media (max-width: 1023px) {
+  .arcade-header-title { white-space: normal; line-height: 1.18; }
+}
+@media (max-width: 1279px) { .hub-slot-sub { white-space: normal; line-height: 1.2; } }
+
+/* Upright tablets */
+@media (min-width: 768px) and (max-width: 1023px) and (orientation: portrait) {
+  .hub-bottom { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; gap: 12px; padding-bottom: 26px; }
+  .hub-slots { grid-column: 1 / -1; grid-row: 1; }
+  .hub-btn-shop { grid-column: 1; grid-row: 2; padding: 16px; }
+  .hub-btn-play { grid-column: 2; grid-row: 2; padding: 14px; }
+  .hub-play-burst { display: none; }
+  .hub-play-inline-icon { display: inline-block; }
+  .hub-side-rail { top: 45%; }
+  .hub-clb-text, .hub-topbar .hub-plus-dot { display: none; }
+  .hub-topbar .hub-pill-gold:has(.hub-plus-dot), .hub-topbar .hub-pill-cyan { padding-right: 14px; }
+
+  .res-root { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 12px; padding: 24px 24px 5vh; }
+  .res-stage { width: 100%; height: 100%; }
+  .res-panel { width: min(600px, 100%); max-height: 62vh; }
+
+  .tour-carousel-track { height: 640px; max-height: calc(100dvh - 270px); }
+  .tour-poster { zoom: 1.35; }
+}
+@media (min-width: 560px) and (max-width: 767px) and (min-height: 880px) and (orientation: portrait) {
+  .tour-carousel-track { height: 580px; }
+  .tour-poster { zoom: 1.22; }
+}
+@media (min-width: 768px) and (max-width: 1023px) and (orientation: portrait) {
+  .tmh-standings-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Sideways tablets: side cards stay clear of the players */
+@media (min-height: 521px) and (max-width: 1100px) and (orientation: landscape) {
+  .vs-side { width: 23vw; }
+  .vs-player-card { padding: 9px 10px; }
+  .vs-kit-panel { padding: 8px 9px; }
+  .vs-kit-title { letter-spacing: 0.02em; font-size: 10px; }
+  .vs-kit-rand > span { display: none; }
+  .vs-name { font-size: 13px; }
+}
+@media (pointer: coarse) and (min-width: 768px) and (min-height: 521px) {
+  .hud-tutorial-touch .hud-tutorial-hint { display: none; }
+  .hud-tutorial-touch { max-width: 272px; }
+  .hud-tutorial-touch .hud-tutorial-card > :nth-child(4) { gap: 4px; flex-wrap: nowrap; }
+  .hud-tutorial-touch .hud-tutorial-card > :nth-child(5) { gap: 4px; flex-wrap: nowrap; }
+  .hud-tutorial-touch .hud-tutorial-keycap { min-width: 0; padding: 4px 5px; font-size: 10.5px; gap: 2px; white-space: nowrap; }
+}
+
+/* Small sideways tablets (about 960x600) */
+@media (min-height: 521px) and (max-height: 700px) and (max-width: 1180px) and (orientation: landscape) {
+  .hub-side-rail { top: 45%; gap: 9px; }
+  .hub-side-tile { width: 74px; padding: 5px 4px; border-radius: 14px; gap: 1px; }
+  .hub-side-icon { width: 38px; height: 38px; }
+  .hub-side-tile-label { font-size: 9.5px; letter-spacing: 0; }
+  .hub-jersey-card { padding: 5px; border-radius: 14px; gap: 3px; }
+  .hub-play-burst, .hub-rotate-hint { display: none; }
+  .hub-play-inline-icon { display: inline-block; }
+
+  .tour-arcade-root { gap: 6px; }
+  .tour-carousel-stage { min-height: 0; padding: 0; }
+  .tour-carousel-track { height: 356px; min-height: 0; }
+  .tour-poster { width: 300px; height: 350px; }
+  .tour-poster.is-center { transform: none; }
+  .tour-poster .tp-crest > svg { width: 128px; }
+  .tour-caption { gap: 6px; margin-top: 0; }
+  .tour-bottom-dock { padding: 2px 4px 8px; }
+  .tp-overlay { padding: 12px 14px; }
+  .tp-overlay p { display: none; }
+}
+@media (min-height: 521px) and (max-width: 1023px) and (orientation: landscape) {
+  .shop-layout { grid-template-columns: 270px minmax(0, 1fr); align-items: start; gap: 12px; }
+  .shop-layout .shop-fitting { position: sticky; top: 8px; padding: 10px; }
+  .shop-layout .shop-cat-ico, .shop-layout .shop-fitting-list, .shop-layout .shop-fitting-hint { display: none; }
 }
