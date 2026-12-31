@@ -460,7 +460,7 @@ export default function MatchHistoryScreen({
             return (
               <article
                 key={m.id}
-                className="relative rounded-xl overflow-hidden backdrop-blur-md transition-all hover:brightness-110 shadow-[0_8px_24px_rgba(0,0,0,0.34)]"
+                className="mh-card relative rounded-xl overflow-hidden backdrop-blur-md transition-all hover:brightness-110 shadow-[0_8px_24px_rgba(0,0,0,0.34)]"
                 style={{
                   background: cardBg,
                   border: `1px solid ${cardBorder}`,

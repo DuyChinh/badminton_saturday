@@ -385,7 +385,7 @@ export default function GearInspectModal({
             )}
 
             {viewMode === '3d' && item.type !== 'racket' && (
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="inspect-poses flex flex-wrap items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1">
                   {POSE_OPTIONS.map((p) => (
                     <button

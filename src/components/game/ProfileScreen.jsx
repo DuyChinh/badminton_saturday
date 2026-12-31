@@ -267,7 +267,7 @@ export default function ProfileScreen({
                   <div className="text-2xl leading-none drop-shadow">
                     {st.unlocked ? t.flag : <GameIcon name="lock" />}
                   </div>
-                  <div className={`text-[11.5px] font-extrabold mt-2 leading-tight line-clamp-1 ${st.unlocked ? 'text-white' : 'text-sky-100/75'}`}>
+                  <div className={`text-[11.5px] font-extrabold mt-2 leading-tight line-clamp-2 min-[769px]:line-clamp-1 ${st.unlocked ? 'text-white' : 'text-sky-100/75'}`}>
                     {t.name}
                   </div>
                   <div className="mt-1 text-[11px] font-mono font-extrabold tabular-nums">

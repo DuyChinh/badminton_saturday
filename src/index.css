@@ -5665,13 +5665,15 @@ body {
 /* ----- Small phones (360-390px wide, or under ~400px tall when sideways) ----- */
 .tour-carousel-stage:has(.tp-overlay) .tour-arrow { display: none; }
 
+@media (max-width: 1023px) { .mh-card .truncate, .hub-slot-tour { white-space: normal; } }
+
 /* Fingers need bigger targets than a mouse pointer */
 @media (pointer: coarse) {
   .shop-zoom-btn { width: 34px; height: 34px; font-size: 17px; }
   .shop-zoom-readout { height: 26px; }
   .shop-zoom-controls { flex-direction: column-reverse; border-radius: 19px; }
   .shop-inspect-btn { padding: 8px 12px; font-size: 11px; }
-  .inspect-stage > div > button { min-height: 32px; }
+  .inspect-stage > div > button, .inspect-poses button { min-height: 36px; }
   .tp-info-btn { width: 34px; height: 34px; }
   .tour-dot { position: relative; }
   .tour-dot::after { content: ''; position: absolute; inset: -13px -5px; }
@@ -5684,6 +5686,10 @@ body {
   .match-board-name { max-width: 126px; }
   .arcade-header-title { white-space: normal; overflow-wrap: normal; line-height: 1.18; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .inspect-name, .tmh-topbar h2, .award-names .truncate { white-space: normal; }
+  .inspect-poses, .inspect-poses > div { flex-wrap: nowrap; gap: 4px; }
+  .inspect-poses > div { flex: 1 1 auto; }
+  .inspect-poses button { flex: 1 1 auto; min-height: 36px; padding: 0 2px; font-size: 10.5px; white-space: nowrap; }
+  .inspect-poses > button { flex: 0 0 auto; padding: 0 8px; }
   .inspect-name { font-size: 15.5px; line-height: 1.2; }
   .award-head h2, .tmh-vs-box .truncate { white-space: normal; }
   .award-head h2 { font-size: 16px; line-height: 1.25; }
@@ -5732,12 +5738,15 @@ body {
   .vs-emblem { top: 58%; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
+  .hub-play-format { display: none; }
+  .hub-play-sub { padding-left: 8px; padding-right: 8px; }
   .tp-overlay { padding: 8px 14px; }
   .tp-overlay p, .tp-overlay-close { display: none; }
   .tp-overlay .mt-3 { margin-top: 6px; }
   .inspect-body { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
   .inspect-body > :first-child { padding: 10px; border-right: 1px solid rgba(125, 211, 252, 0.25); }
-  .inspect-body > :last-child { padding: 12px 14px; gap: 10px; }
+  .inspect-body > :last-child { padding: 10px 14px; gap: 7px; }
+  .inspect-stage { height: calc(100dvh - 188px); }
   .tour-poster .tp-info .truncate { font-size: 10px; }
   .tp-info-btn { width: 28px; height: 28px; }
 }

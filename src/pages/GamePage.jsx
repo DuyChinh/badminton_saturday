@@ -1701,7 +1701,8 @@ export default function GamePage() {
             <span>PLAY</span>
           </span>
           <span className="hub-play-sub">
-            {currentTour.flag} {currentTour.name} · {matchType === 'doubles' ? '2v2' : '1v1'} · {FORMAT_SHORT[format]}
+            {currentTour.flag} {currentTour.name}
+            <span className="hub-play-format"> · {matchType === 'doubles' ? '2v2' : '1v1'} · {FORMAT_SHORT[format]}</span>
           </span>
         </button>
       </footer>
