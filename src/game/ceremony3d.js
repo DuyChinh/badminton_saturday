@@ -127,11 +127,28 @@ function makeBackdropTex(tournament) {
 
   g.fillStyle = '#FFFFFF';
   g.font = '900 56px system-ui, sans-serif';
-  g.fillText((tournament?.name || 'VIETNAM OPEN').toUpperCase(), 512, 184);
+  // Split around the centre: the champion and the raised trophy stand right in front of it
+  const words = (tournament?.name || 'VIETNAM OPEN').toUpperCase().split(' ');
+  const last = words.pop();
+  const sides = [words.join(' '), last];
+  const GAP_L = 146; // wider on the left: the final camera angle moves the trophy that way
+  const GAP_R = 72;
+  let size = 56;
+  while (size > 30 && sides.some((t) => g.measureText(t).width > 236)) {
+    size -= 2;
+    g.font = `900 ${size}px system-ui, sans-serif`;
+  }
+  g.textAlign = 'right';
+  g.fillText(sides[0], 512 - GAP_L, 184);
+  g.textAlign = 'left';
+  g.fillText(sides[1], 512 + GAP_R, 184);
 
   g.fillStyle = '#93C5FD';
-  g.font = '700 20px system-ui, sans-serif';
-  g.fillText(`OFFICIAL MEDAL CEREMONY · ${tournament?.venue || ''} (${tournament?.city || ''})`, 512, 232);
+  g.font = '700 18px system-ui, sans-serif';
+  g.textAlign = 'right';
+  g.fillText('OFFICIAL MEDAL CEREMONY', 512 - GAP_L, 226, 250);
+  g.textAlign = 'left';
+  g.fillText(tournament?.venue || '', 512 + GAP_R, 226, 250);
 
   const tex = new CanvasTexture(c);
   tex.colorSpace = SRGBColorSpace;

@@ -96,6 +96,8 @@ export default function MatchView({
   rewards,
   tournamentRound = null,
   isPractice = false,
+  opponentChoices = null,
+  onChooseOpponent = null,
 }) {
   const isSpectator = mode === 'spectate' || !!online?.start?.spectator;
   const isOnline = mode === 'online' || isSpectator;
@@ -176,6 +178,14 @@ export default function MatchView({
     [slotCountries]
   );
 
+  // The opponent can still be swapped on the ready screen, so these labels follow until the match starts
+  const [intro, setIntro] = useState(() => !online?.start?.resumed && !isSpectator); // pre-match broadcast lobby & jersey selector
+  if (intro && mode === 'bot') {
+    namesRef.current = teamDisplayNames;
+    slotNamesRef.current = slotPlayers.map((p) => p?.name || 'VĐV');
+    slotCountryCodesRef.current = slotCountries.map((c) => c.country);
+  }
+
   const [score, setScore] = useState(() => {
     if (online?.start?.resumed || isSpectator) {
       const s = online.start;
@@ -213,7 +223,6 @@ export default function MatchView({
   const userMissStreakRef = useRef(0);
   const userPendingSwingRef = useRef(false);
   const [paused, setPaused] = useState(false);
-  const [intro, setIntro] = useState(() => !online?.start?.resumed && !isSpectator); // pre-match broadcast lobby & jersey selector
   const [webglError, setWebglError] = useState(false);
   const [oppOffline, setOppOffline] = useState(null);
   const [oppOfflineName, setOppOfflineName] = useState(null);
@@ -237,6 +246,8 @@ export default function MatchView({
   reviveOpenRef.current = reviveOpen;
   const overlayBlockingRef = useRef(false);
   overlayBlockingRef.current = paused || showGuide || reviveOpen || showHelp || intro;
+  const introRef = useRef(false);
+  introRef.current = intro;
   const assistRef = useRef(assist);
   assistRef.current = assist;
 
@@ -313,6 +324,7 @@ export default function MatchView({
     (mode === 'bot' ? botGearRef.current?.[1]?.shirt : slotPlayers[1]?.gear?.shirt) || null
   );
   const initialShirtsRef = useRef({
+    names: slotNamesRef.current.join('|'),
     user: gear?.ids?.shirt || null,
     bot: (mode === 'bot' ? botGearRef.current?.[1]?.shirt : slotPlayers[1]?.gear?.shirt) || null,
   });
@@ -404,7 +416,9 @@ export default function MatchView({
   ]);
 
   const endIntro = useCallback(() => {
+    const matchNames = slotNamesRef.current.join('|');
     const changed =
+      matchNames !== initialShirtsRef.current.names ||
       selectedUserShirt !== initialShirtsRef.current.user ||
       selectedBotShirt !== initialShirtsRef.current.bot;
     if (changed && rendererRef.current) {
@@ -421,7 +435,7 @@ export default function MatchView({
       if (engineRef.current && updatedList[0] && !(mode === 'online' && online?.start?.ranked)) {
         engineRef.current.setGear(0, statsOf(updatedList[0], catalog, caps));
       }
-      initialShirtsRef.current = { user: selectedUserShirt, bot: selectedBotShirt };
+      initialShirtsRef.current = { names: matchNames, user: selectedUserShirt, bot: selectedBotShirt };
     }
     setIntro(false);
   }, [selectedUserShirt, selectedBotShirt, buildMatchGearList, colors, catalog, caps, mode, online?.start?.ranked]);
@@ -970,6 +984,7 @@ export default function MatchView({
     const down = (e) => {
       const a = KEYMAP[e.code];
       audio.unlock();
+      if (introRef.current) return; // the ready screen on top handles its own keys
       if (e.code === 'Escape' && reviveOpenRef.current) {
         setReviveOpen(false);
         return;
@@ -1272,6 +1287,8 @@ export default function MatchView({
           botShirtId={selectedBotShirt}
           onSelectUserShirt={userShirts.length > 1 ? setSelectedUserShirt : null}
           onSelectBotShirt={mode === 'bot' && botShirts.length > 1 ? setSelectedBotShirt : null}
+          opponentChoices={opponentChoices}
+          onChooseOpponent={onChooseOpponent}
           onCancel={mode === 'bot' ? () => onExit?.(null) : null}
           onDone={endIntro}
         />

@@ -1715,6 +1715,7 @@ function getShoeAsset(shoesId) {
 // high resolution and projected from the front in bind space (window below, in raw mesh units).
 const FACE_WINDOW = { x: -0.042, y: 0.36, size: 0.082 };
 const FACE_TEX_SIZE = 1024;
+const NOSE_Y = 0.3965;
 let faceTexture = null;
 
 function getFaceTexture() {
@@ -1741,8 +1742,9 @@ function getFaceTexture() {
   // +x points to the outer corner of each eye
   for (const side of [-1, 1]) {
     at(-0.001 + side * 0.0168, 0.4195, side, () => {
+      g.scale(1.16, 1.22); // slightly larger than life: the face is only ~60 px tall in the lobby
       const socket = g.createRadialGradient(0, 1, 2, 0, 1, 11);
-      socket.addColorStop(0, 'rgba(120, 72, 50, 0.34)');
+      socket.addColorStop(0, 'rgba(112, 62, 42, 0.42)');
       socket.addColorStop(1, 'rgba(120, 72, 50, 0)');
       g.fillStyle = socket;
       g.fillRect(-12, -11, 24, 24);
@@ -1756,7 +1758,7 @@ function getFaceTexture() {
       };
       g.save();
       almond();
-      g.fillStyle = '#efe9e2';
+      g.fillStyle = '#fbf8f4';
       g.fill();
       g.clip();
       const iris = g.createRadialGradient(0, 0.4, 0.8, 0, 0.4, 3.3);
@@ -1765,7 +1767,7 @@ function getFaceTexture() {
       iris.addColorStop(1, '#1c0f0a');
       g.fillStyle = iris;
       g.beginPath();
-      g.arc(0, 0.4, 3.3, 0, Math.PI * 2);
+      g.arc(0, 0.4, 3.5, 0, Math.PI * 2);
       g.fill();
       g.fillStyle = '#080506';
       g.beginPath();
@@ -1780,12 +1782,12 @@ function getFaceTexture() {
       // Same screen side on both eyes, so undo the mirroring
       g.fillStyle = 'rgba(255, 255, 255, 0.95)';
       g.beginPath();
-      g.arc(1.1 * side, 1.6, 0.7, 0, Math.PI * 2);
+      g.arc(1.1 * side, 1.6, 0.85, 0, Math.PI * 2);
       g.fill();
       g.restore();
 
       g.strokeStyle = '#1b100d';
-      g.lineWidth = 1.05;
+      g.lineWidth = 1.5;
       g.beginPath();
       g.moveTo(-7.2, -0.9);
       g.bezierCurveTo(-4.2, 2.9, 2.8, 4.1, 8.0, 0.8);
@@ -1803,11 +1805,11 @@ function getFaceTexture() {
       g.stroke();
 
       // Eyebrow: solid soft shape plus fine hairs
-      g.fillStyle = 'rgba(32, 21, 17, 0.82)';
+      g.fillStyle = 'rgba(26, 17, 14, 0.94)';
       g.beginPath();
-      g.moveTo(-8.4, 6.5);
-      g.bezierCurveTo(-3, 8.4, 4, 9.9, 11.2, 6.9);
-      g.bezierCurveTo(5, 12.0, -3, 11.4, -8.2, 9.3);
+      g.moveTo(-8.4, 5.9);
+      g.bezierCurveTo(-3, 7.6, 4, 9.0, 10.6, 6.4);
+      g.bezierCurveTo(5, 11.6, -3, 11.2, -8.2, 9.3);
       g.closePath();
       g.fill();
       g.strokeStyle = 'rgba(24, 15, 12, 0.5)';
@@ -1825,7 +1827,7 @@ function getFaceTexture() {
   }
 
   at(0, 0.3793, 1, () => {
-    g.fillStyle = '#b5695c';
+    g.fillStyle = '#a9564c';
     g.beginPath();
     g.moveTo(-12.5, 0.2);
     g.bezierCurveTo(-8, 2.4, -4, 4.4, -2, 4.1);
@@ -1834,9 +1836,9 @@ function getFaceTexture() {
     g.quadraticCurveTo(0, -1.4, -12.5, 0.2);
     g.fill();
     const lower = g.createLinearGradient(0, 0, 0, -5.8);
-    lower.addColorStop(0, '#b86e60');
-    lower.addColorStop(0.5, '#cb8576');
-    lower.addColorStop(1, '#bd7767');
+    lower.addColorStop(0, '#b3594e');
+    lower.addColorStop(0.5, '#cf7a6c');
+    lower.addColorStop(1, '#b8675a');
     g.fillStyle = lower;
     g.beginPath();
     g.moveTo(-12.5, 0.2);
@@ -1845,12 +1847,27 @@ function getFaceTexture() {
     g.bezierCurveTo(-3.5, -5.8, -7, -4.6, -12.5, 0.2);
     g.fill();
     g.strokeStyle = 'rgba(82, 34, 30, 0.85)';
-    g.lineWidth = 0.6;
+    g.lineWidth = 0.85;
     g.beginPath();
     g.moveTo(-12.7, 0.3);
     g.quadraticCurveTo(-5, -0.9, 0, -0.3);
     g.quadraticCurveTo(5, -0.9, 12.7, 0.3);
     g.stroke();
+  });
+
+  // Underside of the nose: replaces the smeared specks of the base texture with two soft nostrils
+  at(0, NOSE_Y, 1, () => {
+    const under = g.createRadialGradient(0, -2.5, 1, 0, -2.5, 10);
+    under.addColorStop(0, 'rgba(150, 92, 66, 0.55)');
+    under.addColorStop(1, 'rgba(150, 92, 66, 0)');
+    g.fillStyle = under;
+    g.fillRect(-14, -13, 28, 22);
+    g.fillStyle = 'rgba(70, 34, 26, 0.85)';
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(side * 4.2, -1.6, 2.3, 1.0, side * 0.35, 0, Math.PI * 2);
+      g.fill();
+    }
   });
 
   faceTexture = registerTexture(new CanvasTexture(c));
@@ -1919,7 +1936,7 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = nul
     shoeAsset.listeners.add(onShoeReady);
   }
 
-  material.customProgramCacheKey = () => 'athlete-vip-planar-v22';
+  material.customProgramCacheKey = () => 'athlete-vip-planar-v23';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -2025,13 +2042,16 @@ float kneeHeight(vec3 p) {
   }
 
   // High-resolution eyes, brows and lips
-  if (vBindPos.z > 0.015 && vBindPos.y > 0.36 && vBindPos.y < 0.442) {
+  if (vBindPos.z > 0.015 && vBindPos.y > 0.36 && vBindPos.y < 0.446) {
     float faceW = max(
-      softEllipse(vec2(abs(vBindPos.x + 0.001), vBindPos.y), vec2(0.0175, 0.4230), vec2(0.0205, 0.0150)),
-      softEllipse(vBindPos.xy, vec2(0.0, 0.3790), vec2(0.0215, 0.0110))
+      softEllipse(vec2(abs(vBindPos.x + 0.001), vBindPos.y), vec2(0.0175, 0.4250), vec2(0.0235, 0.0190)),
+      max(
+        softEllipse(vBindPos.xy, vec2(0.0, 0.3790), vec2(0.0215, 0.0110)),
+        softEllipse(vBindPos.xy, vec2(0.0, ${NOSE_Y.toFixed(4)}), vec2(0.0165, 0.0095))
+      )
     ) * smoothstep(0.015, 0.028, vBindPos.z);
     vec2 faceUv = (vBindPos.xy - vec2(${FACE_WINDOW.x.toFixed(4)}, ${FACE_WINDOW.y.toFixed(4)})) / ${FACE_WINDOW.size.toFixed(4)};
-    diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uFaceMap, faceUv).rgb, faceW);
+    diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uFaceMap, faceUv, -0.8).rgb, faceW);
   }
 }
 if (uHasVipJersey > 0.5 || uHasShortsHem > 0.5 || uHasFlag > 0.5 || uHasBackName > 0.5) {

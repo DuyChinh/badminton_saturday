@@ -764,7 +764,8 @@ export default function GamePage() {
     }
   };
 
-  const startPracticeBot = (lvl, mt = matchType) => {
+  // keepOpponent: play the same chosen opponent again instead of drawing a random one
+  const startPracticeBot = (lvl, mt = matchType, keepOpponent = null) => {
     requirePlayer(() => {
       if (searching) {
         socketRef.current?.emit('queue:leave');
@@ -781,7 +782,9 @@ export default function GamePage() {
       const safeLvl = Math.max(1, Math.min(BOT_LEVELS.length, Number(lvl) || 1));
       const botMeta = BOT_LEVELS[safeLvl - 1] || BOT_LEVELS[0];
       const used = new Set([me.name]);
-      const opp1 = pickBot(safeLvl, used);
+      const opp1 = keepOpponent || pickBot(safeLvl, used);
+      used.add(opp1.name);
+      const opponentPicked = Boolean(keepOpponent);
 
       setModal(null);
       if (mt === 'doubles') {
@@ -801,6 +804,7 @@ export default function GamePage() {
           partner,
           opponent: opp1,
           opponent2: opp2,
+          opponentPicked,
         });
       } else {
         setActive({
@@ -812,10 +816,26 @@ export default function GamePage() {
           roundLabel: `Tập luyện · Cấp ${safeLvl} (${botMeta.name})`,
           key: `practice-1v1-${safeLvl}-${Date.now()}`,
           opponent: opp1,
+          opponentPicked,
         });
       }
     });
   };
+
+  // Practice only: the player swaps the opponent on the ready screen (same level, same match)
+  const choosePracticeOpponent = (p) =>
+    setActive((cur) => {
+      if (!cur?.isPractice || cur.opponent?.name === p.name) return cur;
+      const next = { ...cur, opponent: { name: p.name, country: p.country, flag: p.flag }, opponentPicked: true };
+      if (cur.matchType === 'doubles') {
+        next.opponent2 = pickSameCountryPartner(
+          p.country,
+          new Set([me.name, cur.partner?.name, p.name]),
+          `practice-opp:${cur.level}:${p.name}:${Date.now()}`,
+        );
+      }
+      return next;
+    });
 
   // Anyone can open the hub; playing needs an identity (account or a name).
   const requirePlayer = (fn) => {
@@ -1170,10 +1190,14 @@ export default function GamePage() {
         onShareWatch={shareWatch}
         tournamentRound={active.roundLabel || null}
         isPractice={!!active.isPractice}
+        opponentChoices={active.isPractice ? tournamentByLevel(active.level).roster.filter((p) => p.name !== me.name && p.name !== active.partner?.name) : null}
+        onChooseOpponent={active.isPractice ? choosePracticeOpponent : null}
         onPlayAgain={(lvl) => {
           loadMe();
           if (active.isPractice) {
-            startPracticeBot(lvl || active.level || 1, active.matchType || matchType);
+            const nextLvl = lvl || active.level || 1;
+            const keep = active.opponentPicked && nextLvl === active.level ? active.opponent : null;
+            startPracticeBot(nextLvl, active.matchType || matchType, keep);
           } else {
             playBot(lvl || active.level || selectedBotLevel, active.matchType || matchType);
           }
@@ -1837,7 +1861,7 @@ export default function GamePage() {
       {modal === 'online' && (
         <ArenaScreen
           screenId="online"
-          title="Đấu Online & Phòng riêng"
+          title="Online & Phòng riêng"
           subtitle="Tìm trận xếp hạng ELO, tạo phòng giao hữu hoặc thách đấu thành viên CLB"
           icon={HUB_ICONS.online}
           maxWidth="max-w-6xl"

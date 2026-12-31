@@ -169,6 +169,49 @@ function JerseyPicker({
   );
 }
 
+function OpponentPicker({ choices, current, isDoubles, onPick, onClose }) {
+  const others = choices.filter((p) => p.name !== current);
+  return (
+    <div className="vs-opp-overlay" onClick={onClose}>
+      <div className="vs-opp-panel" role="dialog" aria-modal="true" aria-label="Chọn đối thủ" onClick={(e) => e.stopPropagation()}>
+        <div className="vs-opp-head">
+          <span className="vs-opp-title">Chọn đối thủ</span>
+          <button type="button" className="vs-opp-close cursor-pointer" onClick={onClose} aria-label="Đóng">✕</button>
+        </div>
+        {isDoubles && <div className="vs-opp-note">Đồng đội của đối thủ được chọn tự động, cùng quốc gia.</div>}
+        <div className="vs-opp-grid">
+          {choices.map((p) => {
+            const active = p.name === current;
+            return (
+              <button
+                key={p.name}
+                type="button"
+                autoFocus={active}
+                aria-pressed={active}
+                className={`vs-opp-item cursor-pointer ${active ? 'is-active' : ''}`}
+                onClick={() => onPick(p)}
+              >
+                <span className="vs-opp-flag" aria-hidden="true">{p.flag}</span>
+                <span className="vs-opp-name">{p.name}</span>
+                {active && <span className="vs-opp-tick" aria-hidden="true">✓</span>}
+              </button>
+            );
+          })}
+        </div>
+        {others.length > 0 && (
+          <button
+            type="button"
+            className="vs-opp-random cursor-pointer"
+            onClick={() => onPick(others[Math.floor(Math.random() * others.length)])}
+          >
+            <GameIcon name="dice" /> Ngẫu nhiên
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function VersusIntro({
   me,
   opp,
@@ -187,10 +230,14 @@ export default function VersusIntro({
   botShirtId = null,
   onSelectUserShirt = null,
   onSelectBotShirt = null,
+  opponentChoices = null,
+  onChooseOpponent = null,
   onCancel = null,
   onDone,
 }) {
   const [left, setLeft] = useState(seconds);
+  const canChooseOpp = Boolean(onChooseOpponent && opponentChoices?.length > 1);
+  const [picking, setPicking] = useState(false);
 
   // Online mode uses server-synchronized countdown; Bot/Practice/Tournament mode waits for Ready button!
   useEffect(() => {
@@ -211,6 +258,13 @@ export default function VersusIntro({
   // Keyboard shortcut: Enter or Space confirms Ready cleanly
   useEffect(() => {
     const onKey = (e) => {
+      if (picking) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          setPicking(false);
+        }
+        return;
+      }
       if (e.code === 'Enter' || e.code === 'Space') {
         if (document.activeElement?.tagName === 'BUTTON') return;
         e.preventDefault();
@@ -222,7 +276,7 @@ export default function VersusIntro({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onDone, onCancel]);
+  }, [onDone, onCancel, picking]);
 
   useEffect(() => menuAudio.playScene('vs'), []);
 
@@ -339,7 +393,12 @@ export default function VersusIntro({
                   + {opp2.name}
                 </div>
               )}
-              {opp.rating == null && me.rating != null && (
+              {canChooseOpp && (
+                <button type="button" className="vs-opp-change cursor-pointer" onClick={() => setPicking(true)} aria-haspopup="dialog">
+                  Đổi đối thủ
+                </button>
+              )}
+              {!canChooseOpp && opp.rating == null && me.rating != null && (
                 <div className="vs-meta justify-end mt-0.5">
                   <span className="inline-flex items-center rounded-full bg-black/45 border border-white/14 px-2 py-0.5 text-[10.5px]">Đối thủ máy</span>
                 </div>
@@ -410,11 +469,26 @@ export default function VersusIntro({
           </div>
           <div className="vs-ready-hint">
             {requireReady
-              ? 'Chọn áo hai bên rồi bấm Sẵn sàng (hoặc Enter) để ra sân'
+              ? canChooseOpp
+                ? 'Chọn đối thủ, chọn áo hai bên rồi bấm Sẵn sàng (hoặc Enter) để ra sân'
+                : 'Chọn áo hai bên rồi bấm Sẵn sàng (hoặc Enter) để ra sân'
               : `Trận online tự động bắt đầu sau ${left} giây…`}
           </div>
         </div>
       </div>
+
+      {picking && (
+        <OpponentPicker
+          choices={opponentChoices}
+          current={opp.name}
+          isDoubles={isDoubles}
+          onClose={() => setPicking(false)}
+          onPick={(p) => {
+            onChooseOpponent(p);
+            setPicking(false);
+          }}
+        />
+      )}
     </div>
   );
 }
