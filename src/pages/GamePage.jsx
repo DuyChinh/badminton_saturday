@@ -99,7 +99,12 @@ export default function GamePage() {
   const [format, setFormat] = useState('quick');
   const [matchType, setMatchType] = useState(() => (localStorage.getItem('game_match_type') === 'doubles' ? 'doubles' : 'singles'));
   const [partnerBotLevel, setPartnerBotLevel] = useState(0); // 0 = same level as opponents, 1..5 = custom
-  const [selectedBotLevel, setSelectedBotLevel] = useState(1);
+  const [selectedBotLevel, setDefaultBotLevel] = useState(1);
+  const botLevelInitRef = useRef(false); // true once the default is final or the player has chosen
+  const setSelectedBotLevel = (lvl) => {
+    botLevelInitRef.current = true;
+    setDefaultBotLevel(lvl);
+  };
   const selectMatchType = (t) => {
     const next = t === 'doubles' ? 'doubles' : 'singles';
     setMatchType(next);
@@ -109,7 +114,6 @@ export default function GamePage() {
       /* ignore */
     }
   };
-  const botLevelInitRef = useRef(false);
   // Full-screen view navigation stack: [] = 3D Lobby Home; last item = active full screen
   const [screenStack, setScreenStack] = useState([]);
   const modal = screenStack.length ? screenStack[screenStack.length - 1] : null;
@@ -256,13 +260,15 @@ export default function GamePage() {
   // Default pick for "play the bot while you wait": the highest level already beaten, at least 2.
   const comfyLevel = Math.max(2, ...(profile?.botWins || []).map((w, i) => (w > 0 ? i + 1 : 0)));
 
+  // Default tournament: the highest one unlocked. Profile and coins arrive in any order, so it stays
+  // provisional until both are here (or for good if the shop request fails).
   useEffect(() => {
-    if (!botLevelInitRef.current && profile) {
-      botLevelInitRef.current = true;
-      const unlocked = highestUnlockedLevel({ botWins: profile.botWins, coins: shop?.coins ?? 0 });
-      setSelectedBotLevel(unlocked);
-    }
-  }, [profile, shop?.coins]);
+    if (botLevelInitRef.current || !profile) return;
+    setDefaultBotLevel(
+      highestUnlockedLevel({ botWins: profile.botWins, coins: shop?.coins ?? 0, tourStarsById: tourStore.bestStars }),
+    );
+    if (shop) botLevelInitRef.current = true;
+  }, [profile, shop, tourStore.bestStars]);
 
   const loadBoard = useCallback(() => {
     api
