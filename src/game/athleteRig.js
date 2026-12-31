@@ -712,240 +712,240 @@ function getBackNamePrintTexture({ name = '', shirtColor = '#F8FAFC', accentColo
 const VIP_JERSEY_SPECS = {
   // Club Starter Collection (6/6 — basic-shirt uses hoa-long)
   'starter-shirt-navy': {
-    url: '/gear/club/player_starter-navy_club.png',
+    url: '/gear/club/player_starter-navy_club.webp',
     rightSleeve: '#183C84',
     leftSleeve: '#183C84',
     cuff: '#38BDF8',
   },
   'starter-shirt-crimson': {
-    url: '/gear/club/player_starter-crimson_club.png',
+    url: '/gear/club/player_starter-crimson_club.webp',
     rightSleeve: '#C91D2C',
     leftSleeve: '#C91D2C',
     cuff: '#9A121E',
   },
   'starter-shirt-emerald': {
-    url: '/gear/club/player_starter-emerald_club.png',
+    url: '/gear/club/player_starter-emerald_club.webp',
     rightSleeve: '#117469',
     leftSleeve: '#117469',
     cuff: '#2DD4BF',
   },
   'starter-shirt-obsidian': {
-    url: '/gear/club/player_starter-obsidian_club.png',
+    url: '/gear/club/player_starter-obsidian_club.webp',
     rightSleeve: '#141822',
     leftSleeve: '#141822',
     cuff: '#F59E0B',
   },
   'starter-shirt-sky': {
-    url: '/gear/club/player_starter-sky_club.png',
+    url: '/gear/club/player_starter-sky_club.webp',
     rightSleeve: '#1B7EC4',
     leftSleeve: '#1B7EC4',
     cuff: '#154E8C',
   },
   // Yonex Collection (9/9)
   'hoa-long': {
-    url: '/gear/yonex/player_hoa-long.png',
+    url: '/gear/yonex/player_hoa-long.webp',
     rightSleeve: '#F5F6F9',
     leftSleeve: '#F5F6F9',
     cuff: '#8E131B',
   },
   'kim-phuong': {
-    url: '/gear/yonex/player_kim-phuong.png',
+    url: '/gear/yonex/player_kim-phuong.webp',
     rightSleeve: '#F4F6FA', // iconic white right sleeve
     leftSleeve: '#142758',  // iconic navy left sleeve
     cuff: '#D4AF37',
   },
   'thanh-long': {
-    url: '/gear/yonex/player_thanh-long.png',
+    url: '/gear/yonex/player_thanh-long.webp',
     rightSleeve: '#75C6E8',
     leftSleeve: '#75C6E8',
     cuff: '#1A3A63',
   },
   'long-phuong': {
-    url: '/gear/yonex/player_long-phuong.png',
+    url: '/gear/yonex/player_long-phuong.webp',
     rightSleeve: '#132622',
     leftSleeve: '#132622',
     cuff: '#D4AF37',
   },
   'yonex-all-england': {
-    url: '/gear/yonex/player_yonex-all-england_yonex.png',
+    url: '/gear/yonex/player_yonex-all-england_yonex.webp',
     rightSleeve: '#F5F7FA',
     leftSleeve: '#F5F7FA',
     cuff: '#0B4696',
   },
   'yonex-japan-red': {
-    url: '/gear/yonex/player_yonex-japan-red.png',
+    url: '/gear/yonex/player_yonex-japan-red.webp',
     rightSleeve: '#B81C22',
     leftSleeve: '#B81C22',
     cuff: '#F2C94C',
   },
   'yonex-obsidian-gold': {
-    url: '/gear/yonex/player_yonex-obsidian-gold.png',
+    url: '/gear/yonex/player_yonex-obsidian-gold.webp',
     rightSleeve: '#141B29',
     leftSleeve: '#141B29',
     cuff: '#F59E0B',
   },
   'yonex-tour-shirt': {
-    url: '/gear/yonex/player_yonex-tour-shirt.png',
+    url: '/gear/yonex/player_yonex-tour-shirt.webp',
     rightSleeve: '#123E82',
     leftSleeve: '#123E82',
     cuff: '#38BDF8',
   },
   'yonex-lime-shirt': {
-    url: '/gear/yonex/player_yonex-lime-shirt.png',
+    url: '/gear/yonex/player_yonex-lime-shirt.webp',
     rightSleeve: '#84CC16',
     leftSleeve: '#84CC16',
     cuff: '#131D2D',
   },
   // Li-Ning Collection (13/13)
   'xich-long': {
-    url: '/gear/lining/player_xich-long_li_ning.png',
+    url: '/gear/lining/player_xich-long_li_ning.webp',
     rightSleeve: '#C4202F',
     leftSleeve: '#C4202F',
     cuff: '#8A111D',
   },
   'bach-ho': {
-    url: '/gear/lining/player_bach-ho_li_ning.png',
+    url: '/gear/lining/player_bach-ho_li_ning.webp',
     rightSleeve: '#F6F8FC',
     leftSleeve: '#F6F8FC',
     cuff: '#1D4ED8',
   },
   'hoa-phuong': {
-    url: '/gear/lining/player_hoa-phuong_li_ning.png',
+    url: '/gear/lining/player_hoa-phuong_li_ning.webp',
     rightSleeve: '#1D1E22',
     leftSleeve: '#1D1E22',
     cuff: '#B91C1C',
   },
   'hac-long': {
-    url: '/gear/lining/player_hac-long_li_ning.png',
+    url: '/gear/lining/player_hac-long_li_ning.webp',
     rightSleeve: '#122219',
     leftSleeve: '#122219',
     cuff: '#84CC16',
   },
   'ink-wash': {
-    url: '/gear/lining/player_thuy-mac_li-ning.png',
+    url: '/gear/lining/player_thuy-mac_li-ning.webp',
     rightSleeve: '#F5F6F8',
     leftSleeve: '#F5F6F8',
     cuff: '#C81E25',
   },
   'cyber-pulse': {
-    url: '/gear/lining/player_cyber-pulse_li_ning.png',
+    url: '/gear/lining/player_cyber-pulse_li_ning.webp',
     rightSleeve: '#141824',
     leftSleeve: '#141824',
     cuff: '#22D3EE',
   },
   'jade-horizon': {
-    url: '/gear/lining/player_jade-horizon_li_ning.png',
+    url: '/gear/lining/player_jade-horizon_li_ning.webp',
     rightSleeve: '#145C36',
     leftSleeve: '#145C36',
     cuff: '#D4B254',
   },
   'aero-frost': {
-    url: '/gear/lining/player_aero-frost_li-ning.png',
+    url: '/gear/lining/player_aero-frost_li-ning.webp',
     rightSleeve: '#EFF5FC',
     leftSleeve: '#EFF5FC',
     cuff: '#1D4ED8',
   },
   'lining-dragon-black': {
-    url: '/gear/lining/player_lining-dragon-black.png',
+    url: '/gear/lining/player_lining-dragon-black.webp',
     rightSleeve: '#14161D',
     leftSleeve: '#14161D',
     cuff: '#DC2626',
   },
   'lining-royal-gold': {
-    url: '/gear/lining/player_lining-royal-gold.png',
+    url: '/gear/lining/player_lining-royal-gold.webp',
     rightSleeve: '#14171F',
     leftSleeve: '#14171F',
     cuff: '#EAB308',
   },
   'lining-white-crimson': {
-    url: '/gear/lining/player_lining-white-crimson.png',
+    url: '/gear/lining/player_lining-white-crimson.webp',
     rightSleeve: '#F8FAFC',
     leftSleeve: '#F8FAFC',
     cuff: '#DC2626',
   },
   'lining-jade-pro': {
-    url: '/gear/lining/player_lining-jade-pro.png',
+    url: '/gear/lining/player_lining-jade-pro.webp',
     rightSleeve: '#115E49',
     leftSleeve: '#115E49',
     cuff: '#2DD4BF',
   },
   'lining-team-shirt': {
-    url: '/gear/lining/player_lining-team-shirt.png',
+    url: '/gear/lining/player_lining-team-shirt.webp',
     rightSleeve: '#1D4ED8',
     leftSleeve: '#1D4ED8',
     cuff: '#DC2626',
   },
   // Victor Collection (9/9)
   'thunderbolt': {
-    url: '/gear/victor/player_thunderbolt_victor.png',
+    url: '/gear/victor/player_thunderbolt_victor.webp',
     rightSleeve: '#141524',
     leftSleeve: '#141524',
     cuff: '#38BDF8',
   },
   'prism': {
-    url: '/gear/victor/player_aura-prism_victor.png',
+    url: '/gear/victor/player_aura-prism_victor.webp',
     rightSleeve: '#F7F9FB',
     leftSleeve: '#F7F9FB',
     cuff: '#2DD4BF',
   },
   'kinetic': {
-    url: '/gear/victor/player_carbon-kinetic_victor.png',
+    url: '/gear/victor/player_carbon-kinetic_victor.webp',
     rightSleeve: '#283037',
     leftSleeve: '#283037',
     cuff: '#84CC16',
   },
   'solar-wave': {
-    url: '/gear/victor/player_solar-wave_victor.png',
+    url: '/gear/victor/player_solar-wave_victor.webp',
     rightSleeve: '#F36E16',
     leftSleeve: '#F36E16',
     cuff: '#1E3A8A',
   },
   'victor-tty-white': {
-    url: '/gear/victor/player_victor-tty-white.png',
+    url: '/gear/victor/player_victor-tty-white.webp',
     rightSleeve: '#F8FAFC',
     leftSleeve: '#F8FAFC',
     cuff: '#4F46E5',
   },
   'victor-stealth-purple': {
-    url: '/gear/victor/player_victor-stealth-purple.png',
+    url: '/gear/victor/player_victor-stealth-purple.webp',
     rightSleeve: '#201040',
     leftSleeve: '#201040',
     cuff: '#C084FC',
   },
   'victor-denmark-red': {
-    url: '/gear/victor/player_victor-denmark-red.png',
+    url: '/gear/victor/player_victor-denmark-red.webp',
     rightSleeve: '#C8192A',
     leftSleeve: '#C8192A',
     cuff: '#F8FAFC',
   },
   'victor-aurora-teal': {
-    url: '/gear/victor/player_victor-aurora-teal.png',
+    url: '/gear/victor/player_victor-aurora-teal.webp',
     rightSleeve: '#0E5B58',
     leftSleeve: '#0E5B58',
     cuff: '#2DD4BF',
   },
   'victor-pro-shirt': {
-    url: '/gear/victor/player_victor-pro-shirt.png',
+    url: '/gear/victor/player_victor-pro-shirt.webp',
     rightSleeve: '#172C53',
     leftSleeve: '#172C53',
     cuff: '#84CC16',
   },
 };
 
-// Real 2048x2048 shorts artwork PNGs organized by brand in /public/gear/ — 12/12 complete!
+// Real 2048x2048 shorts artwork organized by brand in /public/gear/ (sources in /art/gear) — 12/12 complete!
 const VIP_SHORTS_SPECS = {
-  'basic-shorts': '/gear/club/shorts_basic_club.png',
-  'yonex-shorts-hoa-long': '/gear/yonex/shorts_yonex-hoa-long.png',
-  'yonex-shorts-long-phuong': '/gear/yonex/shorts_yonex-long-phuong.png',
-  'yonex-shorts': '/gear/yonex/shorts_yonex-tour-black.png',
-  'yonex-shorts-white': '/gear/yonex/shorts_yonex-tour-white.png',
-  'yonex-shorts-navy': '/gear/yonex/shorts_yonex-pro-navy.png',
-  'lining-shorts-xich-long': '/gear/lining/shorts_lining-xich-long.png',
-  'lining-shorts-hac-long': '/gear/lining/shorts_lining-hac-long.png',
-  'lining-shorts': '/gear/lining/shorts_lining-white.png',
-  'lining-shorts-black': '/gear/lining/shorts_lining-pro-black.png',
-  'victor-shorts': '/gear/victor/shorts_victor-navy.png',
-  'victor-shorts-white': '/gear/victor/shorts_victor-crown-white.png',
+  'basic-shorts': '/gear/club/shorts_basic_club.webp',
+  'yonex-shorts-hoa-long': '/gear/yonex/shorts_yonex-hoa-long.webp',
+  'yonex-shorts-long-phuong': '/gear/yonex/shorts_yonex-long-phuong.webp',
+  'yonex-shorts': '/gear/yonex/shorts_yonex-tour-black.webp',
+  'yonex-shorts-white': '/gear/yonex/shorts_yonex-tour-white.webp',
+  'yonex-shorts-navy': '/gear/yonex/shorts_yonex-pro-navy.webp',
+  'lining-shorts-xich-long': '/gear/lining/shorts_lining-xich-long.webp',
+  'lining-shorts-hac-long': '/gear/lining/shorts_lining-hac-long.webp',
+  'lining-shorts': '/gear/lining/shorts_lining-white.webp',
+  'lining-shorts-black': '/gear/lining/shorts_lining-pro-black.webp',
+  'victor-shorts': '/gear/victor/shorts_victor-navy.webp',
+  'victor-shorts-white': '/gear/victor/shorts_victor-crown-white.webp',
 };
 
 const vipTextureLoader = new TextureLoader();
@@ -1520,9 +1520,9 @@ function profileAt(points, z) {
 }
 
 function shoeUrl(shoesId) {
-  if (shoesId === 'basic-shoes') return '/gear/club/shoe_basic.png';
+  if (shoesId === 'basic-shoes') return '/gear/club/shoe_basic.webp';
   const brand = /^(yonex|lining|victor)-/.exec(shoesId)?.[1];
-  return brand ? `/gear/${brand}/shoe_${shoesId}.png` : null;
+  return brand ? `/gear/${brand}/shoe_${shoesId}.webp` : null;
 }
 
 function buildShoeTexture(img, brand) {
@@ -4388,6 +4388,22 @@ export function stagePose(a, t, dt, pose = 'ready') {
       lerpPoseInto(a.pose, spec.base, spec.base, 1);
     }
     a.applyBones(damp(dt, 24));
+    return;
+  }
+
+  // Result screen: raised-arm celebration with small hops, or a slumped breather after a loss
+  if (pose === 'victory') {
+    lerpPoseInto(a.pose, POSE_CELEBRATE, POSE_CELEBRATE, 1);
+    a.hopLiftY = Math.max(0, Math.sin(t * 5.2)) * 0.07;
+    a.pose.rightArm[2] += Math.sin(t * 5.2) * 0.1;
+    a.pose.leftArm[2] += Math.sin(t * 5.2 + 0.6) * 0.1;
+    a.applyBones(damp(dt, 12));
+    return;
+  }
+  if (pose === 'defeat') {
+    lerpPoseInto(a.pose, POSE_SLUMP, POSE_SLUMP, 1);
+    a.pose.spine1[2] -= breath * 0.035;
+    a.applyBones(damp(dt, 8));
     return;
   }
 

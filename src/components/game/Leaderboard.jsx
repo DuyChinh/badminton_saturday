@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 import { useMemo, useState } from 'react';
 import { tierOf } from '../../game/ranks';
 
@@ -71,7 +72,7 @@ function Form({ r }) {
   if (r.streak >= 2) {
     return (
       <span className="inline-flex items-center gap-1 rounded-md bg-orange-500/12 px-1.5 py-0.5 text-[11px] font-extrabold text-orange-500">
-        🔥 {r.streak} thắng
+        <GameIcon name="flame" /> {r.streak} thắng
       </span>
     );
   }
@@ -93,7 +94,7 @@ function Podium({ rows, tab, myId }) {
         return (
           <div key={r.memberId} className="flex flex-col items-center text-center min-w-0">
             <div className="relative">
-              {rank === 1 && <div className="absolute -top-5 left-1/2 -translate-x-1/2 text-xl">👑</div>}
+              {rank === 1 && <div className="absolute -top-5 left-1/2 -translate-x-1/2 text-xl"><GameIcon name="crown" /></div>}
               <Avatar src={r.avatarUrl} name={r.name} size={rank === 1 ? 64 : 52} ring={color} />
               <span
                 className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full px-2 text-[11px] font-black text-black shadow"
@@ -196,7 +197,7 @@ export default function Leaderboard({ board, records, myId, myRank, profile, isM
           </div>
           {records?.smash && (
             <div className="flex items-center gap-2 rounded-xl border border-border-color bg-surface/70 px-3 py-2">
-              <span className="text-xl">⚡</span>
+              <span className="text-xl"><GameIcon name="bolt" /></span>
               <div className="leading-tight">
                 <div className="text-[10px] font-bold tracking-wider text-muted">KỶ LỤC ĐẬP CẦU CLB</div>
                 <div className="text-sm font-bold text-main">
@@ -223,7 +224,7 @@ export default function Leaderboard({ board, records, myId, myRank, profile, isM
 
       {rows.length === 0 ? (
         <div className="px-5 py-12 text-center">
-          <div className="text-4xl mb-2">🏆</div>
+          <div className="text-4xl mb-2"><GameIcon name="trophy" /></div>
           <div className="font-bold text-main">Bảng vàng còn trống</div>
           <div className="text-sm text-muted mt-1">Thắng một trận xếp hạng online để ghi tên mình lên đây.</div>
         </div>

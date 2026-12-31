@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Engine } from '../../game/engine';
@@ -7,10 +8,11 @@ import { Bot, DoublesCoordinator, BOT_LEVELS, MAX_BOT_LEVEL } from '../../game/a
 import { FORMATS, teamOf } from '../../game/physics';
 import { commentate, streakLine } from '../../game/commentary';
 import { getRtt } from '../../game/net';
-import { tierOf } from '../../game/ranks';
 import api from '../../api/axios';
 import VictoryCelebration from './VictoryCelebration';
 import VersusIntro from './VersusIntro';
+import MatchResult from './MatchResult';
+import { menuAudio } from '../../game/menuAudio';
 import HowToPlayContent from './HowToPlayContent';
 import { lookOf, statsOf, pickContrastingBotGear } from '../../game/gearUtil';
 import { findPlayerCountry, countryEmoji } from '../../game/flags';
@@ -542,7 +544,7 @@ export default function MatchView({
               if (userMissStreakRef.current >= 3) {
                 autoAssistUsedRef.current = true;
                 setAssist(true);
-                setTimeout(() => flashSub('🎯 Tự động bật hiển thị điểm rơi cầu để hỗ trợ bạn canh nhịp!'), 900);
+                setTimeout(() => flashSub('Tự động bật hiển thị điểm rơi cầu để hỗ trợ bạn canh nhịp!'), 900);
               }
             } else if (youWon) {
               userMissStreakRef.current = 0;
@@ -553,7 +555,7 @@ export default function MatchView({
           const c = commentate(d, namesRef.current, isSpectator ? -1 : 0);
           if (c) flashBanner({ text: c.title, sub: c.sub, kind: c.tone, big: c.big }, d.replay ? 2600 : 1800);
           const sl = streakLine(d.streak, namesRef.current);
-          if (sl) setTimeout(() => flashSub(`🔥 ${sl}`), 1400);
+          if (sl) setTimeout(() => flashSub(`${sl}`), 1400);
           if (d.interval) setTimeout(() => flashBanner({ text: 'NGHỈ GIỮA HIỆP', sub: '60 giây · uống nước, lau mồ hôi', kind: 'info' }, 2200), 1900);
           // umpire: server's score first
           const sv = d.points[d.winner];
@@ -1227,14 +1229,12 @@ export default function MatchView({
   };
 
   const names = namesRef.current;
-  const youStats = result?.stats?.[0];
-  const oppStats = result?.stats?.[1];
 
   if (webglError) {
     return createPortal(
-      <div className="fixed inset-0 z-[80] bg-black/95 flex items-center justify-center p-6">
+      <div className="game-skin fixed inset-0 z-[80] bg-black/95 flex items-center justify-center p-6">
         <div className="glass-card max-w-sm w-full p-6 text-center space-y-4">
-          <div className="text-4xl">🏸</div>
+          <div className="text-4xl"><GameIcon name="shuttle" /></div>
           <h3 className="text-lg font-bold text-main m-0">Không khởi tạo được đồ họa 3D</h3>
           <p className="text-sm text-muted m-0">Trình duyệt tạm thời không tạo được WebGL context. Hãy đóng bớt tab hoặc tải lại trang rồi thử lại.</p>
           <button type="button" onClick={() => onExit?.(null)} className="btn-primary w-full py-2.5 text-sm">
@@ -1247,7 +1247,7 @@ export default function MatchView({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] bg-black select-none touch-none" style={{ WebkitUserSelect: 'none' }}>
+    <div className="game-skin fixed inset-0 z-[80] bg-black select-none touch-none" style={{ WebkitUserSelect: 'none' }}>
       <div ref={wrapRef} className="absolute inset-0" />
 
       {intro && !result && introData && (
@@ -1276,36 +1276,37 @@ export default function MatchView({
 
       {/* Scoreboard */}
       <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-20 pointer-events-none">
-        <div className="rounded-xl overflow-hidden border border-white/10 shadow-2xl" style={{ background: 'rgba(6,14,11,0.88)', backdropFilter: 'blur(8px)' }}>
-          <div className="px-3 py-1 text-[10px] font-bold tracking-[0.18em] text-emerald-300/80 bg-emerald-500/10 flex items-center gap-2 max-w-[320px] sm:max-w-none flex-wrap leading-snug">
+        <div className="match-board">
+          <div className="match-board-head">
             <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
             {isSpectator && (
               <span className="rounded bg-rose-500/25 border border-rose-400/45 px-1.5 py-0.5 text-[9px] font-black text-rose-200 tracking-wider">
-                👁 KHÁN GIẢ
+                <GameIcon name="eye" /> KHÁN GIẢ
               </span>
             )}
             {isDoubles && <span className="rounded bg-sky-400/25 px-1.5 py-0.5 text-[9px] font-extrabold text-sky-200 tracking-wider">ĐÔI 2V2</span>}
             {isOnline
               ? (online?.start?.ranked ? 'XẾP HẠNG' : 'GIAO HỮU')
               : tournamentRound
-                ? `${isPractice ? '🤖' : '🏆'} ${tournamentRound.toUpperCase()}`
+                ? tournamentRound.toUpperCase()
                 : `ĐẤU MÁY · ${botInfo?.name.toUpperCase()}`} · {fmt.label.toUpperCase()}
           </div>
           {[0, 1].map((i) => (
-            <div key={i} className={`flex items-center gap-2 px-2.5 py-1.5 ${i === 0 ? 'border-b border-white/5' : ''}`}>
+            <div key={i} className={`match-board-row ${score.server === i ? 'is-serving' : ''}`}>
               <span className={`w-2 h-2 rounded-full ${score.server === i ? 'bg-yellow-300 shadow-[0_0_8px_#fde047]' : 'bg-transparent'}`} />
-              <Avatar src={slotPlayers[i]?.avatarUrl} name={names[i]} color={colors[i]} size={22} />
-              <span className="inline-flex items-center gap-1 rounded bg-white/10 border border-white/15 px-1.5 py-0.5 shrink-0">
+              <span className="match-board-avatar"><Avatar src={slotPlayers[i]?.avatarUrl} name={names[i]} color={colors[i]} size={22} /></span>
+              <span className="match-board-country">
                 <span className="text-[13px] leading-none">{teamCountryInfo[i].flag}</span>
                 <span className="text-[9.5px] font-black tracking-wider text-slate-200">{teamCountryInfo[i].country}</span>
               </span>
               <span className="flex flex-col min-w-0">
-                <span className="text-[13px] font-semibold text-white max-w-[165px] sm:max-w-[235px] break-words leading-tight">{names[i]}</span>
+                <span className="match-board-name">{names[i]}</span>
                 <StaminaBars e={bars[i].e} b={bars[i].b} />
               </span>
               {score.status[i] && (
                 <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded ${score.status[i] === 'match' ? 'bg-red-500 text-white' : 'bg-yellow-400 text-black'}`}>
-                  {score.status[i] === 'match' ? 'MATCH PT' : 'GAME PT'}
+                  <span className="match-board-long">{score.status[i] === 'match' ? 'MATCH PT' : 'GAME PT'}</span>
+                  <span className="match-board-short">{score.status[i] === 'match' ? 'MP' : 'GP'}</span>
                 </span>
               )}
               <span className="ml-auto flex items-center gap-1.5 pl-3">
@@ -1326,7 +1327,7 @@ export default function MatchView({
               style={{ background: 'rgba(6,18,30,0.84)', backdropFilter: 'blur(6px)' }}
               title="Danh sách khán giả đang xem"
             >
-              <span>👁️</span>
+              <span><GameIcon name="eye" /></span>
               <span className="font-mono">{spectators.length}</span>
               <span>khán giả</span>
             </button>
@@ -1351,18 +1352,18 @@ export default function MatchView({
         {!isSpectator && isDoubles && phase === 'serve' && !result && (
           <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold text-sky-100 border border-sky-400/35" style={{ background: 'rgba(6,18,30,0.82)' }}>
             {score.serverSlot === 0
-              ? '🏸 BẠN GIAO CẦU (J/K)'
+              ? 'BẠN GIAO CẦU (J/K)'
               : score.serverSlot === 2
-                ? `🤝 ${slotNamesRef.current[2]} đang giao cầu…`
+                ? `${slotNamesRef.current[2]} đang giao cầu…`
                 : score.receiverSlot === 0
-                  ? '🎯 BẠN ĐỠ GIAO CẦU'
-                  : `🤝 ${slotNamesRef.current[2]} đỡ giao cầu`}
+                  ? 'BẠN ĐỠ GIAO CẦU'
+                  : `${slotNamesRef.current[2]} đỡ giao cầu`}
           </div>
         )}
         {rally >= 4 && (
           <div className="mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold text-white" style={{ background: rally >= 15 ? 'rgba(255,61,90,0.85)' : 'rgba(16,185,129,0.8)' }}>
             RALLY <span className="font-mono text-[13px]">{rally}</span>
-            {rally >= 15 && ' 🔥'}
+            {rally >= 15 && <GameIcon name="flame" />}
           </div>
         )}
       </div>
@@ -1376,7 +1377,7 @@ export default function MatchView({
             data-tip={assist ? 'Tắt điểm rơi cầu' : 'Hiện điểm rơi cầu'}
             aria-label={assist ? 'Tắt điểm rơi cầu' : 'Hiện điểm rơi cầu'}
           >
-            🎯
+            <GameIcon name="target" />
           </button>
         )}
         {isSpectator && onShareWatch && online?.start?.id && (
@@ -1386,12 +1387,12 @@ export default function MatchView({
             data-tip="Chép link mời bạn vào xem"
             aria-label="Chép link mời bạn vào xem"
           >
-            🔗
+            <GameIcon name="link" />
           </button>
         )}
         {document.fullscreenEnabled && (
           <button onClick={toggleFullscreen} className="game-btn" data-tip="Toàn màn hình" aria-label="Toàn màn hình">
-            ⛶
+            <GameIcon name="expand" />
           </button>
         )}
         <button
@@ -1412,7 +1413,7 @@ export default function MatchView({
         </button>
         {mode === 'bot' && !result && (
           <button onClick={togglePause} className="game-btn" data-tip="Tạm dừng (Esc)" aria-label="Tạm dừng">
-            ⏸
+            <GameIcon name="pause" />
           </button>
         )}
         {!isSpectator && !result && (
@@ -1423,7 +1424,7 @@ export default function MatchView({
             aria-label={`Uống Revive · ${revivePrice} xu`}
           >
             <img
-              src="/revive-bottle.png"
+              src="/revive-bottle.webp"
               alt="Revive"
               className="h-[26px] w-auto object-contain pointer-events-none drop-shadow-[0_1px_4px_rgba(56,189,248,0.65)]"
             />
@@ -1481,9 +1482,9 @@ export default function MatchView({
             style={{ background: 'rgba(6, 16, 26, 0.86)', backdropFilter: 'blur(12px)' }}
           >
             {[
-              { id: 'broadcast', label: '📺 Góc TV' },
-              { id: 'team0', label: `🎥 ${names[0].slice(0, 14)}` },
-              { id: 'team1', label: `🎥 ${names[1].slice(0, 14)}` },
+              { id: 'broadcast', label: 'Góc TV' },
+              { id: 'team0', label: `Góc ${names[0].slice(0, 14)}` },
+              { id: 'team1', label: `Góc ${names[1].slice(0, 14)}` },
             ].map((cam) => (
               <button
                 key={cam.id}
@@ -1647,7 +1648,7 @@ export default function MatchView({
               <li><b className="text-emerald-300">Chỉnh hướng</b>: {isTouch ? 'gạt nhanh trái/phải rồi thả và bấm đánh' : 'nhấn nhả nhanh A/D (hoặc W/S) rồi bấm đánh trong 0.4s — không cần giữ phím!'}</li>
             </ul>
             <p className="mt-1 text-white/70">Bấm đúng lúc cầu tới vợt để ra <b className="text-yellow-200">PERFECT</b>. Xem thêm ở nút <b>?</b></p>
-            <button onClick={dismissHelp} className="mt-2 rounded-lg bg-emerald-500 px-3 py-1 text-xs font-bold text-black cursor-pointer">
+            <button onClick={dismissHelp} className="mt-2 rounded-lg bg-amber-300 px-3 py-1 text-xs font-bold text-black cursor-pointer">
               Đã hiểu
             </button>
           </div>
@@ -1662,7 +1663,7 @@ export default function MatchView({
             aria-modal="true"
             aria-label="Hướng dẫn"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-white/10 bg-[#0D1C17] text-white shadow-2xl animate-scale-up"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border-2 border-sky-300/70 bg-gradient-to-b from-[#1550B4] to-[#082A6B] text-white shadow-2xl animate-scale-up"
           >
             <div className="flex items-center justify-between px-5 pt-4 pb-2">
               <div className="font-display text-xl font-extrabold text-emerald-300">Cách chơi & Hướng dẫn</div>
@@ -1725,7 +1726,7 @@ export default function MatchView({
 
       {paused && !result && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/60">
-          <div className="rounded-2xl bg-[#0D1C17] border border-white/10 p-6 w-[280px] text-center text-white shadow-2xl">
+          <div className="rounded-2xl bg-gradient-to-b from-[#1550B4] to-[#082A6B] border-2 border-sky-300/70 p-6 w-[280px] text-center text-white shadow-2xl">
             <div className="font-display text-2xl font-extrabold mb-4">Tạm dừng</div>
             <button onClick={togglePause} className="btn-primary w-full mb-2">Tiếp tục</button>
             <button onClick={leave} className="w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5">Bỏ trận</button>
@@ -1739,7 +1740,7 @@ export default function MatchView({
       {/* Revive shop popup */}
       {reviveOpen && !result && (
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setReviveOpen(false)}>
-          <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Revive" className="w-full max-w-sm overflow-hidden rounded-3xl border border-sky-300/30 bg-[#08141F] text-white shadow-2xl animate-scale-up">
+          <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Revive" className="w-full max-w-sm overflow-hidden rounded-3xl border-2 border-sky-300/70 bg-gradient-to-b from-[#1550B4] to-[#082A6B] text-white shadow-2xl animate-scale-up">
             <div className="relative flex items-center gap-4 px-5 pt-5 pb-4" style={{ background: 'radial-gradient(120% 120% at 0% 0%, rgba(56,189,248,0.28), transparent 60%)' }}>
               <ReviveBottle />
               <div className="min-w-0">
@@ -1787,7 +1788,7 @@ export default function MatchView({
             onClick={() => engineRef.current?.skipReplay()}
             className="pointer-events-auto rounded-full border border-white/20 bg-black/70 px-4 py-1.5 text-[13px] font-semibold text-white/90 backdrop-blur hover:bg-black/85 cursor-pointer"
           >
-            {isTouch ? '⏭ Bỏ qua' : (
+            {isTouch ? <><GameIcon name="skip" /> Bỏ qua</> : (
               <>
                 Bấm <kbd className="mx-0.5 rounded bg-white/15 px-1.5 py-0.5 font-mono text-[12px] font-bold">S</kbd> để bỏ qua{reel ? ' phần xem lại' : ''}
               </>
@@ -1797,161 +1798,60 @@ export default function MatchView({
       )}
 
       {result && !reel && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/70 p-3 overflow-y-auto">
-          <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#0B1813] text-white shadow-2xl overflow-hidden animate-scale-up my-auto">
-            <div
-              className="relative px-6 pt-6 pb-5 text-center"
-              style={{
-                background:
-                  result.spectator || result.won
-                    ? 'linear-gradient(135deg, rgba(16,185,129,0.35), rgba(253,230,138,0.15))'
-                    : 'linear-gradient(135deg, rgba(255,107,107,0.25), rgba(124,58,237,0.15))',
-              }}
-            >
-              <div className="text-5xl mb-1">{result.spectator || result.won ? '🏆' : '💔'}</div>
-              <div className="font-display text-2xl sm:text-3xl font-extrabold">
-                {result.spectator ? `${result.winnerName} THẮNG!` : result.won ? 'CHIẾN THẮNG!' : 'THUA RỒI…'}
-              </div>
-              <div className="text-sm text-white/75 mt-1">
-                {result.spectator
-                  ? result.endedBy === 'forfeit'
-                    ? 'Trận đấu kết thúc do có người rời trận'
-                    : 'Trận đấu đã khép lại!'
-                  : result.endedBy === 'forfeit'
-                    ? result.won
-                      ? 'Đối thủ bỏ cuộc'
-                      : 'Bạn đã rời trận'
-                    : result.won
-                      ? 'Một trận đấu đáng nhớ!'
-                      : 'Phục thù ngay thôi!'}
-              </div>
-              <div className="mt-3 flex justify-center gap-2 font-mono">
-                {result.games.map((g, i) => (
-                  <span key={i} className="rounded-lg bg-black/40 px-3 py-1 text-lg font-bold">
-                    <span className={g[0] > g[1] ? 'text-emerald-300' : ''}>{g[0]}</span>
-                    <span className="text-white/40"> – </span>
-                    <span className={g[1] > g[0] ? 'text-orange-300' : ''}>{g[1]}</span>
-                  </span>
-                ))}
-              </div>
-              {!result.spectator && result.online && result.ranked && (
-                <RatingChange delta={result.delta} rating={result.rating} />
-              )}
-              {!result.spectator && result.coinsGained > 0 && (
-                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-300/15 border border-amber-300/40 px-3 py-1 text-sm font-extrabold text-amber-200">
-                  💰 +{result.coinsGained} xu
-                </div>
-              )}
-              {mode === 'bot' && result.won && result.saved && (
-                <div className="mt-3 rounded-xl bg-yellow-300/15 border border-yellow-300/40 px-3 py-2 text-sm font-bold text-yellow-200">
-                  {result.gained > 0
-                    ? `+${result.gained} điểm hạng (cấp ${botInfo?.name}) · ${result.rating}`
-                    : 'Hôm nay đã nhận đủ điểm từ đấu máy. Đấu online để lên hạng tiếp!'}
-                </div>
-              )}
-            </div>
-            {youStats && oppStats && (
-              <div className="px-6 py-4">
-                <div className="grid grid-cols-[1fr_auto_1fr] gap-y-1.5 text-sm">
-                  <div className="font-bold text-emerald-300 break-words leading-snug">{names[0]}</div>
-                  <div />
-                  <div className="font-bold text-right break-words leading-snug" style={{ color: colors[1] }}>{names[1]}</div>
-                  {[
-                    ['Cú đập', youStats.smashes, oppStats.smashes],
-                    ['Đập nhanh nhất', youStats.maxSmash ? `${youStats.maxSmash} km/h` : '–', oppStats.maxSmash ? `${oppStats.maxSmash} km/h` : '–'],
-                    ['Điểm ăn trực tiếp', youStats.winners, oppStats.winners],
-                    ['Lỗi tự đánh hỏng', youStats.errors, oppStats.errors],
-                    ['Cú PERFECT', youStats.perfects ?? '–', oppStats.perfects ?? '–'],
-                  ].map(([label, a, b]) => (
-                    <div key={label} className="contents">
-                      <div className="font-mono font-bold">{a}</div>
-                      <div className="text-white/55 text-center px-2">{label}</div>
-                      <div className="font-mono font-bold text-right">{b}</div>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-3 text-center text-xs text-white/55">Rally dài nhất: {result.longestRally} lần chạm cầu</div>
-                {result.saveFailed && <div className="mt-2 text-center text-xs text-orange-300">Không lưu được kết quả lên máy chủ.</div>}
-              </div>
-            )}
-            <div className="px-6 pb-6 flex flex-col gap-2">
-              {result.spectator ? (
-                <>
-                  {rematchMatchId && onWatchMatch && (
-                    <button
-                      onClick={() => onWatchMatch(rematchMatchId)}
-                      className="btn-primary w-full py-3 font-extrabold cursor-pointer"
-                    >
-                      ▶ Xem trận tái đấu ngay!
-                    </button>
-                  )}
-                </>
-              ) : tournamentRound && !isPractice ? (
-                <button onClick={() => onExit?.(result)} className="btn-primary w-full py-3 font-extrabold">
-                  🏆 Tiếp tục giải đấu →
-                </button>
-              ) : mode === 'bot' ? (
-                <>
-                  {result.won && level < MAX_BOT_LEVEL && (
-                    <button onClick={() => onPlayAgain?.(level + 1)} className="btn-primary w-full">
-                      Đấu cấp tiếp theo: {BOT_LEVELS[level]?.name} →
-                    </button>
-                  )}
-                  <button onClick={requestRematch} className={result.won && level < MAX_BOT_LEVEL ? 'w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5' : 'btn-primary w-full'}>
-                    {result.won ? 'Đánh lại' : 'Phục thù!'}
-                  </button>
-                </>
-              ) : (
-                result.endedBy !== 'forfeit' && (
-                  <button onClick={requestRematch} disabled={rematchAsked} className="btn-primary w-full disabled:opacity-60">
-                    {rematchAsked ? (oppRematch ? 'Đang vào trận…' : 'Đang chờ đối thủ đồng ý…') : oppRematch ? 'Đối thủ muốn tái đấu! Chấp nhận' : 'Tái đấu'}
-                  </button>
-                )
-              )}
-              {engineRef.current?.highlights?.length > 0 && (
-                <button
-                  onClick={() => {
-                    if (engineRef.current?.playReel()) setReel(true);
-                  }}
-                  className="w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5 cursor-pointer"
-                >
-                  🎬 Xem lại pha hay ({engineRef.current.highlights.length})
-                </button>
-              )}
-              <button onClick={leave} className="w-full rounded-xl border border-white/15 py-2.5 font-semibold hover:bg-white/5 cursor-pointer">
-                {result.spectator ? 'Về sảnh Online' : isPractice ? 'Chọn cấp Bot khác' : 'Về sảnh'}
+        <MatchResult
+          result={result}
+          names={names}
+          look={introData.looks[result.spectator && result.winner === 1 ? 1 : 0]}
+          color={colors[result.spectator && result.winner === 1 ? 1 : 0]}
+          rating={me?.rating}
+          isBot={mode === 'bot'}
+          onCoinTick={() => menuAudio.coin()}
+        >
+          {result.spectator ? (
+            rematchMatchId && onWatchMatch && (
+              <button onClick={() => onWatchMatch(rematchMatchId)} className="btn-primary">
+                <GameIcon name="play" /> Xem trận tái đấu
               </button>
-            </div>
-          </div>
-        </div>
+            )
+          ) : tournamentRound && !isPractice ? (
+            <button onClick={() => onExit?.(result)} className="btn-primary">
+              Tiếp tục giải đấu
+            </button>
+          ) : mode === 'bot' ? (
+            <>
+              {result.won && level < MAX_BOT_LEVEL && (
+                <button onClick={() => onPlayAgain?.(level + 1)} className="btn-primary">
+                  Đấu tiếp: {BOT_LEVELS[level]?.name}
+                </button>
+              )}
+              <button onClick={requestRematch} className={result.won && level < MAX_BOT_LEVEL ? 'btn-secondary' : 'btn-primary'}>
+                {result.won ? 'Đánh lại' : 'Phục thù!'}
+              </button>
+            </>
+          ) : (
+            result.endedBy !== 'forfeit' && (
+              <button onClick={requestRematch} disabled={rematchAsked} className="btn-primary disabled:opacity-60">
+                {rematchAsked ? (oppRematch ? 'Đang vào trận…' : 'Đang chờ đối thủ đồng ý…') : oppRematch ? 'Đối thủ muốn tái đấu! Chấp nhận' : 'Tái đấu'}
+              </button>
+            )
+          )}
+          {engineRef.current?.highlights?.length > 0 && (
+            <button
+              onClick={() => {
+                if (engineRef.current?.playReel()) setReel(true);
+              }}
+              className="btn-secondary"
+            >
+              <GameIcon name="film" /> Xem lại pha hay ({engineRef.current.highlights.length})
+            </button>
+          )}
+          <button onClick={leave} className="btn-secondary">
+            {result.spectator ? 'Về sảnh Online' : isPractice ? 'Chọn cấp Bot khác' : 'Về sảnh'}
+          </button>
+        </MatchResult>
       )}
     </div>,
     document.body
-  );
-}
-
-function RatingChange({ delta, rating }) {
-  const before = tierOf(rating - delta);
-  const after = tierOf(rating);
-  const up = delta >= 0;
-  return (
-    <div className="mt-3 flex flex-col items-center gap-1">
-      <div className="flex items-center gap-2 text-sm">
-        <span style={{ color: after.color }} className="font-bold">
-          {after.icon} {after.name}
-        </span>
-        <span className="font-mono text-white/80">{rating}</span>
-        <span className={`font-mono font-extrabold ${up ? 'text-emerald-300' : 'text-red-300'}`}>
-          {up ? '+' : ''}
-          {delta}
-        </span>
-      </div>
-      {after.index !== before.index && (
-        <div className={`text-xs font-bold ${after.index > before.index ? 'text-yellow-200' : 'text-red-200'}`}>
-          {after.index > before.index ? `⬆ THĂNG HẠNG ${after.name.toUpperCase()}!` : `⬇ Rớt xuống ${after.name}`}
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -2002,7 +1902,7 @@ function SpeakerIcon({ muted = false }) {
 function ReviveBottle() {
   return (
     <img
-      src="/revive-bottle.png"
+      src="/revive-bottle.webp"
       alt="Chai nước Revive"
       className="h-24 w-auto shrink-0 object-contain drop-shadow-[0_8px_18px_rgba(56,189,248,0.5)]"
     />

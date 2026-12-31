@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 import { useEffect, useId, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import AthleteStage from './AthleteStage';
@@ -9,10 +10,10 @@ import { lookOf, SLOTS } from '../../game/gearUtil';
 // no logo files are used.
 
 const TABS = [
-  { id: 'racket', label: 'Vợt', icon: '🏸' },
-  { id: 'shoes', label: 'Giày', icon: '👟' },
-  { id: 'shirt', label: 'Áo', icon: '👕' },
-  { id: 'shorts', label: 'Quần', icon: '🩳' },
+  { id: 'racket', label: 'Vợt', icon: 'shuttle' },
+  { id: 'shoes', label: 'Giày', icon: 'shoe' },
+  { id: 'shirt', label: 'Áo', icon: 'shirt' },
+  { id: 'shorts', label: 'Quần', icon: 'shorts' },
 ];
 
 const RARITY_META = {
@@ -693,121 +694,121 @@ function ShortsArt({ color, accent, brand, id }) {
 // Real 2048x2048 jersey artwork PNGs organized by brand in /public/gear/{club,yonex,lining,victor} — 37/37 complete!
 const VIP_JERSEY_IMAGES = {
   // Club Starter Collection (6/6 — basic-shirt uses hoa-long)
-  'starter-shirt-navy': '/gear/club/player_starter-navy_club.png',
-  'starter-shirt-crimson': '/gear/club/player_starter-crimson_club.png',
-  'starter-shirt-emerald': '/gear/club/player_starter-emerald_club.png',
-  'starter-shirt-obsidian': '/gear/club/player_starter-obsidian_club.png',
-  'starter-shirt-sky': '/gear/club/player_starter-sky_club.png',
+  'starter-shirt-navy': '/gear/club/player_starter-navy_club.webp',
+  'starter-shirt-crimson': '/gear/club/player_starter-crimson_club.webp',
+  'starter-shirt-emerald': '/gear/club/player_starter-emerald_club.webp',
+  'starter-shirt-obsidian': '/gear/club/player_starter-obsidian_club.webp',
+  'starter-shirt-sky': '/gear/club/player_starter-sky_club.webp',
   // Yonex Collection (9/9)
-  'hoa-long': '/gear/yonex/player_hoa-long.png',
-  'kim-phuong': '/gear/yonex/player_kim-phuong.png',
-  'thanh-long': '/gear/yonex/player_thanh-long.png',
-  'long-phuong': '/gear/yonex/player_long-phuong.png',
-  'yonex-all-england': '/gear/yonex/player_yonex-all-england_yonex.png',
-  'yonex-japan-red': '/gear/yonex/player_yonex-japan-red.png',
-  'yonex-obsidian-gold': '/gear/yonex/player_yonex-obsidian-gold.png',
-  'yonex-tour-shirt': '/gear/yonex/player_yonex-tour-shirt.png',
-  'yonex-lime-shirt': '/gear/yonex/player_yonex-lime-shirt.png',
+  'hoa-long': '/gear/yonex/player_hoa-long.webp',
+  'kim-phuong': '/gear/yonex/player_kim-phuong.webp',
+  'thanh-long': '/gear/yonex/player_thanh-long.webp',
+  'long-phuong': '/gear/yonex/player_long-phuong.webp',
+  'yonex-all-england': '/gear/yonex/player_yonex-all-england_yonex.webp',
+  'yonex-japan-red': '/gear/yonex/player_yonex-japan-red.webp',
+  'yonex-obsidian-gold': '/gear/yonex/player_yonex-obsidian-gold.webp',
+  'yonex-tour-shirt': '/gear/yonex/player_yonex-tour-shirt.webp',
+  'yonex-lime-shirt': '/gear/yonex/player_yonex-lime-shirt.webp',
   // Li-Ning Collection (13/13)
-  'xich-long': '/gear/lining/player_xich-long_li_ning.png',
-  'bach-ho': '/gear/lining/player_bach-ho_li_ning.png',
-  'hoa-phuong': '/gear/lining/player_hoa-phuong_li_ning.png',
-  'hac-long': '/gear/lining/player_hac-long_li_ning.png',
-  'ink-wash': '/gear/lining/player_thuy-mac_li-ning.png',
-  'cyber-pulse': '/gear/lining/player_cyber-pulse_li_ning.png',
-  'jade-horizon': '/gear/lining/player_jade-horizon_li_ning.png',
-  'aero-frost': '/gear/lining/player_aero-frost_li-ning.png',
-  'lining-dragon-black': '/gear/lining/player_lining-dragon-black.png',
-  'lining-royal-gold': '/gear/lining/player_lining-royal-gold.png',
-  'lining-white-crimson': '/gear/lining/player_lining-white-crimson.png',
-  'lining-jade-pro': '/gear/lining/player_lining-jade-pro.png',
-  'lining-team-shirt': '/gear/lining/player_lining-team-shirt.png',
+  'xich-long': '/gear/lining/player_xich-long_li_ning.webp',
+  'bach-ho': '/gear/lining/player_bach-ho_li_ning.webp',
+  'hoa-phuong': '/gear/lining/player_hoa-phuong_li_ning.webp',
+  'hac-long': '/gear/lining/player_hac-long_li_ning.webp',
+  'ink-wash': '/gear/lining/player_thuy-mac_li-ning.webp',
+  'cyber-pulse': '/gear/lining/player_cyber-pulse_li_ning.webp',
+  'jade-horizon': '/gear/lining/player_jade-horizon_li_ning.webp',
+  'aero-frost': '/gear/lining/player_aero-frost_li-ning.webp',
+  'lining-dragon-black': '/gear/lining/player_lining-dragon-black.webp',
+  'lining-royal-gold': '/gear/lining/player_lining-royal-gold.webp',
+  'lining-white-crimson': '/gear/lining/player_lining-white-crimson.webp',
+  'lining-jade-pro': '/gear/lining/player_lining-jade-pro.webp',
+  'lining-team-shirt': '/gear/lining/player_lining-team-shirt.webp',
   // Victor Collection (9/9)
-  'thunderbolt': '/gear/victor/player_thunderbolt_victor.png',
-  'prism': '/gear/victor/player_aura-prism_victor.png',
-  'kinetic': '/gear/victor/player_carbon-kinetic_victor.png',
-  'solar-wave': '/gear/victor/player_solar-wave_victor.png',
-  'victor-tty-white': '/gear/victor/player_victor-tty-white.png',
-  'victor-stealth-purple': '/gear/victor/player_victor-stealth-purple.png',
-  'victor-denmark-red': '/gear/victor/player_victor-denmark-red.png',
-  'victor-aurora-teal': '/gear/victor/player_victor-aurora-teal.png',
-  'victor-pro-shirt': '/gear/victor/player_victor-pro-shirt.png',
+  'thunderbolt': '/gear/victor/player_thunderbolt_victor.webp',
+  'prism': '/gear/victor/player_aura-prism_victor.webp',
+  'kinetic': '/gear/victor/player_carbon-kinetic_victor.webp',
+  'solar-wave': '/gear/victor/player_solar-wave_victor.webp',
+  'victor-tty-white': '/gear/victor/player_victor-tty-white.webp',
+  'victor-stealth-purple': '/gear/victor/player_victor-stealth-purple.webp',
+  'victor-denmark-red': '/gear/victor/player_victor-denmark-red.webp',
+  'victor-aurora-teal': '/gear/victor/player_victor-aurora-teal.webp',
+  'victor-pro-shirt': '/gear/victor/player_victor-pro-shirt.webp',
 };
 
 // Real 2048x2048 shorts artwork PNGs — 12/12 complete!
 const SHORTS_IMAGES = {
-  'basic-shorts': '/gear/club/shorts_basic_club.png',
-  'yonex-shorts-hoa-long': '/gear/yonex/shorts_yonex-hoa-long.png',
-  'yonex-shorts-long-phuong': '/gear/yonex/shorts_yonex-long-phuong.png',
-  'yonex-shorts': '/gear/yonex/shorts_yonex-tour-black.png',
-  'yonex-shorts-white': '/gear/yonex/shorts_yonex-tour-white.png',
-  'yonex-shorts-navy': '/gear/yonex/shorts_yonex-pro-navy.png',
-  'lining-shorts-xich-long': '/gear/lining/shorts_lining-xich-long.png',
-  'lining-shorts-hac-long': '/gear/lining/shorts_lining-hac-long.png',
-  'lining-shorts': '/gear/lining/shorts_lining-white.png',
-  'lining-shorts-black': '/gear/lining/shorts_lining-pro-black.png',
-  'victor-shorts': '/gear/victor/shorts_victor-navy.png',
-  'victor-shorts-white': '/gear/victor/shorts_victor-crown-white.png',
+  'basic-shorts': '/gear/club/shorts_basic_club.webp',
+  'yonex-shorts-hoa-long': '/gear/yonex/shorts_yonex-hoa-long.webp',
+  'yonex-shorts-long-phuong': '/gear/yonex/shorts_yonex-long-phuong.webp',
+  'yonex-shorts': '/gear/yonex/shorts_yonex-tour-black.webp',
+  'yonex-shorts-white': '/gear/yonex/shorts_yonex-tour-white.webp',
+  'yonex-shorts-navy': '/gear/yonex/shorts_yonex-pro-navy.webp',
+  'lining-shorts-xich-long': '/gear/lining/shorts_lining-xich-long.webp',
+  'lining-shorts-hac-long': '/gear/lining/shorts_lining-hac-long.webp',
+  'lining-shorts': '/gear/lining/shorts_lining-white.webp',
+  'lining-shorts-black': '/gear/lining/shorts_lining-pro-black.webp',
+  'victor-shorts': '/gear/victor/shorts_victor-navy.webp',
+  'victor-shorts-white': '/gear/victor/shorts_victor-crown-white.webp',
 };
 
 // Real 2048x2048 shoe artwork PNGs — 19/19 complete!
 const SHOE_IMAGES = {
   // Club Basic (1/1)
-  'basic-shoes': '/gear/club/shoe_basic.png',
+  'basic-shoes': '/gear/club/shoe_basic.webp',
   // Yonex (6/6)
-  'yonex-aerus-z2': '/gear/yonex/shoe_yonex-aerus-z2.png',
-  'yonex-comfort-z3': '/gear/yonex/shoe_yonex-comfort-z3.png',
-  'yonex-pc-65z3': '/gear/yonex/shoe_yonex-pc-65z3.png',
-  'yonex-eclipsion-z3': '/gear/yonex/shoe_yonex-eclipsion-z3.png',
-  'yonex-cascade-drive': '/gear/yonex/shoe_yonex-cascade-drive.png',
-  'yonex-strider-flow': '/gear/yonex/shoe_yonex-strider-flow.png',
+  'yonex-aerus-z2': '/gear/yonex/shoe_yonex-aerus-z2.webp',
+  'yonex-comfort-z3': '/gear/yonex/shoe_yonex-comfort-z3.webp',
+  'yonex-pc-65z3': '/gear/yonex/shoe_yonex-pc-65z3.webp',
+  'yonex-eclipsion-z3': '/gear/yonex/shoe_yonex-eclipsion-z3.webp',
+  'yonex-cascade-drive': '/gear/yonex/shoe_yonex-cascade-drive.webp',
+  'yonex-strider-flow': '/gear/yonex/shoe_yonex-strider-flow.webp',
   // Li-Ning (6/6)
-  'lining-blade-pro': '/gear/lining/shoe_lining-blade-pro.png',
-  'lining-shadow-3': '/gear/lining/shoe_lining-shadow-3.png',
-  'lining-yunting-2': '/gear/lining/shoe_lining-yunting-2.png',
-  'lining-saga-2-pro': '/gear/lining/shoe_lining-saga-2-pro.png',
-  'lining-ultra-fly': '/gear/lining/shoe_lining-ultra-fly.png',
-  'lining-ranger': '/gear/lining/shoe_lining-ranger.png',
+  'lining-blade-pro': '/gear/lining/shoe_lining-blade-pro.webp',
+  'lining-shadow-3': '/gear/lining/shoe_lining-shadow-3.webp',
+  'lining-yunting-2': '/gear/lining/shoe_lining-yunting-2.webp',
+  'lining-saga-2-pro': '/gear/lining/shoe_lining-saga-2-pro.webp',
+  'lining-ultra-fly': '/gear/lining/shoe_lining-ultra-fly.webp',
+  'lining-ranger': '/gear/lining/shoe_lining-ranger.webp',
   // Victor (6/6)
-  'victor-p9200tty': '/gear/victor/shoe_victor-p9200tty.png',
-  'victor-s82-3': '/gear/victor/shoe_victor-s82-3.png',
-  'victor-p8500-2': '/gear/victor/shoe_victor-p8500-2.png',
-  'victor-a970ace': '/gear/victor/shoe_victor-a970ace.png',
-  'victor-a170-2': '/gear/victor/shoe_victor-a170-2.png',
-  'victor-a362': '/gear/victor/shoe_victor-a362.png',
+  'victor-p9200tty': '/gear/victor/shoe_victor-p9200tty.webp',
+  'victor-s82-3': '/gear/victor/shoe_victor-s82-3.webp',
+  'victor-p8500-2': '/gear/victor/shoe_victor-p8500-2.webp',
+  'victor-a970ace': '/gear/victor/shoe_victor-a970ace.webp',
+  'victor-a170-2': '/gear/victor/shoe_victor-a170-2.webp',
+  'victor-a362': '/gear/victor/shoe_victor-a362.webp',
 };
 
 // Real 2048x2048 racket artwork PNGs — 25/25 complete! (diagonal 45°, transparent exterior + transparent stringbed cells)
 const RACKET_IMAGES = {
   // Club Basic (1/1)
-  'basic-racket': '/gear/club/racket_basic.png',
+  'basic-racket': '/gear/club/racket_basic.webp',
   // Yonex (8/8)
-  'yonex-astrox-100zz': '/gear/yonex/racket_yonex-astrox-100zz.png',
-  'yonex-nanoflare-1000z': '/gear/yonex/racket_yonex-nanoflare-1000z.png',
-  'yonex-astrox-99-pro': '/gear/yonex/racket_yonex-astrox-99-pro.png',
-  'yonex-astrox-88d-pro': '/gear/yonex/racket_yonex-astrox-88d-pro.png',
-  'yonex-nanoflare-800-pro': '/gear/yonex/racket_yonex-nanoflare-800-pro.png',
-  'yonex-arcsaber-11-pro': '/gear/yonex/racket_yonex-arcsaber-11-pro.png',
-  'yonex-astrox-77-pro': '/gear/yonex/racket_yonex-astrox-77-pro.png',
-  'yonex-nanoflare-001': '/gear/yonex/racket_yonex-nanoflare-001.png',
+  'yonex-astrox-100zz': '/gear/yonex/racket_yonex-astrox-100zz.webp',
+  'yonex-nanoflare-1000z': '/gear/yonex/racket_yonex-nanoflare-1000z.webp',
+  'yonex-astrox-99-pro': '/gear/yonex/racket_yonex-astrox-99-pro.webp',
+  'yonex-astrox-88d-pro': '/gear/yonex/racket_yonex-astrox-88d-pro.webp',
+  'yonex-nanoflare-800-pro': '/gear/yonex/racket_yonex-nanoflare-800-pro.webp',
+  'yonex-arcsaber-11-pro': '/gear/yonex/racket_yonex-arcsaber-11-pro.webp',
+  'yonex-astrox-77-pro': '/gear/yonex/racket_yonex-astrox-77-pro.webp',
+  'yonex-nanoflare-001': '/gear/yonex/racket_yonex-nanoflare-001.webp',
   // Li-Ning (8/8)
-  'lining-axforce-90-dragon': '/gear/lining/racket_lining-axforce-90-dragon.png',
-  'lining-axforce-100': '/gear/lining/racket_lining-axforce-100.png',
-  'lining-bladex-900-sun': '/gear/lining/racket_lining-bladex-900-sun.png',
-  'lining-halbertec-9000': '/gear/lining/racket_lining-halbertec-9000.png',
-  'lining-halbertec-8000': '/gear/lining/racket_lining-halbertec-8000.png',
-  'lining-aeronaut-9000': '/gear/lining/racket_lining-aeronaut-9000.png',
-  'lining-tectonic-7': '/gear/lining/racket_lining-tectonic-7.png',
-  'lining-windstorm-72': '/gear/lining/racket_lining-windstorm-72.png',
+  'lining-axforce-90-dragon': '/gear/lining/racket_lining-axforce-90-dragon.webp',
+  'lining-axforce-100': '/gear/lining/racket_lining-axforce-100.webp',
+  'lining-bladex-900-sun': '/gear/lining/racket_lining-bladex-900-sun.webp',
+  'lining-halbertec-9000': '/gear/lining/racket_lining-halbertec-9000.webp',
+  'lining-halbertec-8000': '/gear/lining/racket_lining-halbertec-8000.webp',
+  'lining-aeronaut-9000': '/gear/lining/racket_lining-aeronaut-9000.webp',
+  'lining-tectonic-7': '/gear/lining/racket_lining-tectonic-7.webp',
+  'lining-windstorm-72': '/gear/lining/racket_lining-windstorm-72.webp',
   // Victor (8/8)
-  'victor-thruster-ryuga-metallic': '/gear/victor/racket_victor-thruster-ryuga-metallic.png',
-  'victor-thruster-ryuga-2': '/gear/victor/racket_victor-thruster-ryuga-2.png',
-  'victor-auraspeed-90k-metallic': '/gear/victor/racket_victor-auraspeed-90k-metallic.png',
-  'victor-thruster-f-ultra': '/gear/victor/racket_victor-thruster-f-ultra.png',
-  'victor-auraspeed-100x': '/gear/victor/racket_victor-auraspeed-100x.png',
-  'victor-drive-x-10-metallic': '/gear/victor/racket_victor-drive-x-10-metallic.png',
-  'victor-jetspeed-s12': '/gear/victor/racket_victor-jetspeed-s12.png',
-  'victor-brave-sword-12': '/gear/victor/racket_victor-brave-sword-12.png',
+  'victor-thruster-ryuga-metallic': '/gear/victor/racket_victor-thruster-ryuga-metallic.webp',
+  'victor-thruster-ryuga-2': '/gear/victor/racket_victor-thruster-ryuga-2.webp',
+  'victor-auraspeed-90k-metallic': '/gear/victor/racket_victor-auraspeed-90k-metallic.webp',
+  'victor-thruster-f-ultra': '/gear/victor/racket_victor-thruster-f-ultra.webp',
+  'victor-auraspeed-100x': '/gear/victor/racket_victor-auraspeed-100x.webp',
+  'victor-drive-x-10-metallic': '/gear/victor/racket_victor-drive-x-10-metallic.webp',
+  'victor-jetspeed-s12': '/gear/victor/racket_victor-jetspeed-s12.webp',
+  'victor-brave-sword-12': '/gear/victor/racket_victor-brave-sword-12.webp',
 };
 
 const transparentJerseyCache = new Map();
@@ -823,7 +824,7 @@ function loadTransparentJerseyDataUrl(url, isRacket = false) {
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
-        const S = 1024;
+        const S = Math.min(1024, img.naturalWidth || 1024);
         const c = document.createElement('canvas');
         c.width = S;
         c.height = S;
@@ -956,7 +957,9 @@ function loadTransparentJerseyDataUrl(url, isRacket = false) {
   return p;
 }
 
-function VipJerseyImage({ src, alt, size, fallback, isRacket = false }) {
+function VipJerseyImage({ src: fullSrc, alt, size, fallback, isRacket = false }) {
+  // Cards and pickers use the 640px copy; only the big inspector loads full-size artwork.
+  const src = size <= 160 ? fullSrc.replace(/\.webp$/, '.thumb.webp') : fullSrc;
   const cacheKey = isRacket ? `${src}|racket` : src;
   const [cleanSrc, setCleanSrc] = useState(() => transparentJerseyCache.get(cacheKey) || null);
   useEffect(() => {
@@ -1413,7 +1416,7 @@ export default function ShopPanel({ shop, playerName = 'Bạn', hasPlayer, onBuy
                   onClick={() => setTab(t.id)}
                   className={`shop-cat-tab shop-focus cursor-pointer ${active ? 'is-active' : ''}`}
                 >
-                  <span className="shop-cat-ico" aria-hidden="true">{t.icon}</span>
+                  <span className="shop-cat-ico" aria-hidden="true"><GameIcon name={t.icon} /></span>
                   <span>{t.label}</span>
                 </button>
               );

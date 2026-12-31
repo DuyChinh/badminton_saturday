@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 import { useMemo, useState } from 'react';
 import { BOT_LEVELS } from '../../game/ai';
 import { findPlayerCountry } from '../../game/flags';
@@ -241,8 +242,8 @@ export default function MatchHistoryScreen({
 
   if (!hasPlayer) {
     return (
-      <div className="w-full max-w-2xl mx-auto my-auto rounded-2xl border border-white/15 bg-[#071628]/80 backdrop-blur-md p-8 text-center shadow-2xl">
-        <div className="text-4xl mb-3">📜</div>
+      <div className="w-full max-w-2xl mx-auto my-auto game-panel p-8 text-center">
+        <div className="text-4xl mb-3 text-amber-300"><GameIcon name="scroll" /></div>
         <h2 className="font-display text-lg font-black text-white">Chưa có hồ sơ thi đấu</h2>
         <p className="text-sm text-slate-300/80 mt-1.5">
           Đăng nhập hoặc đặt tên tay vợt để lưu và theo dõi toàn bộ lịch sử trận đấu của bạn.
@@ -251,7 +252,7 @@ export default function MatchHistoryScreen({
           <button
             type="button"
             onClick={onOpenGate}
-            className="mt-5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-5 py-2.5 text-sm shadow-lg cursor-pointer transition-colors"
+            className="mt-5 btn-primary text-sm"
           >
             Đặt tên / Đăng nhập ngay
           </button>
@@ -262,8 +263,8 @@ export default function MatchHistoryScreen({
 
   if (normalized.length === 0) {
     return (
-      <div className="w-full max-w-2xl mx-auto my-auto rounded-2xl border border-white/15 bg-[#071628]/80 backdrop-blur-md p-8 text-center shadow-2xl">
-        <div className="text-4xl mb-3">🏸</div>
+      <div className="w-full max-w-2xl mx-auto my-auto game-panel p-8 text-center">
+        <div className="text-4xl mb-3 text-amber-300"><GameIcon name="shuttle" /></div>
         <h2 className="font-display text-lg font-black text-white">Chưa có trận đấu nào</h2>
         <p className="text-sm text-slate-300/80 mt-1.5">
           Hãy ra sân thi đấu trận đầu tiên — tỷ số, tỷ lệ thắng và chuỗi thắng sẽ hiển thị tại đây!
@@ -272,9 +273,9 @@ export default function MatchHistoryScreen({
           <button
             type="button"
             onClick={onGoPlay}
-            className="mt-5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black px-5 py-2.5 text-sm shadow-lg cursor-pointer transition-colors"
+            className="mt-5 btn-primary text-sm"
           >
-            Ra sân thi đấu ngay →
+            Ra sân thi đấu ngay
           </button>
         )}
       </div>
@@ -287,7 +288,7 @@ export default function MatchHistoryScreen({
     <div className="w-full flex flex-col gap-3.5 pb-6">
       {/* 1. GLASSMORPHISM SUMMARY & QUICK-FILTER BAR */}
       <section
-        className="rounded-2xl border border-white/12 bg-[#071525]/78 backdrop-blur-md px-4 py-3 shadow-[0_14px_40px_rgba(0,0,0,0.45)] flex flex-col lg:flex-row lg:items-center justify-between gap-3.5"
+        className="rounded-2xl border border-white/12 bg-[#0D398E]/85 backdrop-blur-md px-4 py-3 shadow-[0_14px_40px_rgba(0,0,0,0.45)] flex flex-col lg:flex-row lg:items-center justify-between gap-3.5"
         aria-label="Tóm tắt thành tích và bộ lọc"
       >
         {/* Summary Metrics */}
@@ -308,7 +309,7 @@ export default function MatchHistoryScreen({
           {/* W - L Record */}
           <div>
             <div className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-400">
-              <span aria-hidden="true">⚔️</span>
+              <span aria-hidden="true"><GameIcon name="swords" /></span>
               <span>Thành tích</span>
             </div>
             <div className="font-display text-lg font-black leading-tight tabular-nums mt-0.5">
@@ -323,7 +324,7 @@ export default function MatchHistoryScreen({
               <div className="hidden sm:block h-8 w-px bg-white/12" aria-hidden="true" />
               <div>
                 <div className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-400">
-                  <span aria-hidden="true">🔥</span>
+                  <span aria-hidden="true"><GameIcon name="flame" /></span>
                   <span>Chuỗi</span>
                 </div>
                 <div
@@ -413,7 +414,7 @@ export default function MatchHistoryScreen({
 
       {/* 2. RESULT-CODED HORIZONTAL MATCH CARDS */}
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-white/12 bg-[#071525]/75 backdrop-blur-md py-10 px-4 text-center">
+        <div className="rounded-2xl border border-white/12 bg-[#0D398E]/85 backdrop-blur-md py-10 px-4 text-center">
           <div className="text-sm font-bold text-slate-300">Không có trận nào khớp với bộ lọc hiện tại.</div>
           <button
             type="button"
@@ -431,8 +432,8 @@ export default function MatchHistoryScreen({
           {filtered.map((m) => {
             const accentHex = m.won ? '#10b981' : '#ef4444';
             const cardBg = m.won
-              ? 'linear-gradient(90deg, rgba(16, 185, 129, 0.20) 0%, rgba(11, 37, 39, 0.76) 36%, rgba(8, 22, 34, 0.84) 100%)'
-              : 'linear-gradient(90deg, rgba(239, 68, 68, 0.20) 0%, rgba(42, 18, 28, 0.76) 36%, rgba(14, 18, 28, 0.84) 100%)';
+              ? 'linear-gradient(90deg, rgba(16, 185, 129, 0.20) 0%, rgba(13, 62, 142, 0.82) 36%, rgba(9, 42, 108, 0.88) 100%)'
+              : 'linear-gradient(90deg, rgba(239, 68, 68, 0.20) 0%, rgba(42, 18, 28, 0.76) 36%, rgba(9, 42, 108, 0.88) 100%)';
             const cardBorder = m.won ? 'rgba(16, 185, 129, 0.34)' : 'rgba(239, 68, 68, 0.32)';
 
             return (
@@ -479,7 +480,7 @@ export default function MatchHistoryScreen({
 
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] font-semibold text-slate-300/80">
                         <span className="inline-flex items-center gap-1">
-                          <span aria-hidden="true">{m.isDoubles ? '👥' : '🏸'}</span>
+                          <span aria-hidden="true"><GameIcon name={m.isDoubles ? 'users' : 'shuttle'} /></span>
                           <span>{m.isDoubles ? 'Đôi 2v2' : 'Đơn 1v1'}</span>
                         </span>
                         {m.isDoubles && m.partner && (

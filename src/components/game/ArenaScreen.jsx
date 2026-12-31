@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
+import GameIcon from './GameIcon';
 import { MAX_TOURNAMENT_STARS } from '../../game/tournaments';
 
 const QUICK_TABS = [
-  { id: 'bots', label: 'Giải đấu', emoji: '🏆' },
-  { id: 'practice', label: 'Tập luyện', emoji: '🏸' },
-  { id: 'shop', label: 'Cửa hàng', emoji: '🛒' },
-  { id: 'online', label: 'Online', emoji: '🌐' },
-  { id: 'leaderboard', label: 'BXH', emoji: '📊' },
+  { id: 'bots', label: 'Giải đấu', icon: 'trophy' },
+  { id: 'practice', label: 'Tập luyện', icon: 'shuttle' },
+  { id: 'shop', label: 'Cửa hàng', icon: 'cart' },
+  { id: 'online', label: 'Online', icon: 'globe' },
+  { id: 'leaderboard', label: 'BXH', icon: 'chart' },
 ];
 
 export default function ArenaScreen({
@@ -21,6 +22,8 @@ export default function ArenaScreen({
   onBack,
   onHome,
   onNavigate,
+  muted = false,
+  onToggleMuted,
   maxWidth = 'max-w-7xl',
   fullStage = false,
   children,
@@ -105,7 +108,7 @@ export default function ArenaScreen({
                     onClick={() => onNavigate(tab.id)}
                     className={`arcade-tab-btn cursor-pointer ${active ? 'is-active' : ''}`}
                   >
-                    <span className="arcade-tab-ico" aria-hidden="true">{tab.emoji}</span>
+                    <span className="arcade-tab-ico" aria-hidden="true"><GameIcon name={tab.icon} /></span>
                     <span>{tab.label}</span>
                   </button>
                 );
@@ -121,7 +124,7 @@ export default function ArenaScreen({
               className="arcade-res-pill is-stars"
               title={`Tổng số sao giải đấu: ${stars}/${MAX_TOURNAMENT_STARS} ★ — bấm để vào Giải đấu`}
             >
-              <span className="arcade-res-ico text-amber-300" aria-hidden="true">★</span>
+              <span className="arcade-res-ico text-amber-300" aria-hidden="true"><GameIcon name="star" /></span>
               <span className="font-mono text-xs sm:text-sm font-black text-white tabular-nums">
                 {stars}
                 <span className="hidden sm:inline text-[11px] font-bold text-sky-200/75">/{MAX_TOURNAMENT_STARS}</span>
@@ -142,6 +145,17 @@ export default function ArenaScreen({
               <span className="arcade-res-plus" aria-hidden="true">+</span>
             </button>
 
+            {onToggleMuted && (
+              <button
+                type="button"
+                onClick={onToggleMuted}
+                className="hidden sm:inline-flex arcade-circle-btn is-sm"
+                title={muted ? 'Bật nhạc và âm thanh' : 'Tắt nhạc và âm thanh'}
+                aria-label={muted ? 'Bật nhạc và âm thanh' : 'Tắt nhạc và âm thanh'}
+              >
+                <GameIcon name={muted ? 'mute' : 'sound'} className="text-white" />
+              </button>
+            )}
             {onToggleFullscreen && (
               <button
                 type="button"
@@ -150,7 +164,7 @@ export default function ArenaScreen({
                 title={isFullscreen ? 'Thu nhỏ màn hình (F11)' : 'Toàn màn hình (F11)'}
                 aria-label={isFullscreen ? 'Thu nhỏ màn hình' : 'Toàn màn hình'}
               >
-                <span className="text-sm leading-none text-white">{isFullscreen ? '⤓' : '⛶'}</span>
+                <GameIcon name={isFullscreen ? 'shrink' : 'expand'} className="text-white" />
               </button>
             )}
 

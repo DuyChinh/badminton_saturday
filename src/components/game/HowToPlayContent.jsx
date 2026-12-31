@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 // Shared "Cách chơi & Hướng dẫn" content used in both the Game Hub modal and in-match help dialog
 // so control tips and aiming mechanics always stay 100% in sync.
 
@@ -38,7 +39,7 @@ export default function HowToPlayContent({
     <div className={`text-[13px] space-y-3.5 ${bodyCls}`}>
       {/* 1. Controls */}
       <div className={cardCls}>
-        <div className={headingCls}>🎮 Điều khiển</div>
+        <div className={headingCls}><GameIcon name="gamepad" /> Điều khiển</div>
         <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 items-center">
           {controls.map(([what, key, color]) => (
             <div key={what} className="contents">
@@ -57,7 +58,7 @@ export default function HowToPlayContent({
       {/* 2. Directional aiming (Tap-to-Aim + Swing Aim) */}
       <div className={highlightCardCls}>
         <div className={`font-bold mb-1.5 ${dark ? 'text-emerald-300' : 'text-primary'}`}>
-          🎯 Chỉnh hướng cầu (không cần giữ phím!)
+          <GameIcon name="target" /> Chỉnh hướng cầu (không cần giữ phím!)
         </div>
         <ul className="space-y-1.5 list-disc pl-5 leading-relaxed">
           <li>
@@ -89,7 +90,7 @@ export default function HowToPlayContent({
 
       {/* 3. Match tips & stamina */}
       <div className={cardCls}>
-        <div className={headingCls}>💡 Mẹo thi đấu & Thể lực</div>
+        <div className={headingCls}><GameIcon name="bulb" /> Mẹo thi đấu & Thể lực</div>
         <ul className="space-y-1.5 list-disc pl-5 leading-relaxed">
           <li>
             Bấm đánh đúng lúc cầu tới vợt để ra <b className={dark ? 'text-yellow-200' : 'text-amber-500'}>PERFECT</b> (cầu đi hiểm, nhanh và ít hao hơi).
@@ -116,7 +117,7 @@ export default function HowToPlayContent({
       {/* 4. Modes overview (shown on Hub modal) */}
       {variant === 'hub' && (
         <div className={cardCls}>
-          <div className={headingCls}>🏆 Chế độ & Trang bị</div>
+          <div className={headingCls}><GameIcon name="trophy" /> Chế độ & Trang bị</div>
           <ul className="space-y-1.5 list-disc pl-5 leading-relaxed">
             <li>
               <b className={dark ? 'text-white' : 'text-main'}>Đấu Máy (5 cấp độ)</b>: thắng cộng điểm hạng & xu (thua không bị trừ điểm), mở khoá dần tới cấp 5.

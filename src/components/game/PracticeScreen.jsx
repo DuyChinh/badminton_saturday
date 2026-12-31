@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 import { useState } from 'react';
 import { BOT_LEVELS } from '../../game/ai';
 import { FORMATS } from '../../game/physics';
@@ -14,8 +15,8 @@ const PRACTICE_THEMES = {
     titleColor: '#4ADE80',
     border: 'rgba(52, 211, 153, 0.42)',
     topBar: 'linear-gradient(90deg, transparent, #34D399, transparent)',
-    bg: 'radial-gradient(110% 95% at 88% 40%, rgba(16, 185, 129, 0.24) 0%, rgba(6, 26, 28, 0.95) 56%, rgba(5, 15, 24, 0.98) 100%)',
-    scrim: 'linear-gradient(90deg, rgba(5, 16, 24, 0.84) 0%, rgba(5, 16, 24, 0.56) 46%, rgba(5, 16, 24, 0.08) 78%, transparent 100%)',
+    bg: 'radial-gradient(110% 95% at 88% 40%, rgba(16, 185, 129, 0.24) 0%, rgba(17, 76, 172, 0.95) 56%, rgba(7, 38, 102, 0.98) 100%)',
+    scrim: 'linear-gradient(90deg, rgba(8, 42, 110, 0.84) 0%, rgba(8, 42, 110, 0.56) 46%, rgba(8, 42, 110, 0.08) 78%, transparent 100%)',
     btnBg: 'linear-gradient(135deg, #34D399, #10B981)',
     btnShadow: '0 6px 20px rgba(16, 185, 129, 0.45)',
     silhouetteColor: '#34D399',
@@ -29,8 +30,8 @@ const PRACTICE_THEMES = {
     titleColor: '#38BDF8',
     border: 'rgba(56, 189, 248, 0.44)',
     topBar: 'linear-gradient(90deg, transparent, #38BDF8, transparent)',
-    bg: 'radial-gradient(110% 95% at 88% 40%, rgba(14, 165, 233, 0.26) 0%, rgba(7, 24, 42, 0.95) 56%, rgba(5, 14, 28, 0.98) 100%)',
-    scrim: 'linear-gradient(90deg, rgba(5, 14, 28, 0.84) 0%, rgba(5, 14, 28, 0.56) 44%, rgba(5, 14, 28, 0.08) 76%, transparent 100%)',
+    bg: 'radial-gradient(110% 95% at 88% 40%, rgba(14, 165, 233, 0.26) 0%, rgba(17, 76, 172, 0.95) 56%, rgba(7, 38, 102, 0.98) 100%)',
+    scrim: 'linear-gradient(90deg, rgba(8, 42, 110, 0.84) 0%, rgba(8, 42, 110, 0.56) 44%, rgba(8, 42, 110, 0.08) 76%, transparent 100%)',
     btnBg: 'linear-gradient(135deg, #67E8F9, #0EA5E9)',
     btnShadow: '0 6px 20px rgba(14, 165, 233, 0.45)',
     silhouetteColor: '#38BDF8',
@@ -44,8 +45,8 @@ const PRACTICE_THEMES = {
     titleColor: '#FDE047',
     border: 'rgba(250, 204, 21, 0.46)',
     topBar: 'linear-gradient(90deg, transparent, #FACC15, transparent)',
-    bg: 'radial-gradient(110% 95% at 88% 40%, rgba(234, 179, 8, 0.24) 0%, rgba(28, 22, 11, 0.95) 56%, rgba(15, 13, 12, 0.98) 100%)',
-    scrim: 'linear-gradient(90deg, rgba(15, 13, 12, 0.85) 0%, rgba(15, 13, 12, 0.58) 46%, rgba(15, 13, 12, 0.1) 78%, transparent 100%)',
+    bg: 'radial-gradient(110% 95% at 88% 40%, rgba(234, 179, 8, 0.24) 0%, rgba(17, 76, 172, 0.95) 56%, rgba(7, 38, 102, 0.98) 100%)',
+    scrim: 'linear-gradient(90deg, rgba(8, 42, 110, 0.85) 0%, rgba(8, 42, 110, 0.58) 46%, rgba(8, 42, 110, 0.1) 78%, transparent 100%)',
     btnBg: 'linear-gradient(135deg, #FDE047, #F59E0B)',
     btnShadow: '0 6px 20px rgba(245, 158, 11, 0.45)',
     silhouetteColor: '#FACC15',
@@ -59,8 +60,8 @@ const PRACTICE_THEMES = {
     titleColor: '#FB923C',
     border: 'rgba(251, 146, 60, 0.5)',
     topBar: 'linear-gradient(90deg, transparent, #F97316, transparent)',
-    bg: 'radial-gradient(110% 95% at 88% 40%, rgba(234, 88, 12, 0.28) 0%, rgba(36, 15, 13, 0.95) 56%, rgba(18, 10, 12, 0.98) 100%)',
-    scrim: 'linear-gradient(90deg, rgba(18, 10, 12, 0.85) 0%, rgba(18, 10, 12, 0.58) 46%, rgba(18, 10, 12, 0.1) 78%, transparent 100%)',
+    bg: 'radial-gradient(110% 95% at 88% 40%, rgba(234, 88, 12, 0.28) 0%, rgba(17, 76, 172, 0.95) 56%, rgba(7, 38, 102, 0.98) 100%)',
+    scrim: 'linear-gradient(90deg, rgba(8, 42, 110, 0.85) 0%, rgba(8, 42, 110, 0.58) 46%, rgba(8, 42, 110, 0.1) 78%, transparent 100%)',
     btnBg: 'linear-gradient(135deg, #FDBA74, #EA580C)',
     btnShadow: '0 6px 22px rgba(234, 88, 12, 0.5)',
     silhouetteColor: '#FB923C',
@@ -74,8 +75,8 @@ const PRACTICE_THEMES = {
     titleColor: '#FEF08A',
     border: 'rgba(250, 204, 21, 0.62)',
     topBar: 'linear-gradient(90deg, #A855F7, #FDE047, #A855F7)',
-    bg: 'radial-gradient(110% 95% at 82% 40%, rgba(168, 85, 247, 0.34) 0%, rgba(36, 15, 58, 0.95) 52%, rgba(14, 9, 30, 0.98) 100%)',
-    scrim: 'linear-gradient(90deg, rgba(14, 9, 30, 0.86) 0%, rgba(14, 9, 30, 0.56) 46%, rgba(14, 9, 30, 0.08) 78%, transparent 100%)',
+    bg: 'radial-gradient(110% 95% at 82% 40%, rgba(168, 85, 247, 0.34) 0%, rgba(17, 76, 172, 0.95) 52%, rgba(7, 38, 102, 0.98) 100%)',
+    scrim: 'linear-gradient(90deg, rgba(8, 42, 110, 0.86) 0%, rgba(8, 42, 110, 0.56) 46%, rgba(8, 42, 110, 0.08) 78%, transparent 100%)',
     btnBg: 'linear-gradient(135deg, #FEF08A, #F59E0B)',
     btnShadow: '0 6px 24px rgba(250, 204, 21, 0.55)',
     silhouetteColor: '#E9D5FF',
@@ -162,27 +163,27 @@ export default function PracticeScreen({
     <div className="space-y-5">
       {/* Top Glass Filter Bar */}
       <div
-        className="rounded-2xl border border-white/12 px-4 sm:px-5 py-3.5 sm:py-4 shadow-2xl space-y-3"
+        className="rounded-2xl border-2 border-sky-300/70 px-4 sm:px-5 py-3.5 sm:py-4 shadow-2xl space-y-3"
         style={{
-          background: 'linear-gradient(180deg, rgba(11, 24, 44, 0.88), rgba(6, 15, 29, 0.92))',
+          background: 'var(--panel-bg)',
           backdropFilter: 'blur(12px)',
         }}
       >
         {/* Row 1: Mode Switcher + Basic Coach Training CTA */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-[11px] font-black uppercase tracking-[0.14em] text-slate-300/90">Chế độ:</span>
-            <div className="inline-flex items-center rounded-xl bg-black/45 border border-white/12 p-1 text-xs font-extrabold">
+            <span className="text-[11px] font-black uppercase tracking-[0.14em] text-sky-100/90">Chế độ:</span>
+            <div className="inline-flex items-center rounded-xl bg-[#051F5C]/55 border border-white/12 p-1 text-xs font-extrabold">
               <button
                 type="button"
                 onClick={() => onSelectMatchType('singles')}
                 className={`rounded-lg px-3.5 py-1.5 cursor-pointer transition-all flex items-center gap-1.5 ${
                   matchType !== 'doubles'
                     ? 'bg-gradient-to-r from-emerald-400 to-emerald-500 text-slate-950 shadow-[0_2px_12px_rgba(52,211,153,0.45)]'
-                    : 'text-slate-300 hover:text-white'
+                    : 'text-sky-100 hover:text-white'
                 }`}
               >
-                <span>🏸</span>
+                <span><GameIcon name="shuttle" /></span>
                 <span>Đánh Đơn (1v1)</span>
               </button>
               <button
@@ -191,10 +192,10 @@ export default function PracticeScreen({
                 className={`rounded-lg px-3.5 py-1.5 cursor-pointer transition-all flex items-center gap-1.5 ${
                   matchType === 'doubles'
                     ? 'bg-gradient-to-r from-sky-400 to-cyan-400 text-slate-950 shadow-[0_2px_12px_rgba(56,189,248,0.45)]'
-                    : 'text-slate-300 hover:text-white'
+                    : 'text-sky-100 hover:text-white'
                 }`}
               >
-                <span>👥</span>
+                <span><GameIcon name="users" /></span>
                 <span>Đánh Đôi (2v2 · Cùng QG)</span>
               </button>
             </div>
@@ -205,7 +206,7 @@ export default function PracticeScreen({
             onClick={onStartBasicTraining}
             className="rounded-xl border border-sky-400/45 bg-sky-500/12 hover:bg-sky-500/22 hover:border-sky-300/70 px-3.5 py-2 text-xs font-extrabold text-sky-100 shadow-[0_0_16px_rgba(56,189,248,0.16)] transition-all cursor-pointer flex items-center gap-1.5"
           >
-            <span>🎓</span>
+            <span><GameIcon name="cap" /></span>
             <span>Sân tập cơ bản cùng HLV →</span>
           </button>
         </div>
@@ -213,7 +214,7 @@ export default function PracticeScreen({
         {/* Row 2: Match Format & Optional Doubles Partner Level */}
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5 pt-3 border-t border-white/10">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-black uppercase tracking-[0.14em] text-slate-300/90 mr-0.5">Thể thức:</span>
+            <span className="text-[11px] font-black uppercase tracking-[0.14em] text-sky-100/90 mr-0.5">Thể thức:</span>
             {FORMAT_ORDER.map((fid) => {
               const active = format === fid;
               return (
@@ -224,7 +225,7 @@ export default function PracticeScreen({
                   className={`rounded-xl px-3 py-1.5 text-xs font-extrabold border transition-all cursor-pointer ${
                     active
                       ? 'bg-amber-400/18 text-amber-200 border-amber-400/80 shadow-[0_0_12px_rgba(251,191,36,0.25)]'
-                      : 'bg-white/[0.04] text-slate-300 border-white/12 hover:border-white/30 hover:text-white'
+                      : 'bg-white/[0.04] text-sky-100 border-white/12 hover:border-white/30 hover:text-white'
                   }`}
                 >
                   {FORMATS[fid].label}
@@ -235,7 +236,7 @@ export default function PracticeScreen({
 
           {matchType === 'doubles' && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-black uppercase tracking-[0.12em] text-sky-300 mr-1">🤝 Bot đồng đội:</span>
+              <span className="text-[11px] font-black uppercase tracking-[0.12em] text-sky-300 mr-1">Bot đồng đội:</span>
               {[
                 [0, 'Cùng cấp đối thủ'],
                 [1, 'Cấp 1'],
@@ -251,7 +252,7 @@ export default function PracticeScreen({
                   className={`rounded-lg px-2.5 py-1 text-xs font-bold border transition-all cursor-pointer ${
                     partnerBotLevel === lv
                       ? 'bg-sky-400/20 text-sky-200 border-sky-400/80 shadow-[0_0_10px_rgba(56,189,248,0.25)]'
-                      : 'bg-white/[0.04] text-slate-300 border-white/12 hover:border-white/30 hover:text-white'
+                      : 'bg-white/[0.04] text-sky-100 border-white/12 hover:border-white/30 hover:text-white'
                   }`}
                 >
                   {lbl}
@@ -322,7 +323,7 @@ export default function PracticeScreen({
                   <span>{lv.name}</span>
                   {theme.isLegend && (
                     <span className="text-base leading-none drop-shadow-[0_0_8px_rgba(250,204,21,0.7)]" aria-hidden="true">
-                      👑
+                      <GameIcon name="crown" />
                     </span>
                   )}
                 </h3>
@@ -351,7 +352,7 @@ export default function PracticeScreen({
                   {winsCount > 0 ? (
                     <span className="text-emerald-300">✓ Đã thắng {winsCount} lần</span>
                   ) : (
-                    <span className="text-slate-300/85">Chưa thắng:</span>
+                    <span className="text-sky-100/85">Chưa thắng:</span>
                   )}
                   {coinReward != null && (
                     <span className="font-mono font-extrabold text-amber-300">+{coinReward} xu</span>

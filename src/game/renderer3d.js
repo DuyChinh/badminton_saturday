@@ -821,7 +821,7 @@ function buildDigitalScoreboard() {
   const pillarM = new MeshStandardMaterial({ color: '#1e293b', roughness: 0.4, metalness: 0.65 });
   const cabinetM = new MeshStandardMaterial({ color: '#0f172a', roughness: 0.45, metalness: 0.55 });
   const bezelM = new MeshStandardMaterial({ color: '#334155', roughness: 0.35, metalness: 0.6 });
-  const glowTrimM = new MeshBasicMaterial({ color: '#10b981', toneMapped: false });
+  const glowTrimM = new MeshBasicMaterial({ color: '#FACC15', toneMapped: false });
 
   // Two freestanding dark metallic columns rising from arena floor (straddling the LED ribbon cleanly)
   const colH = 2.66;
@@ -845,7 +845,7 @@ function buildDigitalScoreboard() {
   cabinet.castShadow = !isMobile;
   root.add(cabinet);
 
-  // Subtle metallic frame edges + glowing emerald LED top/bottom bars
+  // Subtle metallic frame edges + glowing gold LED top/bottom bars
   const trimTop = new Mesh(new BoxGeometry(cabW + 0.04, 0.045, 0.26), glowTrimM);
   trimTop.position.set(0, boardY + cabH / 2 + 0.015, 0);
   root.add(trimTop);
@@ -901,15 +901,15 @@ function buildDigitalScoreboard() {
     g.fillStyle = 'rgba(255,255,255,0.025)';
     for (let y = 0; y < h; y += 6) g.fillRect(0, y, w, 2);
 
-    // Outer emerald LED border
-    g.strokeStyle = '#10b981';
+    // Outer LED border
+    g.strokeStyle = '#38BDF8';
     g.lineWidth = 6;
     g.strokeRect(8, 8, w - 16, h - 16);
 
     // Top arena header bar
-    g.fillStyle = '#081b1a';
+    g.fillStyle = '#0B3A92';
     g.fillRect(14, 14, w - 28, 52);
-    g.fillStyle = '#34d399';
+    g.fillStyle = '#FDE047';
     g.font = `800 24px ${FONT}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -1370,12 +1370,12 @@ export class Renderer3D {
 
   buildScene() {
     const S = this.scene;
-    S.background = new Color('#0F172A');
+    S.background = new Color('#0A2F78');
     // Soft arena depth fog pushed well behind the stands so bleachers & crowd stay bright and clear
-    S.fog = new Fog('#0F172A', 30, 68);
+    S.fog = new Fog('#0C3A90', 26, 64);
 
     // Bright, even BWF broadcast lighting: illuminates athlete skin, jerseys, stands, and officials cleanly
-    S.add(new HemisphereLight(0xffffff, 0xbbe8d0, 1.3));
+    S.add(new HemisphereLight(0xffffff, 0xb9d3ff, 1.3));
     S.add(new AmbientLight(0xffffff, 0.7));
 
     const sun = new DirectionalLight('#FFFFFF', 1.25);
@@ -1409,9 +1409,9 @@ export class Renderer3D {
     fill.position.set(10, 11, -5);
     S.add(fill);
 
-    // arena floor (darker navy surround so the emerald BWF court mat pops dramatically)
+    // arena floor: the same royal blue as the lobby hall, so the emerald court mat pops
     const floorTex = textTexture(512, 512, (g, w, h) => {
-      g.fillStyle = '#0F1927';
+      g.fillStyle = '#0A3280';
       g.fillRect(0, 0, w, h);
       for (let i = 0; i < 64; i++) {
         g.fillStyle = `rgba(255,255,255,${0.008 + Math.random() * 0.015})`;
@@ -1432,9 +1432,17 @@ export class Renderer3D {
     const courtTex = textTexture(MW * PX, MD * PX, (g, w, h) => {
       const cx = (x) => (x + MW / 2) * PX;
       const cz = (z) => (z + MD / 2) * PX;
-      g.fillStyle = '#12583F';
+      // blue run-off with a soft lit centre, emerald playing area with a sheen towards the net
+      const runoff = g.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, w * 0.58);
+      runoff.addColorStop(0, '#1750B0');
+      runoff.addColorStop(1, '#0B3788');
+      g.fillStyle = runoff;
       g.fillRect(0, 0, w, h);
-      g.fillStyle = '#1B7653';
+      const play = g.createLinearGradient(cx(-HALF), 0, cx(HALF), 0);
+      play.addColorStop(0, '#0C6A49');
+      play.addColorStop(0.5, '#128058');
+      play.addColorStop(1, '#0C6A49');
+      g.fillStyle = play;
       g.fillRect(cx(-HALF), cz(-DOUBLES_Z), 2 * HALF * PX, 2 * DOUBLES_Z * PX);
       // faint surface grain
       for (let i = 0; i < 2600; i++) {
@@ -1457,7 +1465,7 @@ export class Renderer3D {
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.font = `800 ${0.42 * PX}px ${FONT}`;
-        g.fillStyle = 'rgba(255,255,255,0.22)';
+        g.fillStyle = 'rgba(255,255,255,0.34)';
         g.fillText('SATURDAY BADMINTON CLUB', 0, 0);
         g.restore();
       }
@@ -1498,7 +1506,7 @@ export class Renderer3D {
     tape.position.set(0, NET_H - 0.025, 0);
     tape.castShadow = true;
     S.add(tape);
-    const postM = new MeshStandardMaterial({ color: '#0E7C5A', roughness: 0.4, metalness: 0.3 });
+    const postM = new MeshStandardMaterial({ color: '#F2B71D', roughness: 0.4, metalness: 0.3 });
     for (const s of [-1, 1]) {
       const post = new Mesh(new CylinderGeometry(0.024, 0.024, NET_H, 10), postM);
       post.position.set(0, NET_H / 2, s * (DOUBLES_Z + 0.02));
@@ -1512,7 +1520,7 @@ export class Renderer3D {
     // ===== STANDS & LOW-POLY ANIMATED INSTANCED CROWD =====
     // Stands pushed outward slightly so LED boards sit flush at the foot of the bleachers,
     // leaving wide BWF-standard sideline & baseline corridors for officials.
-    const standM = new MeshStandardMaterial({ color: '#2d3748', roughness: 0.85, metalness: 0.0 });
+    const standM = new MeshStandardMaterial({ color: '#123F8E', roughness: 0.85, metalness: 0.0 });
     const allChairs = [];
     const occupied = [];
     const ROWS = 6;
@@ -1552,8 +1560,8 @@ export class Renderer3D {
     }
 
     // Static stadium bucket seats (2 InstancedMeshes, matrices built ONCE -> zero per-frame CPU cost)
-    const seatMat = new MeshStandardMaterial({ color: '#1a3354', roughness: 0.78, metalness: 0.0 });
-    const seatBackMat = new MeshStandardMaterial({ color: '#1e3a5f', roughness: 0.75, metalness: 0.0 });
+    const seatMat = new MeshStandardMaterial({ color: '#134596', roughness: 0.78, metalness: 0.0 });
+    const seatBackMat = new MeshStandardMaterial({ color: '#1A55AE', roughness: 0.75, metalness: 0.0 });
     const seatPanIM = new InstancedMesh(new BoxGeometry(0.46, 0.06, 0.42), seatMat, allChairs.length);
     const seatBackIM = new InstancedMesh(new BoxGeometry(0.46, 0.36, 0.06), seatBackMat, allChairs.length);
     const dummy = new Object3D();
@@ -1591,10 +1599,11 @@ export class Renderer3D {
     this.crowdArmsL = new InstancedMesh(crowdGeos.armLGeo, armM, nCrowd);
     this.crowdArmsR = new InstancedMesh(crowdGeos.armRGeo, armM, nCrowd);
 
-    // Vibrant, lively tournament spectator wardrobe
-    const vibrantShirts = [
-      '#ef4444', '#f97316', '#facc15', '#22c55e', '#38bdf8',
-      '#3b82f6', '#a855f7', '#ec4899', '#f8fafc', '#14b8a6',
+    // Mostly club blues and neutrals with a few warm accents: the stands read as one crowd and
+    // the players stay the brightest thing on screen
+    const crowdShirts = [
+      '#1E3A8A', '#1E3A8A', '#24508F', '#24508F', '#3B6FB5', '#3B6FB5', '#5B8FCB',
+      '#C9D3E0', '#C9D3E0', '#94A3B8', '#475569', '#334155', '#B9473F', '#C99A3A',
     ];
     const pantsPalette = ['#1e293b', '#334155', '#1e3a5f', '#27272a', '#374151', '#1f2937'];
     const skins = ['#f5cba7', '#e5b887', '#d4a373'];
@@ -1602,8 +1611,8 @@ export class Renderer3D {
     const col = new Color();
 
     this.crowd = occupied.map((s, i) => {
-      // Keep stands lively at ~82–94% of court brightness with gentle natural depth falloff
-      const rowDim = 0.94 - s.row * 0.024;
+      // Stands sit in softer light than the court and fall off towards the back rows
+      const rowDim = 0.8 - s.row * 0.06;
       const sc = 0.92 + Math.random() * 0.14;
 
       // Static seated lower body (built once -> zero per-frame CPU overhead)
@@ -1616,7 +1625,7 @@ export class Renderer3D {
       col.set(pantsPalette[(Math.random() * pantsPalette.length) | 0]).multiplyScalar(rowDim);
       this.crowdLegs.setColorAt(i, col);
 
-      const shirtCol = vibrantShirts[(Math.random() * vibrantShirts.length) | 0];
+      const shirtCol = crowdShirts[(Math.random() * crowdShirts.length) | 0];
       col.set(shirtCol).multiplyScalar(rowDim);
       this.crowdTorsos.setColorAt(i, col);
 
@@ -1648,7 +1657,7 @@ export class Renderer3D {
     this.dummy = dummy;
 
     // walls and a big screen at the far end
-    const wallM = new MeshStandardMaterial({ color: '#182234', roughness: 0.95 });
+    const wallM = new MeshStandardMaterial({ color: '#10409A', roughness: 0.95 });
     const far = new Mesh(new PlaneGeometry(42, 14), wallM);
     far.position.set(16.8, 7, 0);
     far.rotation.y = -Math.PI / 2;
@@ -1661,12 +1670,12 @@ export class Renderer3D {
     }
     const screenTex = textTexture(1024, 384, (g, w, h) => {
       const grd = g.createLinearGradient(0, 0, w, h);
-      grd.addColorStop(0, '#051F18');
-      grd.addColorStop(1, '#092D23');
+      grd.addColorStop(0, '#0B49B4');
+      grd.addColorStop(1, '#062468');
       g.fillStyle = grd;
       g.fillRect(0, 0, w, h);
       g.textAlign = 'center';
-      g.fillStyle = '#34D399';
+      g.fillStyle = '#FDE047';
       g.font = `900 120px ${FONT}`;
       g.fillText('SATURDAY', w / 2, 170);
       g.fillStyle = '#FFFFFF';
@@ -1699,6 +1708,45 @@ export class Renderer3D {
         S.add(lamp);
       }
     }
+    // Floodlight banks above the stands, like the lobby hall (lamps are one InstancedMesh)
+    const bankPos = [];
+    for (const s of [-1, 1]) for (const x of [-5, 1, 7]) bankPos.push([x, 8.6, s * 12.6, s > 0 ? Math.PI : 0]);
+    for (const z of [-8.4, 8.4]) bankPos.push([16.2, 8.6, z, -Math.PI / 2]);
+    const COLS = 5;
+    const ROWS_L = 2;
+    const bulbs = new InstancedMesh(new CircleGeometry(0.2, 16), new MeshBasicMaterial({ color: '#FFFFFF', toneMapped: false, fog: false }), bankPos.length * COLS * ROWS_L);
+    const frameM = new MeshStandardMaterial({ color: '#0A2A66', roughness: 0.6 });
+    const haloTex = textTexture(128, 128, (g, w) => {
+      const grd = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      grd.addColorStop(0, 'rgba(225,240,255,0.75)');
+      grd.addColorStop(0.35, 'rgba(150,200,255,0.24)');
+      grd.addColorStop(1, 'rgba(120,180,255,0)');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, w, w);
+    });
+    const haloM = new SpriteMaterial({ map: haloTex, blending: AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+    let bi = 0;
+    for (const [x, y, z, ry] of bankPos) {
+      const frame = new Mesh(new BoxGeometry(2.7, 1.2, 0.16), frameM);
+      frame.position.set(x, y, z);
+      frame.rotation.y = ry;
+      S.add(frame);
+      const halo = new Sprite(haloM);
+      halo.scale.set(6.4, 4.2, 1);
+      halo.position.set(x + Math.sin(ry) * 0.4, y, z + Math.cos(ry) * 0.4);
+      S.add(halo);
+      for (let r = 0; r < ROWS_L; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const off = (c - (COLS - 1) / 2) * 0.51;
+          dummy.position.set(x + Math.cos(ry) * off + Math.sin(ry) * 0.1, y + (r - 0.5) * 0.52, z - Math.sin(ry) * off + Math.cos(ry) * 0.1);
+          dummy.rotation.set(0, ry, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          bulbs.setMatrixAt(bi++, dummy.matrix);
+        }
+      }
+    }
+    S.add(bulbs);
     for (const bx of [-3.1, 3.1]) {
       const cone = new Mesh(beamGeo, beamM);
       cone.position.set(bx, 7.1, 0);
@@ -1707,14 +1755,20 @@ export class Renderer3D {
 
     // LED boards pushed flush right against the foot of the stands for wide BWF sideline corridors
     this.ledTex = textTexture(1024, 96, (g, w, h) => {
-      g.fillStyle = '#05090F';
+      const bg = g.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#1D6BE8');
+      bg.addColorStop(1, '#0A3A9C');
+      g.fillStyle = bg;
       g.fillRect(0, 0, w, h);
+      g.fillStyle = '#FACC15';
+      g.fillRect(0, 0, w, 5);
+      g.fillRect(0, h - 5, w, 5);
       g.textBaseline = 'middle';
       g.font = `800 52px ${FONT}`;
       const parts = [
-        ['SATURDAY BADMINTON CLUB', '#34D399'],
+        ['SATURDAY BADMINTON CLUB', '#FFFFFF'],
         ['  ✦  ', '#FDE68A'],
-        ['ĐẤU CẦU', '#FFFFFF'],
+        ['ĐẤU CẦU', '#FDE047'],
         ['  ✦  ', '#FDE68A'],
       ];
       const total = parts.reduce((n, [t]) => n + g.measureText(t).width, 0);

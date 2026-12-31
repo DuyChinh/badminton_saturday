@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Engine } from '../../game/engine';
@@ -302,25 +303,25 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
           const airborneNow = !eng.players[0].onGround || lastHitWasAirborne || d.shot === 'jumpSmash';
           if (curId === 'power') {
             if (lastSwingKind === 'power' && !lastSwingAttack) {
-              advanceStep(2, '✅ PHÔNG CẦU CHUẨN!', 'Tiếp theo: Đánh nhẹ / Bỏ nhỏ (K)');
+              advanceStep(2, 'PHÔNG CẦU CHUẨN!', 'Tiếp theo: Đánh nhẹ / Bỏ nhỏ (K)');
             } else {
               flashBanner('THỬ LẠI VỚI PHÍM J!', isTouch ? 'Bước này hãy bấm nút PHÔNG nhé' : 'Bước này hãy bấm phím J (Phông cầu) nhé', 'info', 1500);
             }
           } else if (curId === 'soft') {
             if (lastSwingKind === 'soft') {
-              advanceStep(3, '✅ BỎ NHỎ MƯỢT MÀ!', 'Tiếp theo: Đập cầu tấn công (L)');
+              advanceStep(3, 'BỎ NHỎ MƯỢT MÀ!', 'Tiếp theo: Đập cầu tấn công (L)');
             } else {
               flashBanner('THỬ LẠI VỚI PHÍM K!', isTouch ? 'Bước này hãy bấm nút NHẸ nhé' : 'Bước này hãy bấm phím K (Đánh nhẹ / Bỏ nhỏ) nhé', 'info', 1500);
             }
           } else if (curId === 'smash') {
             if (lastSwingAttack || d.shot === 'smash' || d.shot === 'jumpSmash' || d.shot === 'kill') {
-              advanceStep(4, '💥 CÚ ĐẬP UY LỰC!', 'Tiếp theo: Nhảy đập Jump Smash (Space + L)');
+              advanceStep(4, 'CÚ ĐẬP UY LỰC!', 'Tiếp theo: Nhảy đập Jump Smash (Space + L)');
             } else {
               flashBanner('HÃY BẤM ĐẬP CẦU (L)!', isTouch ? 'Bước này hãy bấm nút ĐẬP khi cầu cao nhé' : 'Bước này hãy bấm phím L để đập cầu nhé', 'info', 1500);
             }
           } else if (curId === 'jumpSmash') {
             if (airborneNow) {
-              advanceStep(5, '🔥 JUMP SMASH ĐỈNH CAO!', 'Bước cuối: Đánh thực chiến 2 quả với đối thủ');
+              advanceStep(5, 'JUMP SMASH ĐỈNH CAO!', 'Bước cuối: Đánh thực chiến 2 quả với đối thủ');
             } else {
               flashBanner('HÃY NHẢY LÊN TRƯỚC!', isTouch ? 'Bấm NHẢY trước rồi bấm ĐẬP trên không' : 'Bấm Space để nhảy rồi bấm L khi đang trên không', 'info', 1600);
             }
@@ -355,7 +356,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
           }, 950);
         } else {
           flashBanner(
-            d.winner === 0 ? '🎯 ĂN ĐIỂM! (1/2)' : '👍 TỐT LẮM! (1/2)',
+            d.winner === 0 ? 'ĂN ĐIỂM! (1/2)' : 'TỐT LẮM! (1/2)',
             'Còn 1 quả nữa là hoàn thành luyện tập!',
             d.winner === 0 ? 'good' : 'info',
             1600
@@ -431,7 +432,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
           lastP0X = p0.x;
           lastP0Z = p0.z;
           if (d.up && d.down && d.left && d.right && movedDist >= 1.4) {
-            advanceStep(1, '✅ DI CHUYỂN LINH HOẠT!', 'Tiếp theo: Tập Phông cầu (J)');
+            advanceStep(1, 'DI CHUYỂN LINH HOẠT!', 'Tiếp theo: Tập Phông cầu (J)');
           }
         } else if (stepRef.current >= 1 && stepRef.current <= 4) {
           // Keep infinite energy & breath during drills so player can practice comfortably
@@ -568,7 +569,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
     return createPortal(
       <div className="fixed inset-0 z-[85] bg-black/95 flex items-center justify-center p-6">
         <div className="glass-card max-w-sm w-full p-6 text-center space-y-4">
-          <div className="text-4xl">🏸</div>
+          <div className="text-4xl"><GameIcon name="shuttle" /></div>
           <h3 className="text-lg font-bold text-main m-0">Không khởi tạo được đồ họa 3D</h3>
           <button type="button" onClick={() => onSkip?.()} className="btn-primary w-full py-2.5 text-sm">
             Quay lại sảnh
@@ -651,7 +652,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
           )}
 
           <div className="mt-2.5 pt-2 border-t border-sky-300/15 text-[11.5px] font-semibold text-sky-200/85 leading-snug">
-            💡 {curStep.hint}
+            <GameIcon name="bulb" /> {curStep.hint}
           </div>
         </div>
       </div>
@@ -664,7 +665,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
           className="hud-audio-pill"
           title={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
         >
-          {muted ? '🔇' : '🔊'}
+          <GameIcon name={muted ? 'mute' : 'sound'} />
         </button>
         {!completed && (
           <button
@@ -795,7 +796,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
             className="max-w-md w-full rounded-3xl border border-emerald-400/45 p-6 text-center text-white shadow-2xl"
             style={{ background: 'linear-gradient(160deg, rgba(12,33,26,0.96), rgba(6,16,12,0.96))' }}
           >
-            <div className="text-5xl">🏆</div>
+            <div className="text-5xl"><GameIcon name="trophy" /></div>
             <div className="mt-2 inline-block rounded-full bg-emerald-400/20 border border-emerald-400/40 px-3 py-0.5 text-[11px] font-extrabold tracking-[0.16em] text-emerald-300">
               TỐT NGHIỆP LUYỆN TẬP
             </div>
@@ -811,7 +812,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
                 onClick={() => onComplete?.('play')}
                 className="btn-primary flex-1 py-3 text-base font-extrabold cursor-pointer"
               >
-                🏸 Vào trận ngay
+                <GameIcon name="shuttle" /> Vào trận ngay
               </button>
               <button
                 type="button"

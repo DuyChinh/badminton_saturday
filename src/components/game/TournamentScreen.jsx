@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { FORMATS } from '../../game/physics';
@@ -332,9 +333,9 @@ export default function TournamentScreen({
 
           <div className="tmh-tab-group">
             {[
-              ['bracket', '⚔️ Sơ đồ & Trận đấu'],
-              ['standings', '📊 Bảng xếp hạng'],
-              ['history', `📜 Lịch sử (${tourHistory.length})`],
+              ['bracket', 'Sơ đồ & Trận đấu'],
+              ['standings', 'Bảng xếp hạng'],
+              ['history', `Lịch sử (${tourHistory.length})`],
             ].map(([id, lbl]) => (
               <button
                 key={id}
@@ -394,7 +395,7 @@ export default function TournamentScreen({
                 {nextMatch && (
                   <div className="tmh-vs-box text-center">
                     <div className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.12em] sm:tracking-[0.16em] text-cyan-200/90 mb-3.5 text-center leading-snug">
-                      <span aria-hidden="true" className="mr-1">📍</span>
+                      <span aria-hidden="true" className="mr-1"><GameIcon name="pin" /></span>
                       <span>
                         {t.venue} · {t.city} {isDoubles ? '· ĐÔI NAM CÙNG QUỐC GIA' : ''}
                       </span>
@@ -476,7 +477,7 @@ export default function TournamentScreen({
                   >
                     <span className="flex items-center gap-2.5">
                       <span className="font-display text-lg sm:text-xl font-black tracking-wide">VÀO TRẬN NGAY</span>
-                      <span className="text-xl leading-none">🏸</span>
+                      <span className="text-xl leading-none"><GameIcon name="shuttle" /></span>
                     </span>
                     <span className="text-[11.5px] font-extrabold text-emerald-950/85">
                       {nextMatch.roundLabel} · {matchType === 'doubles' ? 'Đánh Đôi 2v2' : 'Đánh Đơn 1v1'} · {FORMATS[format]?.label}
@@ -485,7 +486,7 @@ export default function TournamentScreen({
                 )}
 
                 <div className="flex flex-col gap-1.5 text-[11px] text-slate-300/80 pt-0.5">
-                  <div>💾 Tiến trình giải được tự động lưu — bạn có thể dừng và quay lại bất cứ lúc nào.</div>
+                  <div><GameIcon name="save" /> Tiến trình giải được tự động lưu — bạn có thể dừng và quay lại bất cứ lúc nào.</div>
                   <div className="flex flex-wrap items-center gap-4">
                     {onPreviewAwards && (
                       <button
@@ -493,7 +494,7 @@ export default function TournamentScreen({
                         onClick={() => onPreviewAwards(t)}
                         className="text-amber-300 hover:text-amber-200 font-extrabold underline underline-offset-2 cursor-pointer transition-colors"
                       >
-                        🏆 Xem thử lễ trao giải
+                        <GameIcon name="trophy" /> Xem thử lễ trao giải
                       </button>
                     )}
                     <button
@@ -552,7 +553,7 @@ export default function TournamentScreen({
               {/* Knockout Bracket Card */}
               <div className="tmh-side-card p-4">
                 <div className="text-[11.5px] font-black uppercase tracking-[0.08em] text-amber-300 mb-2.5 flex items-center gap-1.5">
-                  <span>🏆</span>
+                  <span><GameIcon name="trophy" /></span>
                   <span>Nhánh Vòng Loại Trực Tiếp</span>
                 </div>
                 {run.bracket ? (
@@ -560,7 +561,7 @@ export default function TournamentScreen({
                     {[
                       ['Bán kết 1', run.bracket.sf1],
                       ['Bán kết 2', run.bracket.sf2],
-                      ['🏆 Chung kết', run.bracket.final],
+                      ['Chung kết', run.bracket.final],
                     ].map(([label, m]) => (
                       <div key={label} className="rounded-xl border border-white/10 bg-black/35 px-3 py-2.5">
                         <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">{label}</div>
@@ -635,7 +636,7 @@ export default function TournamentScreen({
                         </div>
                       </div>
                       <div className="flex items-center gap-2 font-mono font-black">
-                        <span className="text-amber-300">+{fmt(h.coinsEarned)} 🪙</span>
+                        <span className="text-amber-300">+{fmt(h.coinsEarned)} xu</span>
                         <span className="text-sky-300">+{h.starsEarned} ★</span>
                       </div>
                     </div>
@@ -736,7 +737,7 @@ export default function TournamentScreen({
                 <div className="relative z-[2] flex-1 flex flex-col items-center justify-center px-3 py-1">
                   <TournamentCrest t={t} />
                   <div className="text-[11px] font-extrabold text-white/95 drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)] mt-0.5">
-                    📍 {t.city} · {t.groupMatches} trận vòng bảng → BK → CK
+                    <GameIcon name="pin" /> {t.city} · {t.groupMatches} trận vòng bảng → BK → CK
                   </div>
                 </div>
 
@@ -745,7 +746,7 @@ export default function TournamentScreen({
                   <div className="tour-ribbon">
                     <span className="text-white/85 font-bold">Cúp Vô địch:</span>
                     <span className="font-display font-black text-amber-300 tabular-nums">
-                      +{fmt(t.prizePool.champion)} 🪙
+                      +{fmt(t.prizePool.champion)} xu
                     </span>
                     <span className="text-[11px] font-extrabold text-emerald-300">+{t.starReward.champion} ★</span>
                   </div>
@@ -764,7 +765,7 @@ export default function TournamentScreen({
                         </span>
                         <span className="text-white/40">·</span>
                         <span className={`font-black tabular-nums ${st.hasCoins ? 'text-emerald-300' : 'text-amber-300'}`}>
-                          {fmt(t.reqCoins)} 🪙
+                          {fmt(t.reqCoins)} xu
                         </span>
                       </>
                     )}
@@ -912,8 +913,8 @@ export default function TournamentScreen({
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-xl bg-black/40 border-2 border-white/20 p-1 shadow-lg">
             {[
-              ['singles', '🏸 1v1'],
-              ['doubles', '👥 2v2'],
+              ['singles', '1v1'],
+              ['doubles', '2v2'],
             ].map(([id, label]) => (
               <button
                 key={id}
@@ -954,12 +955,12 @@ export default function TournamentScreen({
               aria-label="Chọn cấp đồng đội"
               className="rounded-xl bg-black/50 border-2 border-sky-400/40 px-2.5 py-2 text-xs font-extrabold text-sky-200 outline-none cursor-pointer"
             >
-              <option value={0}>🤝 Đồng đội: Cùng giải</option>
-              <option value={1}>🤝 Đồng đội: Vietnam</option>
-              <option value={2}>🤝 Đồng đội: Malaysia</option>
-              <option value={3}>🤝 Đồng đội: China</option>
-              <option value={4}>🤝 Đồng đội: Asian Cup</option>
-              <option value={5}>🤝 Đồng đội: World Cup</option>
+              <option value={0}><GameIcon name="handshake" /> Đồng đội: Cùng giải</option>
+              <option value={1}><GameIcon name="handshake" /> Đồng đội: Vietnam</option>
+              <option value={2}><GameIcon name="handshake" /> Đồng đội: Malaysia</option>
+              <option value={3}><GameIcon name="handshake" /> Đồng đội: China</option>
+              <option value={4}><GameIcon name="handshake" /> Đồng đội: Asian Cup</option>
+              <option value={5}><GameIcon name="handshake" /> Đồng đội: World Cup</option>
             </select>
           )}
         </div>
@@ -974,7 +975,7 @@ export default function TournamentScreen({
               {current.st.unlocked ? (current.run ? 'TIẾP TỤC' : 'VÀO GIẢI') : 'ĐANG KHÓA'}
             </span>
             <span className="text-xl sm:text-2xl leading-none">
-              {current.st.unlocked ? '🏸' : '🔒'}
+              <GameIcon name={current.st.unlocked ? 'shuttle' : 'lock'} />
             </span>
           </span>
           <span className="text-[10.5px] font-extrabold opacity-90">

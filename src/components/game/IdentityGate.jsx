@@ -25,7 +25,7 @@ export default function IdentityGate({ rename, initialName = '', onSubmit, onClo
   };
 
   return createPortal(
-    <div className="modal-overlay" style={{ zIndex: 130 }} onClick={onClose}>
+    <div className="modal-overlay game-skin" style={{ zIndex: 130 }} onClick={onClose}>
       <div className="modal-content max-w-md w-full" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         {!rename && (
           <>
@@ -35,7 +35,7 @@ export default function IdentityGate({ rename, initialName = '', onSubmit, onClo
             <div className="mt-4 rounded-2xl border border-primary/40 bg-primary/10 p-4">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-main">Đăng nhập thành viên</span>
-                <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold text-white">KHUYÊN DÙNG</span>
+                <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold text-inverse">KHUYÊN DÙNG</span>
               </div>
               <p className="text-sm text-muted mt-1 mb-3">Thành tích gắn với tài khoản CLB, giữ được khi đổi máy hay xoá trình duyệt.</p>
               <Link to="/login" onClick={onClose} className="btn-primary w-full">
@@ -70,7 +70,7 @@ export default function IdentityGate({ rename, initialName = '', onSubmit, onClo
               Để sau
             </button>
             <button type="submit" disabled={busy} className={`${rename ? 'btn-primary' : 'btn-secondary'} flex-1 cursor-pointer disabled:opacity-60`}>
-              {busy ? 'Đang lưu…' : rename ? 'Lưu tên' : '🏸 Chơi ngay'}
+              {busy ? 'Đang lưu…' : rename ? 'Lưu tên' : 'Chơi ngay'}
             </button>
           </div>
         </form>

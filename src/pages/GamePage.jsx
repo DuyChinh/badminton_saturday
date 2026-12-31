@@ -16,6 +16,8 @@ import ProfileScreen from '../components/game/ProfileScreen';
 import MatchHistoryScreen from '../components/game/MatchHistoryScreen';
 import TournamentAwardsModal from '../components/game/TournamentAwardsModal';
 import AthleteStage from '../components/game/AthleteStage';
+import DailyModal from '../components/game/DailyModal';
+import GameIcon from '../components/game/GameIcon';
 import HowToPlayContent from '../components/game/HowToPlayContent';
 import { getGuest, registerGuest, clearGuest, guestHeaders } from '../game/guest';
 import { BOT_LEVELS } from '../game/ai';
@@ -40,22 +42,23 @@ import { findPlayerCountry, pickSameCountryPartner } from '../game/flags';
 import { connectGame, closeGame } from '../game/net';
 import { tierOf } from '../game/ranks';
 import { lookOf } from '../game/gearUtil';
+import { menuAudio } from '../game/menuAudio';
 
 const FORMAT_ORDER = ['quick', 'standard', 'bo3'];
 const FORMAT_SHORT = { quick: '11 điểm', standard: '21 điểm', bo3: 'BO3 · 11đ' };
 const FORMAT_BADGE = { quick: '11', standard: '21', bo3: 'BO3' };
 const HUB_ICONS = {
-  shop: '/icon_game_01.png',
-  format: '/icon_game_02.png',
-  bot: '/icon_game_03.png',
-  tournament: '/tournament_icon.png',
-  trophy: '/icon_game_04.png',
-  friends: '/icon_game_05.png',
-  play: '/icon_game_06.png',
-  history: '/icon_game_07.png',
-  profile: '/icon_game_08.png',
-  online: '/icon_game_09.png',
-  coins: '/icon_game_10.png',
+  shop: '/icon_game_01.webp',
+  format: '/icon_game_02.webp',
+  bot: '/icon_game_03.webp',
+  tournament: '/tournament_icon.webp',
+  trophy: '/icon_game_04.webp',
+  friends: '/icon_game_05.webp',
+  play: '/icon_game_06.webp',
+  history: '/icon_game_07.webp',
+  profile: '/icon_game_08.webp',
+  online: '/icon_game_09.webp',
+  coins: '/icon_game_10.webp',
 };
 const roomLink = (code) => `${window.location.origin}/game?room=${code}`;
 const watchLink = (matchId) => `${window.location.origin}/game?watch=${matchId}`;
@@ -198,6 +201,40 @@ export default function GamePage() {
     }
   };
 
+  // Lobby music and button clicks. Matches and training have their own arena sound, so the music
+  // only plays while no match is on; browsers allow it from the first tap or key press.
+  const [muted, setMuted] = useState(() => localStorage.getItem('game_muted') === '1');
+  const toggleMuted = () => {
+    menuAudio.setMuted(!muted);
+    setMuted(!muted);
+  };
+  const inMatch = !!active;
+  useEffect(() => {
+    if (!inMatch) setMuted(menuAudio.syncMuted());
+    menuAudio.setMusic(!inMatch);
+    return () => menuAudio.setMusic(false);
+  }, [inMatch]);
+  useEffect(() => {
+    if (inMatch) return undefined;
+    const onKey = () => menuAudio.unlock();
+    const onClick = (e) => {
+      menuAudio.unlock();
+      const el = e.target.closest?.('button, a, [role="button"]');
+      if (el && !el.disabled) menuAudio.click();
+    };
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [inMatch]);
+  useEffect(() => {
+    const onVis = () => menuAudio.pauseForHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
   const dismissFsHint = () => {
     setFsHintDismissed(true);
     localStorage.setItem('game_fs_hint_v1', '1');
@@ -302,6 +339,20 @@ export default function GamePage() {
     const r = await api.post('/game/shop/buy', { itemId }, { headers: guestHeaders(guestPlayer) });
     setShop((cur) => (cur ? { ...cur, coins: r.data.coins, owned: r.data.owned, equipped: r.data.equipped } : cur));
     socketRef.current?.emit('me:refresh');
+  };
+  // Daily check-in: the server owns the state; older servers do not send it, and then nothing shows.
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const daily = hasPlayer ? shop?.daily : null;
+  const claimDaily = async () => {
+    try {
+      const r = await api.post('/game/daily', {}, { headers: guestHeaders(guestPlayer) });
+      setShop((cur) => (cur ? { ...cur, coins: r.data.coins, daily: r.data.daily } : cur));
+      menuAudio.coin();
+      toast.success(`Điểm danh thành công, +${r.data.gained} xu!`);
+    } catch (err) {
+      if (err?.response?.data?.code === 'DAILY_CLAIMED') loadShop(); // claimed on another device
+      throw err;
+    }
   };
   const equipItem = async (itemId, slot) => {
     const r = await api.post('/game/shop/equip', { itemId, slot }, { headers: guestHeaders(guestPlayer) });
@@ -948,9 +999,9 @@ export default function GamePage() {
       setFocusedTournamentId(tourId);
       setModal('bots');
       if (prevRun.phase === 'group' && nextRun.phase === 'semifinal') {
-        toast.success('🔥 Chúc mừng! Bạn đã vượt qua Vòng bảng vào BÁN KẾT!', { duration: 4000 });
+        toast.success('Chúc mừng! Bạn đã vượt qua Vòng bảng vào BÁN KẾT!', { duration: 4000 });
       } else if (prevRun.phase === 'semifinal' && nextRun.phase === 'final') {
-        toast.success('🏆 Xuất sắc! Bạn đã giành vé vào CHUNG KẾT!', { duration: 4000 });
+        toast.success('Xuất sắc! Bạn đã giành vé vào CHUNG KẾT!', { duration: 4000 });
       }
     }
   };
@@ -1139,10 +1190,12 @@ export default function GamePage() {
     onBack: goBack,
     onHome: goHome,
     onNavigate: setModal,
+    muted,
+    onToggleMuted: toggleMuted,
   };
 
   return (
-    <div className="hub-root">
+    <div className="hub-root game-skin">
       {/* 3D Badminton Arena + Rotatable Athlete */}
       <div className="hub-stage-wrap">
         {showHubArena && (
@@ -1188,7 +1241,7 @@ export default function GamePage() {
                 </div>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="text-[10.5px] font-black leading-none whitespace-nowrap text-amber-300">
-                    🏆 {profile?.rating ?? 1000}
+                    <GameIcon name="trophy" /> {profile?.rating ?? 1000}
                   </span>
                   <span className="hidden sm:block flex-1 h-2 rounded-full bg-slate-950/65 border border-sky-300/35 overflow-hidden min-w-[60px]">
                     <span
@@ -1208,7 +1261,7 @@ export default function GamePage() {
               onClick={() => setGate({})}
               className="hub-pill hub-pill-gold h-10 sm:h-11 px-3.5 sm:px-4 text-xs sm:text-sm font-black cursor-pointer"
             >
-              <span>👤</span>
+              <span><GameIcon name="user" /></span>
               <span className="truncate">Đặt tên / Đăng nhập</span>
             </button>
           )}
@@ -1241,7 +1294,7 @@ export default function GamePage() {
             title="Sảnh người chơi đang online"
           >
             <span className="text-sm sm:text-base leading-none drop-shadow-[0_0_8px_rgba(56,189,248,0.8)] shrink-0" aria-hidden="true">
-              💎
+              <GameIcon name="users" className="text-cyan-200" />
             </span>
             <span className={`w-2 h-2 rounded-full shrink-0 ${conn === 'on' ? 'bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]' : 'bg-amber-400'}`} />
             <span className="text-xs sm:text-sm font-black text-white tabular-nums">{lobby.players.length}</span>
@@ -1261,8 +1314,8 @@ export default function GamePage() {
             className="hub-pill hub-pill-blue h-10 sm:h-11 px-2.5 sm:px-3.5 text-xs font-black text-sky-50 cursor-pointer"
             title="Vào sân luyện tập kỹ thuật 3D cùng HLV"
           >
-            <span className="text-sm leading-none shrink-0">🎓</span>
-            <span className="hidden sm:inline">Luyện tập</span>
+            <span className="text-sm leading-none shrink-0"><GameIcon name="cap" /></span>
+            <span className="hidden min-[1700px]:inline">Luyện tập</span>
           </button>
 
           <button
@@ -1274,7 +1327,17 @@ export default function GamePage() {
             <span className="inline-flex w-5 h-5 rounded-full bg-cyan-300/25 border border-cyan-200/70 text-white text-xs font-black items-center justify-center leading-none shrink-0">
               ?
             </span>
-            <span className="hidden sm:inline">Cách chơi</span>
+            <span className="hidden min-[1700px]:inline">Cách chơi</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleMuted}
+            className="hub-pill hub-pill-circle hub-pill-blue h-10 w-10 sm:h-11 sm:w-11 justify-center text-sm sm:text-base text-white cursor-pointer"
+            title={muted ? 'Bật nhạc và âm thanh' : 'Tắt nhạc và âm thanh'}
+            aria-label={muted ? 'Bật nhạc và âm thanh' : 'Tắt nhạc và âm thanh'}
+          >
+            <GameIcon name={muted ? 'mute' : 'sound'} />
           </button>
 
           <button
@@ -1286,7 +1349,7 @@ export default function GamePage() {
             title={isFullscreen ? 'Thoát toàn màn hình (F11 / Esc)' : 'Mở toàn màn hình (F11)'}
             aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Mở toàn màn hình'}
           >
-            <span className="leading-none">{isFullscreen ? '⤓' : '⛶'}</span>
+            <GameIcon name={isFullscreen ? 'shrink' : 'expand'} />
           </button>
         </div>
       </header>
@@ -1297,7 +1360,7 @@ export default function GamePage() {
           {!isFullscreen && !fsHintDismissed && (
             <div className="hub-fs-banner">
               <span className="truncate flex items-center gap-1.5">
-                <span aria-hidden="true">🔊</span>
+                <span aria-hidden="true"><GameIcon name="sound" /></span>
                 {isTouchDevice ? (
                   <span>Bấm <b>Toàn màn hình</b> để xoay ngang chơi sân 3D đã hơn</span>
                 ) : (
@@ -1317,7 +1380,7 @@ export default function GamePage() {
                 className="shrink-0 text-slate-300 hover:text-white px-0.5 cursor-pointer font-bold"
                 aria-label="Ẩn gợi ý"
               >
-                ✕
+                <GameIcon name="close" />
               </button>
             </div>
           )}
@@ -1325,15 +1388,13 @@ export default function GamePage() {
           {records.smash && (
             <div className="hub-record-stack">
               <div className="hub-record-ribbon">
-                <span className="text-amber-200 text-xs" aria-hidden="true">🌿</span>
-                <span className="text-amber-300">⚡</span>
+                <GameIcon name="bolt" className="text-amber-200" />
                 <span>Kỷ lục CLB:</span>
                 <b className="text-white font-mono">{records.smash.kmh} km/h</b>
                 <span className="opacity-95 truncate max-w-[140px]">- {records.smash.name}</span>
-                <span className="text-amber-200 text-xs scale-x-[-1] inline-block" aria-hidden="true">🌿</span>
               </div>
               <div className="hub-level-shield">
-                <span className="text-amber-300 drop-shadow">⭐</span>
+                <GameIcon name="star" className="text-amber-300" />
                 <span>Lv. {playerLevel}</span>
               </div>
             </div>
@@ -1370,6 +1431,13 @@ export default function GamePage() {
           />
           <span className="hub-side-tile-label">Hồ sơ</span>
         </button>
+        {daily && (
+          <button type="button" onClick={() => setDailyOpen(true)} className="hub-side-tile" title="Điểm danh nhận xu mỗi ngày">
+            <span className="hub-side-icon hub-side-glyph"><GameIcon name="gift" /></span>
+            <span className="hub-side-tile-label">Điểm danh</span>
+            {!daily.claimed && <span className="hub-side-badge">+{daily.rewards[daily.day]}</span>}
+          </button>
+        )}
       </aside>
 
       {/* ===== RIGHT FLOATING RAIL ===== */}
@@ -1444,7 +1512,7 @@ export default function GamePage() {
       {(searching || room) && (
         <div className="pointer-events-none absolute left-0 right-0 bottom-[132px] sm:bottom-[112px] z-20 flex justify-center px-3">
           {searching ? (
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-emerald-400/60 bg-[#071A2F]/94 backdrop-blur-md px-4 py-2.5 shadow-2xl">
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-amber-300/70 bg-[#0B3A8C]/95 backdrop-blur-md px-4 py-2.5 shadow-2xl">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
               <span className="text-xs sm:text-sm font-bold text-white">
                 Đang tìm đối thủ xếp hạng… <span className="font-mono text-emerald-300">{searchSecs}s</span>
@@ -1466,11 +1534,11 @@ export default function GamePage() {
               )}
             </div>
           ) : (
-            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-sky-400/60 bg-[#071A2F]/94 backdrop-blur-md px-4 py-2.5 shadow-2xl">
-              <span className="text-xs font-bold text-sky-300">🏠 PHÒNG</span>
+            <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-sky-300/70 bg-[#0B3A8C]/95 backdrop-blur-md px-4 py-2.5 shadow-2xl">
+              <span className="text-xs font-bold text-sky-300">PHÒNG</span>
               <span className="font-mono text-lg font-black tracking-[0.2em] text-white select-all">{room.code}</span>
               <button type="button" onClick={() => shareRoom()} className="rounded-lg bg-sky-500 text-slate-950 px-2.5 py-1 text-xs font-black cursor-pointer">
-                🔗 Gửi link
+                <GameIcon name="link" /> Gửi link
               </button>
               <button type="button" onClick={closeRoom} className="rounded-lg border border-white/20 px-2.5 py-1 text-xs font-bold text-slate-200 hover:bg-white/10 cursor-pointer">
                 Đóng
@@ -1551,12 +1619,12 @@ export default function GamePage() {
             <span className="hub-slot-icon flex-col">
               <span className="text-2xl sm:text-3xl leading-none drop-shadow">{currentTour.flag}</span>
               <span className="mt-0.5 px-1.5 py-0.5 rounded-full bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 text-[8.5px] font-black leading-none shadow border border-amber-100/70">
-                ★ {totalStars}/{MAX_TOURNAMENT_STARS}
+                <GameIcon name="star" /> {totalStars}/{MAX_TOURNAMENT_STARS}
               </span>
             </span>
             <span className="hub-slot-body">
               <span className="text-[10px] font-black uppercase tracking-wider text-amber-300 truncate">
-                Giải đấu · {currentTour.tier}
+                Giải đấu<span className="hidden min-[1700px]:inline"> · {currentTour.tier}</span>
               </span>
               <span className="font-display text-xs sm:text-sm font-black text-white truncate max-w-full">
                 {currentTour.name}
@@ -1583,7 +1651,7 @@ export default function GamePage() {
                 {searching ? 'Đang ghép' : 'Xếp hạng'}
               </span>
               <span className="font-display text-xs sm:text-sm font-black text-white leading-tight">
-                {searching ? `${searchSecs}s · Huỷ` : '⚔️ Tìm trận'}
+                {searching ? `${searchSecs}s · Huỷ` : 'Tìm trận'}
               </span>
               <span className="mt-0.5 hidden lg:inline-block w-fit rounded-full bg-slate-950/45 border border-sky-300/25 px-2 py-0.5 text-[9.5px] font-bold text-sky-100">
                 1v1 · 11đ
@@ -1607,9 +1675,9 @@ export default function GamePage() {
                 {(room || others.length > 0) && <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shadow-[0_0_8px_#f43f5e]" />}
               </span>
               <span className="font-display text-xs sm:text-sm font-black text-white leading-tight">
-                {room ? `🏠 ${room.code}` : 'Phòng riêng'}
+                {room ? room.code : 'Phòng riêng'}
               </span>
-              <span className="text-[10px] text-sky-100/85 hidden lg:inline font-semibold">♥ Giao hữu</span>
+              <span className="text-[10px] text-sky-100/85 hidden lg:inline font-semibold">Giao hữu</span>
             </span>
           </button>
         </div>
@@ -1888,7 +1956,7 @@ export default function GamePage() {
           <div className="glass-card p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-4">
               <div>
-                <div className="font-display text-base font-extrabold text-emerald-300">🎓 Sân luyện tập tương tác 3D</div>
+                <div className="font-display text-base font-extrabold text-emerald-300">Sân luyện tập tương tác 3D</div>
                 <div className="text-xs text-muted mt-0.5">
                   Thực hành từng động tác (Di chuyển, Phông, Bỏ nhỏ, Đập, Nhảy đập) và đấu thực chiến 2 quả cùng HLV.
                 </div>
@@ -1898,7 +1966,7 @@ export default function GamePage() {
                 onClick={() => startTraining()}
                 className="btn-primary px-4 py-2 text-xs sm:text-sm font-extrabold shrink-0 cursor-pointer"
               >
-                🏸 Luyện tập ngay
+                <GameIcon name="shuttle" /> Luyện tập ngay
               </button>
             </div>
             <HowToPlayContent
@@ -1950,7 +2018,7 @@ export default function GamePage() {
       {/* Waiting for an answer */}
       {outgoing && (
         <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[75] rounded-2xl border border-border-color bg-card shadow-2xl px-4 py-3 flex items-center gap-3 animate-slide-up">
-          <span className="text-xl">⏳</span>
+          <span className="text-xl"><GameIcon name="clock" /></span>
           <div className="text-sm text-main">
             Đang chờ <b>{outgoing.to.name}</b> nhận lời… {Math.max(0, Math.ceil((outgoing.until - Date.now()) / 1000))}s
           </div>
@@ -1971,7 +2039,7 @@ export default function GamePage() {
       {incoming && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-sm rounded-3xl border border-primary/40 bg-card p-6 text-center shadow-2xl animate-scale-up">
-            <div className="text-4xl mb-2">⚔️</div>
+            <div className="text-4xl mb-2"><GameIcon name="swords" /></div>
             <div className="flex justify-center mb-2">
               <Avatar src={incoming.from.avatarUrl} name={incoming.from.name} size={56} />
             </div>
@@ -1996,6 +2064,8 @@ export default function GamePage() {
           </div>
         </div>
       )}
+
+      {dailyOpen && daily && <DailyModal daily={daily} onClaim={claimDaily} onClose={() => setDailyOpen(false)} />}
 
       {nickOpen && <NicknameModal current={profile?.nickname || ''} realName={user?.name} onSave={saveNickname} onClose={() => setNickOpen(false)} />}
 

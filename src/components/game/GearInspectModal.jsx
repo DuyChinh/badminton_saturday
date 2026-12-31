@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import AthleteStage from './AthleteStage';
@@ -229,7 +230,7 @@ export default function GearInspectModal({
             aria-label="Đóng"
             className="h-8 w-8 rounded-lg border border-white/15 bg-white/5 text-white/80 hover:bg-white/15 hover:text-white cursor-pointer flex items-center justify-center font-bold"
           >
-            ✕
+            <GameIcon name="close" />
           </button>
         </div>
 
@@ -464,7 +465,7 @@ export default function GearInspectModal({
                 <div className="grid grid-cols-2 gap-2">
                   {state === 'equipped' ? (
                     <button type="button" disabled className="shop-btn shop-btn-equipped">
-                      ✓ Áo chính
+                      <GameIcon name="check" /> Áo chính
                     </button>
                   ) : (
                     <button
@@ -482,7 +483,7 @@ export default function GearInspectModal({
                       disabled
                       className="shop-btn shop-btn-equipped !border-sky-400/50 !text-sky-300 !bg-sky-500/15"
                     >
-                      ✓ Áo phụ
+                      <GameIcon name="check" /> Áo phụ
                     </button>
                   ) : (
                     <button
@@ -497,7 +498,7 @@ export default function GearInspectModal({
                 </div>
               ) : state === 'equipped' ? (
                 <button type="button" disabled className="shop-btn shop-btn-equipped">
-                  ✓ Đang mặc
+                  <GameIcon name="check" /> Đang mặc
                 </button>
               ) : state === 'owned' ? (
                 <button

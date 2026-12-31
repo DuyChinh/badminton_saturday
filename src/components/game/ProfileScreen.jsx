@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 import { Link } from 'react-router-dom';
 import { TOURNAMENTS, MAX_TOURNAMENT_STARS, tournamentStatus } from '../../game/tournaments';
 import { TierBadge } from './Leaderboard';
@@ -56,17 +57,17 @@ export default function ProfileScreen({
   return (
     <div className="flex-1 flex items-center justify-center py-2">
       <div
-        className="relative w-full max-w-[800px] overflow-hidden rounded-3xl border border-white/15 p-5 sm:p-7 shadow-2xl space-y-5"
+        className="relative w-full max-w-[800px] overflow-hidden rounded-3xl border-2 border-sky-300/70 p-5 sm:p-7 shadow-2xl space-y-5"
         style={{
-          background: 'linear-gradient(170deg, rgba(13, 30, 48, 0.88) 0%, rgba(8, 20, 35, 0.92) 55%, rgba(6, 15, 28, 0.95) 100%)',
+          background: 'var(--panel-bg)',
           backdropFilter: 'blur(16px)',
-          boxShadow: '0 26px 70px rgba(2, 8, 22, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.14)',
+          boxShadow: 'var(--panel-shadow)',
         }}
       >
         {/* Subtle top-center studio rim gleam */}
         <div
           className="pointer-events-none absolute top-0 left-16 right-16 h-[2px] opacity-85"
-          style={{ background: 'linear-gradient(90deg, transparent, #5EEAD4, transparent)' }}
+          style={{ background: 'linear-gradient(90deg, transparent, #FDE047, transparent)' }}
           aria-hidden="true"
         />
 
@@ -83,20 +84,20 @@ export default function ProfileScreen({
                   <button
                     type="button"
                     onClick={onEditNickname}
-                    className="shrink-0 rounded-lg border border-emerald-400/35 bg-emerald-500/12 hover:bg-emerald-500/25 px-2.5 py-1 text-[11px] font-extrabold text-emerald-200 transition-colors cursor-pointer"
+                    className="shrink-0 rounded-lg border border-amber-300/60 bg-amber-300/15 hover:bg-amber-300/25 px-2.5 py-1 text-[11px] font-extrabold text-amber-100 transition-colors cursor-pointer"
                   >
-                    ✏️ {profile?.nickname ? 'Sửa biệt danh' : 'Đặt biệt danh'}
+                    <GameIcon name="edit" /> {profile?.nickname ? 'Sửa biệt danh' : 'Đặt biệt danh'}
                   </button>
                 )}
               </div>
               {isMember && profile?.nickname && (
-                <div className="text-xs text-slate-400 font-semibold mt-0.5">{user?.name}</div>
+                <div className="text-xs text-sky-100/75 font-semibold mt-0.5">{user?.name}</div>
               )}
               <div className="mt-1.5 flex items-center gap-2.5 flex-wrap">
-                <span className="inline-flex items-center rounded-full bg-black/45 border border-white/14 px-2.5 py-0.5">
+                <span className="inline-flex items-center rounded-full bg-[#051F5C]/55 border border-white/14 px-2.5 py-0.5">
                   <TierBadge rating={rating} small />
                 </span>
-                <span className="font-mono text-sm sm:text-[15px] font-extrabold text-emerald-300 tracking-wide">
+                <span className="font-mono text-sm sm:text-[15px] font-extrabold text-amber-300 tracking-wide">
                   {rating} ELO
                 </span>
               </div>
@@ -105,7 +106,7 @@ export default function ProfileScreen({
 
           {myRank != null && (
             <div className="text-right shrink-0 pl-2">
-              <div className="text-[10.5px] font-black uppercase tracking-[0.18em] text-slate-400">HẠNG</div>
+              <div className="text-[10.5px] font-black uppercase tracking-[0.18em] text-sky-100/75">HẠNG</div>
               <div
                 className="font-display text-3xl sm:text-4xl font-black text-amber-300 leading-none mt-0.5"
                 style={{ textShadow: '0 0 22px rgba(251, 191, 36, 0.55)' }}
@@ -119,11 +120,11 @@ export default function ProfileScreen({
         {/* 2. TIER PROGRESS BAR */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-slate-300 tracking-wide uppercase">
+            <span className="font-bold text-sky-100 tracking-wide uppercase">
               Bạn đang ở bậc: <b className="text-white font-black">{tier.name.toUpperCase()}</b>
             </span>
             {tier.next ? (
-              <span className="flex items-center gap-2 font-semibold text-slate-300">
+              <span className="flex items-center gap-2 font-semibold text-sky-100">
                 <span>
                   Còn <b className="text-white font-mono">{tier.toNext}</b> điểm lên {tier.next.name}
                 </span>
@@ -133,10 +134,10 @@ export default function ProfileScreen({
                 </span>
               </span>
             ) : (
-              <span className="font-black text-amber-300">👑 ĐỈNH CAO THÁCH ĐẤU!</span>
+              <span className="font-black text-amber-300">ĐỈNH CAO THÁCH ĐẤU!</span>
             )}
           </div>
-          <div className="relative h-2.5 w-full rounded-full bg-black/50 border border-white/10 overflow-hidden">
+          <div className="relative h-2.5 w-full rounded-full bg-[#051F5C]/55 border border-white/10 overflow-hidden">
             <div
               className="h-full rounded-full transition-all duration-500"
               style={{
@@ -153,7 +154,7 @@ export default function ProfileScreen({
           <div
             className="flex items-center justify-between rounded-xl border border-white/14 px-4 py-3"
             style={{
-              background: 'linear-gradient(90deg, rgba(251, 191, 36, 0.10) 0%, rgba(12, 26, 44, 0.72) 45%, rgba(251, 191, 36, 0.12) 100%)',
+              background: 'linear-gradient(90deg, rgba(251, 191, 36, 0.10) 0%, rgba(5, 31, 92, 0.6) 45%, rgba(251, 191, 36, 0.12) 100%)',
             }}
           >
             <div className="flex items-center gap-2.5">
@@ -171,34 +172,34 @@ export default function ProfileScreen({
 
         {/* 4. THREE HIGH-CONTRAST STAT CARDS */}
         <div className="grid grid-cols-3 gap-2.5 sm:gap-3.5">
-          <div className="rounded-2xl border border-white/12 bg-black/32 px-3 py-3.5 text-center shadow-inner">
+          <div className="rounded-2xl border border-white/12 bg-[#051F5C]/55 px-3 py-3.5 text-center shadow-inner">
             <div className="font-mono text-xl sm:text-2xl font-black tracking-tight text-white tabular-nums">
               <span className="text-emerald-400">{profile?.wins ?? 0}</span>
-              <span className="text-slate-500 mx-1">-</span>
+              <span className="text-sky-200/60 mx-1">-</span>
               <span>{profile?.losses ?? 0}</span>
             </div>
-            <div className="mt-1.5 inline-flex items-center justify-center gap-1 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.1em] text-slate-400">
+            <div className="mt-1.5 inline-flex items-center justify-center gap-1 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.1em] text-sky-100/75">
               <span className="text-emerald-400" aria-hidden="true">✓</span>
               <span>THẮNG - THUA</span>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/12 bg-black/32 px-3 py-3.5 text-center shadow-inner">
+          <div className="rounded-2xl border border-white/12 bg-[#051F5C]/55 px-3 py-3.5 text-center shadow-inner">
             <div className="font-mono text-xl sm:text-2xl font-black text-orange-400 tabular-nums flex items-center justify-center gap-1">
-              <span className="text-lg sm:text-xl leading-none" aria-hidden="true">🔥</span>
+              <span className="text-lg sm:text-xl leading-none" aria-hidden="true"><GameIcon name="flame" /></span>
               <span>{profile?.streak ?? 0}</span>
             </div>
-            <div className="mt-1.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.1em] text-slate-400">
+            <div className="mt-1.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.1em] text-sky-100/75">
               CHUỖI THẮNG
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/12 bg-black/32 px-3 py-3.5 text-center shadow-inner">
+          <div className="rounded-2xl border border-white/12 bg-[#051F5C]/55 px-3 py-3.5 text-center shadow-inner">
             <div className="font-mono text-xl sm:text-2xl font-black text-sky-300 tabular-nums flex items-center justify-center gap-1.5">
-              <span className="text-base sm:text-lg leading-none" aria-hidden="true">🏸</span>
+              <span className="text-base sm:text-lg leading-none" aria-hidden="true"><GameIcon name="shuttle" /></span>
               <span>{profile?.maxSmash || '–'}</span>
             </div>
-            <div className="mt-1.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.1em] text-slate-400">
+            <div className="mt-1.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.1em] text-sky-100/75">
               ĐẬP KM/H
             </div>
           </div>
@@ -208,13 +209,13 @@ export default function ProfileScreen({
         <div className="pt-2 border-t border-white/10 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-display text-xs sm:text-sm font-black uppercase tracking-[0.12em] text-white">
-              <span className="text-amber-300" aria-hidden="true">🏆</span>
+              <span className="text-amber-300" aria-hidden="true"><GameIcon name="trophy" /></span>
               <span>THÀNH TÍCH GIẢI ĐẤU BWF</span>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 border border-white/15 px-3 py-1 text-xs font-mono font-extrabold text-amber-300 tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#051F5C]/55 border border-white/15 px-3 py-1 text-xs font-mono font-extrabold text-amber-300 tabular-nums">
               <span>★</span>
               <span className="text-white">{totalStars}</span>
-              <span className="text-slate-400">/ {MAX_TOURNAMENT_STARS}</span>
+              <span className="text-sky-100/75">/ {MAX_TOURNAMENT_STARS}</span>
             </span>
           </div>
 
@@ -237,18 +238,18 @@ export default function ProfileScreen({
                 };
               } else if (hasProgress) {
                 cardStyle = {
-                  background: 'radial-gradient(100% 90% at 50% 15%, rgba(56, 189, 248, 0.28), rgba(10, 32, 54, 0.88) 80%)',
+                  background: 'radial-gradient(100% 90% at 50% 15%, rgba(56, 189, 248, 0.28), rgba(8, 42, 107, 0.9) 80%)',
                   borderColor: 'rgba(56, 189, 248, 0.72)',
                   boxShadow: '0 0 22px rgba(56, 189, 248, 0.22), inset 0 1px 0 rgba(186, 230, 253, 0.35)',
                 };
               } else if (st.unlocked) {
                 cardStyle = {
-                  background: 'linear-gradient(180deg, rgba(16, 36, 56, 0.72), rgba(9, 21, 36, 0.86))',
+                  background: 'linear-gradient(180deg, rgba(23, 89, 196, 0.6), rgba(7, 35, 98, 0.85))',
                   borderColor: 'rgba(255, 255, 255, 0.22)',
                 };
               } else {
                 cardStyle = {
-                  background: 'rgba(6, 15, 28, 0.56)',
+                  background: 'rgba(5, 31, 92, 0.55)',
                   borderColor: 'rgba(255, 255, 255, 0.10)',
                 };
               }
@@ -264,14 +265,14 @@ export default function ProfileScreen({
                   style={cardStyle}
                 >
                   <div className="text-2xl leading-none drop-shadow">
-                    {st.unlocked ? t.flag : '🔒'}
+                    {st.unlocked ? t.flag : <GameIcon name="lock" />}
                   </div>
-                  <div className={`text-[11.5px] font-extrabold mt-2 leading-tight line-clamp-1 ${st.unlocked ? 'text-white' : 'text-slate-400'}`}>
+                  <div className={`text-[11.5px] font-extrabold mt-2 leading-tight line-clamp-1 ${st.unlocked ? 'text-white' : 'text-sky-100/75'}`}>
                     {t.name}
                   </div>
                   <div className="mt-1 text-[11px] font-mono font-extrabold tabular-nums">
-                    <span className={st.stars > 0 ? 'text-amber-300' : 'text-slate-500'}>★ {st.stars}</span>
-                    <span className="text-slate-400"> / {t.maxStars}</span>
+                    <span className={st.stars > 0 ? 'text-amber-300' : 'text-sky-200/60'}>★ {st.stars}</span>
+                    <span className="text-sky-100/75"> / {t.maxStars}</span>
                   </div>
                 </button>
               );
@@ -281,8 +282,8 @@ export default function ProfileScreen({
 
         {/* 6. GUEST ACCOUNT STATUS BANNER */}
         {guestPlayer && (
-          <div className="rounded-2xl border border-white/12 bg-black/38 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5 text-xs text-slate-300 leading-relaxed">
+          <div className="rounded-2xl border border-white/12 bg-[#051F5C]/55 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-xs text-sky-100 leading-relaxed">
               <span className="mt-0.5 w-5 h-5 rounded-full bg-sky-400/20 border border-sky-400/50 text-sky-300 text-[11px] font-black flex items-center justify-center shrink-0">
                 i
               </span>
@@ -294,8 +295,8 @@ export default function ProfileScreen({
             <div className="flex items-center gap-2 shrink-0">
               <Link
                 to="/login"
-                className="rounded-xl px-4 py-2 text-xs font-black text-slate-950 transition-all hover:brightness-110 shadow-[0_4px_16px_rgba(52,211,153,0.4)] cursor-pointer"
-                style={{ background: 'linear-gradient(135deg, #6EE7B7, #34D399 55%, #10B981)' }}
+                className="rounded-xl px-4 py-2 text-xs font-black text-slate-950 transition-all hover:brightness-110 shadow-[0_4px_16px_rgba(245,158,11,0.4)] cursor-pointer"
+                style={{ background: 'linear-gradient(180deg, #FDE047, #F59E0B)' }}
               >
                 Đăng nhập
               </Link>
@@ -305,7 +306,7 @@ export default function ProfileScreen({
                 className="rounded-xl border border-white/18 bg-white/[0.07] hover:bg-white/[0.14] px-3.5 py-2 text-xs font-extrabold text-white transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <span>Đổi tên</span>
-                <span aria-hidden="true">✏️</span>
+                <span aria-hidden="true"><GameIcon name="edit" /></span>
               </button>
             </div>
           </div>

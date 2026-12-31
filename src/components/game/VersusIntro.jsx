@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 import { useEffect, useState } from 'react';
 import AthleteStage from './AthleteStage';
 import { TierBadge } from './Leaderboard';
@@ -9,10 +10,10 @@ import { colorDistance } from '../../game/gearUtil';
 // - Crisp metallic VS centerpiece with golden flare
 // - Symmetrical 4-stat glass comparison dock + radiant Ready CTA
 const ROWS = [
-  { k: 'power', label: 'Lực đập', icon: '⚔️' },
-  { k: 'control', label: 'Kiểm soát', icon: '🎯' },
-  { k: 'speed', label: 'Tốc độ', icon: '⚡' },
-  { k: 'endurance', label: 'Bền sức', icon: '🔋' },
+  { k: 'power', label: 'Lực đập', icon: 'bolt' },
+  { k: 'control', label: 'Kiểm soát', icon: 'target' },
+  { k: 'speed', label: 'Tốc độ', icon: 'flame' },
+  { k: 'endurance', label: 'Bền sức', icon: 'battery' },
 ];
 
 const HEX_CLIP = 'polygon(50% 2%, 94% 25%, 94% 75%, 50% 98%, 6% 75%, 6% 25%)';
@@ -77,7 +78,7 @@ function StatRow({ row, a, b }) {
         />
       </div>
       <span className="vs-label">
-        <span className="vs-label-ico" aria-hidden="true">{row.icon}</span>
+        <span className="vs-label-ico" aria-hidden="true"><GameIcon name={row.icon} /></span>
         <span>{row.label}</span>
       </span>
       <div className="vs-bar-track is-right">
@@ -110,7 +111,7 @@ function JerseyPicker({
       onClick={(e) => e.stopPropagation()}
     >
       <div className="vs-kit-head">
-        <span className="vs-kit-title">👕 {title}</span>
+        <span className="vs-kit-title"><GameIcon name="shirt" /> {title}</span>
         {onRandom && shirts.length > 1 && (
           <button
             type="button"
@@ -118,7 +119,7 @@ function JerseyPicker({
             className="vs-kit-rand cursor-pointer"
             title="Chọn ngẫu nhiên áo"
           >
-            🎲 Ngẫu nhiên
+            <GameIcon name="dice" /> Ngẫu nhiên
           </button>
         )}
       </div>
@@ -277,7 +278,7 @@ export default function VersusIntro({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {prize && <div className="vs-prize">{prize}</div>}
             {kitClash && (
-              <div className="vs-clash-warn">⚠️ Màu áo 2 bên khá giống nhau</div>
+              <div className="vs-clash-warn">Màu áo 2 bên khá giống nhau</div>
             )}
           </div>
         </div>
@@ -370,29 +371,28 @@ export default function VersusIntro({
         <div className="vs-vs">VS</div>
       </div>
 
-      {/* Under-Feet Ready Bar: User "SẴN SÀNG" button (left) & Bot auto "ĐÃ SẴN SÀNG" badge (right) */}
-      <div className="vs-foot-actions">
-        <div className="vs-foot-slot">
-          <button
-            type="button"
-            onClick={() => onDone?.()}
-            className="vs-ready-btn cursor-pointer"
-          >
-            <span className="text-base leading-none">🏸</span>
-            <span>{requireReady ? 'SẴN SÀNG' : `SẴN SÀNG (${left}s)`}</span>
-          </button>
-        </div>
-
-        <div className="vs-foot-slot">
-          <div className="vs-opp-ready" role="status">
-            <span className="vs-opp-ready-dot" aria-hidden="true">✓</span>
-            <span>ĐÃ SẴN SÀNG</span>
-          </div>
-        </div>
-      </div>
-
       {/* Bottom Unified Stat Dock */}
       <div className="vs-bottom">
+        {/* Under-Feet Ready Bar: User "SẴN SÀNG" button (left) & Bot auto "ĐÃ SẴN SÀNG" badge (right) */}
+        <div className="vs-foot-actions">
+          <div className="vs-foot-slot">
+            <button
+              type="button"
+              onClick={() => onDone?.()}
+              className="vs-ready-btn cursor-pointer"
+            >
+              <span className="text-base leading-none"><GameIcon name="shuttle" /></span>
+              <span>{requireReady ? 'SẴN SÀNG' : `SẴN SÀNG (${left}s)`}</span>
+            </button>
+          </div>
+
+          <div className="vs-foot-slot">
+            <div className="vs-opp-ready" role="status">
+              <span className="vs-opp-ready-dot" aria-hidden="true">✓</span>
+              <span>ĐÃ SẴN SÀNG</span>
+            </div>
+          </div>
+        </div>
         <div className="vs-dock">
           <div className="vs-bars">
             {ROWS.map((r) => (

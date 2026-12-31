@@ -1,3 +1,4 @@
+import GameIcon from './GameIcon';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FORMATS } from '../../game/physics';
@@ -97,15 +98,15 @@ export default function OnlineLobbyScreen({
     return (
       <div className="flex-1 flex items-center justify-center py-8">
         <div
-          className="max-w-md w-full rounded-2xl border border-white/15 p-7 text-center shadow-2xl"
+          className="max-w-md w-full rounded-2xl border-2 border-sky-300/70 p-7 text-center shadow-2xl"
           style={{
-            background: 'linear-gradient(160deg, rgba(10, 25, 45, 0.90), rgba(5, 14, 28, 0.94))',
+            background: 'var(--panel-bg)',
             backdropFilter: 'blur(14px)',
           }}
         >
-          <div className="text-5xl mb-3">🏸</div>
+          <div className="text-5xl mb-3"><GameIcon name="shuttle" /></div>
           <h2 className="font-display text-xl font-black text-white">Đăng nhập hoặc đặt tên để đấu Online</h2>
-          <p className="text-sm text-slate-300/85 mt-2 leading-relaxed">
+          <p className="text-sm text-sky-100/85 mt-2 leading-relaxed">
             Tìm trận xếp hạng ELO, tạo phòng Đơn/Đôi giao hữu, thách đấu thành viên CLB và leo từ Đồng lên Thách đấu.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
@@ -131,7 +132,7 @@ export default function OnlineLobbyScreen({
     conn === 'on'
       ? { label: 'Đã kết nối', dot: 'bg-emerald-400 shadow-[0_0_8px_#34d399]', cls: 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300' }
       : conn === 'off'
-        ? { label: 'Cần có tên', dot: 'bg-slate-400', cls: 'bg-white/10 border-white/15 text-slate-300' }
+        ? { label: 'Cần có tên', dot: 'bg-slate-400', cls: 'bg-white/10 border-white/15 text-sky-100' }
         : conn === 'error'
           ? { label: 'Lỗi kết nối', dot: 'bg-rose-400', cls: 'bg-rose-500/15 border-rose-400/40 text-rose-300' }
           : { label: 'Đang kết nối…', dot: 'bg-amber-400 animate-pulse', cls: 'bg-amber-500/15 border-amber-400/40 text-amber-300' };
@@ -140,21 +141,21 @@ export default function OnlineLobbyScreen({
     <div className="w-full grid lg:grid-cols-[1.06fr_0.94fr] gap-5 items-start py-1">
       {/* ==================== LEFT COLUMN: RANKED MATCHMAKING & PRIVATE ROOMS ==================== */}
       <section
-        className="rounded-2xl border border-white/14 p-4 sm:p-5 shadow-2xl space-y-4"
+        className="rounded-2xl border-2 border-sky-300/70 p-4 sm:p-5 shadow-2xl space-y-4"
         style={{
-          background: 'linear-gradient(165deg, rgba(11, 26, 46, 0.86), rgba(6, 15, 29, 0.90))',
+          background: 'var(--panel-bg)',
           backdropFilter: 'blur(14px)',
-          boxShadow: '0 20px 50px rgba(2, 8, 22, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
+          boxShadow: 'var(--panel-shadow)',
         }}
       >
         {/* Top Online Count + Live Connection Status Pill */}
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
           <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold text-slate-100">
-            <span className="text-sky-300" aria-hidden="true">👥</span>
+            <span className="text-sky-300" aria-hidden="true"><GameIcon name="users" /></span>
             <span>
               {lobby.players.length} người online
               {lobby.matches > 0 && (
-                <span className="text-slate-400 font-bold"> · {lobby.matches} trận đang đấu</span>
+                <span className="text-sky-100/75 font-bold"> · {lobby.matches} trận đang đấu</span>
               )}
             </span>
           </div>
@@ -166,7 +167,7 @@ export default function OnlineLobbyScreen({
 
         {connError && (
           <div className="rounded-xl bg-amber-500/15 border border-amber-400/40 px-3.5 py-2.5 text-xs font-bold text-amber-200">
-            ⚠️ {connError}
+            <GameIcon name="warn" /> {connError}
           </div>
         )}
 
@@ -175,7 +176,7 @@ export default function OnlineLobbyScreen({
           <div
             className="rounded-2xl border border-emerald-400/55 p-4 text-center space-y-2.5 shadow-lg"
             style={{
-              background: 'radial-gradient(110% 100% at 50% 0%, rgba(16, 185, 129, 0.25), rgba(6, 22, 24, 0.92))',
+              background: 'radial-gradient(110% 100% at 50% 0%, rgba(16, 185, 129, 0.25), rgba(7, 35, 98, 0.9))',
             }}
           >
             <div className="inline-flex items-center gap-2 text-sm sm:text-base font-black text-emerald-200">
@@ -183,7 +184,7 @@ export default function OnlineLobbyScreen({
               <span>Đang tìm đối thủ cân sức…</span>
               <span className="font-mono text-amber-300">{searchSecs}s</span>
             </div>
-            <div className="text-xs text-slate-300/85">
+            <div className="text-xs text-sky-100/85">
               {lobby.queue > 1 ? `${lobby.queue} người đang chờ ghép trận` : 'Mời bạn bè vào game để ghép nhanh hơn'}
             </div>
             <div className="flex flex-wrap justify-center gap-2 pt-1">
@@ -200,7 +201,7 @@ export default function OnlineLobbyScreen({
                   onClick={() => onPlayBotWait(comfyLevel)}
                   className="rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 px-4 py-2 text-xs font-black shadow cursor-pointer hover:brightness-110"
                 >
-                  🏸 Đánh với máy trong lúc chờ
+                  <GameIcon name="shuttle" /> Đánh với máy trong lúc chờ
                 </button>
               )}
             </div>
@@ -210,10 +211,10 @@ export default function OnlineLobbyScreen({
             type="button"
             onClick={onFindMatch}
             disabled={conn !== 'on'}
-            className="group relative w-full overflow-hidden rounded-2xl border border-emerald-300/80 px-5 py-4 text-center transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+            className="group relative w-full overflow-hidden rounded-2xl border-2 border-amber-100 px-5 py-4 text-center transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
             style={{
-              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.85) 0%, rgba(5, 150, 105, 0.92) 50%, rgba(16, 185, 129, 0.85) 100%)',
-              boxShadow: '0 0 28px rgba(16, 185, 129, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+              background: 'linear-gradient(180deg, #FEF08A 0%, #FACC15 38%, #F59E0B 78%, #D97706 100%)',
+              boxShadow: '0 5px 0 #92400E, 0 12px 28px rgba(245, 158, 11, 0.4), inset 0 2px 0 rgba(255, 255, 255, 0.8)',
             }}
           >
             {/* Subtle diagonal shimmer highlight */}
@@ -223,11 +224,11 @@ export default function OnlineLobbyScreen({
                 background: 'radial-gradient(60% 100% at 15% 20%, rgba(167, 243, 208, 0.65), transparent 65%), radial-gradient(60% 100% at 88% 85%, rgba(110, 231, 183, 0.55), transparent 65%)',
               }}
             />
-            <div className="relative z-10 flex items-center justify-center gap-2 font-display text-base sm:text-lg font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
-              <span>⚔️</span>
+            <div className="relative z-10 flex items-center justify-center gap-2 font-display text-base sm:text-lg font-black text-[#2A1402] drop-shadow-[0_1px_0_rgba(0,0,0,0.45)]">
+              <span><GameIcon name="swords" /></span>
               <span>Tìm trận xếp hạng (1 ván · 11 điểm)</span>
             </div>
-            <div className="relative z-10 mt-1 text-[11.5px] font-bold text-emerald-50/90">
+            <div className="relative z-10 mt-1 text-[11.5px] font-bold text-[#4A2606]">
               Hệ thống tìm trận ELO · Sẵn sàng thi đấu
             </div>
           </button>
@@ -238,12 +239,12 @@ export default function OnlineLobbyScreen({
           <div
             className="rounded-2xl border border-sky-400/45 p-4 space-y-3"
             style={{
-              background: 'linear-gradient(160deg, rgba(14, 42, 74, 0.72), rgba(7, 22, 42, 0.88))',
+              background: 'linear-gradient(160deg, rgba(23, 89, 196, 0.6), rgba(7, 35, 98, 0.85))',
             }}
           >
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-[11px] font-black uppercase tracking-[0.14em] text-sky-300">
-                {room.matchType === 'doubles' ? '👥 PHÒNG ĐÁNH ĐÔI 2V2' : '🏠 PHÒNG ĐƠN 1V1'} · {FORMATS[room.format]?.label}
+                {room.matchType === 'doubles' ? 'PHÒNG ĐÁNH ĐÔI 2V2' : 'PHÒNG ĐƠN 1V1'} · {FORMATS[room.format]?.label}
               </span>
               <span className="text-[11px] text-emerald-300 font-bold">
                 {room.matchType === 'doubles'
@@ -270,23 +271,23 @@ export default function OnlineLobbyScreen({
                     { label: 'ĐỘI B (CAM)', color: 'border-orange-400/35 bg-orange-500/10', seats: [1, 3] },
                   ].map((team) => (
                     <div key={team.label} className={`rounded-xl border p-2.5 ${team.color}`}>
-                      <div className="text-[10px] font-extrabold tracking-wider text-slate-300 mb-1.5">{team.label}</div>
+                      <div className="text-[10px] font-extrabold tracking-wider text-sky-100 mb-1.5">{team.label}</div>
                       <div className="space-y-1.5">
                         {team.seats.map((seatIdx) => {
                           const p = room.seats?.[seatIdx];
                           return p ? (
-                            <div key={seatIdx} className="flex items-center gap-2 rounded-lg bg-black/35 px-2 py-1.5 text-xs font-bold text-white">
+                            <div key={seatIdx} className="flex items-center gap-2 rounded-lg bg-[#051F5C]/55 px-2 py-1.5 text-xs font-bold text-white">
                               <Avatar src={p.avatarUrl} name={p.name} size={22} />
-                              <span className="truncate flex-1">{p.name}{p.userId === room.host ? ' 👑' : ''}</span>
+                              <span className="truncate flex-1">{p.name}{p.userId === room.host && <> <GameIcon name="crown" className="text-amber-300" /></>}</span>
                             </div>
                           ) : (
                             <button
                               key={seatIdx}
                               type="button"
                               onClick={() => onSwapRoomSeat(seatIdx)}
-                              className="w-full text-left rounded-lg border border-dashed border-white/25 hover:border-sky-300/70 hover:bg-white/5 px-2 py-1.5 text-[11px] font-semibold text-slate-300 transition-colors cursor-pointer"
+                              className="w-full text-left rounded-lg border border-dashed border-white/25 hover:border-sky-300/70 hover:bg-white/5 px-2 py-1.5 text-[11px] font-semibold text-sky-100 transition-colors cursor-pointer"
                             >
-                              🤖 Trống (Bot C{room.botLevel || 3}) · Đổi ghế
+                              <GameIcon name="robot" /> Trống (Bot C{room.botLevel || 3}) · Đổi ghế
                             </button>
                           );
                         })}
@@ -297,7 +298,7 @@ export default function OnlineLobbyScreen({
 
                 {room.host === myId && (
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="font-bold text-slate-300">Cấp Bot bù chỗ trống:</span>
+                    <span className="font-bold text-sky-100">Cấp Bot bù chỗ trống:</span>
                     {[1, 2, 3, 4, 5].map((lvl) => (
                       <button
                         key={lvl}
@@ -333,7 +334,7 @@ export default function OnlineLobbyScreen({
                 onClick={() => onShareRoom()}
                 className="flex-1 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-2 px-3 text-xs sm:text-sm shadow transition-colors cursor-pointer"
               >
-                🔗 Gửi link mời
+                <GameIcon name="link" /> Gửi link mời
               </button>
               <button
                 type="button"
@@ -343,7 +344,7 @@ export default function OnlineLobbyScreen({
                 {room.host === myId ? 'Đóng phòng' : 'Rời phòng'}
               </button>
             </div>
-            <div className="text-[11px] text-slate-300/80 leading-relaxed">
+            <div className="text-[11px] text-sky-100/80 leading-relaxed">
               {room.matchType === 'doubles'
                 ? 'Phòng Đôi 2–4 người: bấm vào ghế trống để đổi đội. Ghế trống tự bù Bot khi bắt đầu!'
                 : 'Giao hữu, không tính hạng. Ai mở link hoặc nhập mã trước sẽ vào đấu ngay với bạn.'}
@@ -359,7 +360,7 @@ export default function OnlineLobbyScreen({
                 disabled={conn !== 'on' || !!searching}
                 className="group relative overflow-hidden rounded-2xl border border-amber-300/40 hover:border-amber-300/80 p-4 text-center transition-all duration-200 hover:-translate-y-0.5 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer flex flex-col items-center justify-center min-h-[136px]"
                 style={{
-                  background: 'radial-gradient(100% 90% at 50% 15%, rgba(245, 158, 11, 0.22), rgba(18, 20, 26, 0.88) 72%)',
+                  background: 'radial-gradient(100% 90% at 50% 15%, rgba(245, 158, 11, 0.22), rgba(8, 42, 107, 0.92) 72%)',
                   boxShadow: 'inset 0 1px 0 rgba(254, 240, 138, 0.22)',
                 }}
               >
@@ -372,10 +373,10 @@ export default function OnlineLobbyScreen({
                 </svg>
                 <div className="mt-2.5 font-display text-sm sm:text-[15px] font-black text-white">
                   <span className="text-amber-300/75 mr-1">[</span>
-                  🏠 Tạo phòng Đơn 1v1
+                  <GameIcon name="home" /> Tạo phòng Đơn 1v1
                   <span className="text-amber-300/75 ml-1">]</span>
                 </div>
-                <div className="mt-1 text-[11.5px] text-slate-300/80">
+                <div className="mt-1 text-[11.5px] text-sky-100/80">
                   Tạo trận đấu giao hữu cá nhân
                 </div>
               </button>
@@ -386,7 +387,7 @@ export default function OnlineLobbyScreen({
                 disabled={conn !== 'on' || !!searching}
                 className="group relative overflow-hidden rounded-2xl border border-sky-400/45 hover:border-sky-300/85 p-4 text-center transition-all duration-200 hover:-translate-y-0.5 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer flex flex-col items-center justify-center min-h-[136px]"
                 style={{
-                  background: 'radial-gradient(100% 90% at 50% 15%, rgba(56, 189, 248, 0.25), rgba(10, 24, 42, 0.90) 72%)',
+                  background: 'radial-gradient(100% 90% at 50% 15%, rgba(56, 189, 248, 0.25), rgba(8, 42, 107, 0.92) 72%)',
                   boxShadow: 'inset 0 1px 0 rgba(186, 230, 253, 0.25)',
                 }}
               >
@@ -399,10 +400,10 @@ export default function OnlineLobbyScreen({
                 </svg>
                 <div className="mt-2.5 font-display text-sm sm:text-[15px] font-black text-white">
                   <span className="text-sky-300/75 mr-1">[</span>
-                  👥 Tạo phòng Đôi 2v2
+                  <GameIcon name="users" /> Tạo phòng Đôi 2v2
                   <span className="text-sky-300/75 ml-1">]</span>
                 </div>
-                <div className="mt-1 text-[11.5px] text-slate-300/80">
+                <div className="mt-1 text-[11.5px] text-sky-100/80">
                   Đấu cặp cùng đồng đội
                 </div>
               </button>
@@ -417,14 +418,14 @@ export default function OnlineLobbyScreen({
               }}
             >
               <div className="relative flex-1 min-w-0">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm" aria-hidden="true">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sky-100/75 text-sm" aria-hidden="true">
                   ⌨️
                 </span>
                 <input
                   value={roomCode}
                   onChange={(e) => onRoomCodeChange(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))}
                   placeholder="NHẬP MÃ PHÒNG (5 KÝ TỰ)"
-                  className="w-full rounded-xl bg-black/45 border border-white/15 focus:border-sky-400/75 focus:outline-none pl-9 pr-3 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.22em] text-white placeholder:text-slate-400/80 placeholder:tracking-[0.12em] uppercase transition-colors"
+                  className="w-full rounded-xl bg-[#051F5C]/55 border border-white/15 focus:border-sky-400/75 focus:outline-none pl-9 pr-3 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.22em] text-white placeholder:text-sky-100/75/80 placeholder:tracking-[0.12em] uppercase transition-colors"
                   aria-label="Mã phòng"
                 />
               </div>
@@ -450,9 +451,9 @@ export default function OnlineLobbyScreen({
         <section
           className="rounded-2xl border border-rose-400/30 p-4 sm:p-5 shadow-2xl"
           style={{
-            background: 'linear-gradient(165deg, rgba(24, 15, 36, 0.88), rgba(7, 15, 29, 0.92))',
+            background: 'var(--panel-bg)',
             backdropFilter: 'blur(14px)',
-            boxShadow: '0 20px 50px rgba(2, 8, 22, 0.52), inset 0 1px 0 rgba(251, 113, 133, 0.16)',
+            boxShadow: 'var(--panel-shadow)',
           }}
         >
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
@@ -465,7 +466,7 @@ export default function OnlineLobbyScreen({
 
           <div className="mt-3 max-h-[240px] overflow-y-auto space-y-2.5 pr-0.5">
             {liveMatches.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-white/12 bg-black/25 py-5 px-4 text-center text-xs text-slate-400">
+              <div className="rounded-xl border border-dashed border-white/12 bg-[#051F5C]/55 py-5 px-4 text-center text-xs text-sky-100/75">
                 Chưa có trận online nào đang diễn ra. Khi có cặp đấu, bạn có thể bấm vào xem trực tiếp tại đây!
               </div>
             ) : (
@@ -483,7 +484,7 @@ export default function OnlineLobbyScreen({
                     key={m.id}
                     className="rounded-xl border border-rose-400/30 px-3.5 py-2.5 transition-colors hover:border-rose-300/65 space-y-2"
                     style={{
-                      background: 'linear-gradient(135deg, rgba(244, 63, 94, 0.14), rgba(10, 18, 34, 0.88))',
+                      background: 'linear-gradient(135deg, rgba(244, 63, 94, 0.14), rgba(7, 35, 98, 0.8))',
                     }}
                   >
                     <div className="flex items-center justify-between gap-2 text-[10.5px] font-extrabold">
@@ -495,12 +496,12 @@ export default function OnlineLobbyScreen({
                         <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-200">
                           {isDbl ? 'ĐÔI 2V2' : 'ĐƠN 1V1'}
                         </span>
-                        <span className="text-slate-300">
-                          {m.ranked ? '⚔️ Xếp hạng' : '🤝 Giao hữu'} · {FORMATS[m.format]?.label || m.format}
+                        <span className="text-sky-100">
+                          {m.ranked ? 'Xếp hạng' : 'Giao hữu'} · {FORMATS[m.format]?.label || m.format}
                         </span>
                       </div>
                       <span className="inline-flex items-center gap-1 text-sky-200 shrink-0">
-                        <span>👁️</span>
+                        <span><GameIcon name="eye" /></span>
                         <span className="font-mono">{m.spectators || 0}</span>
                       </span>
                     </div>
@@ -511,7 +512,7 @@ export default function OnlineLobbyScreen({
                           <Avatar src={m.players[0]?.avatarUrl} name={t0} size={24} />
                           <span className="text-xs sm:text-sm font-black text-emerald-200 truncate">{t0}</span>
                         </div>
-                        <div className="rounded-lg bg-black/55 border border-white/12 px-2.5 py-1 text-center font-mono text-xs sm:text-sm font-black text-amber-200 shrink-0">
+                        <div className="rounded-lg bg-[#051F5C]/55 border border-white/12 px-2.5 py-1 text-center font-mono text-xs sm:text-sm font-black text-amber-200 shrink-0">
                           {m.points?.[0] ?? 0} – {m.points?.[1] ?? 0}
                           {(m.games?.[0] > 0 || m.games?.[1] > 0) && (
                             <span className="ml-1.5 text-[10px] text-sky-300">({m.games[0]}-{m.games[1]})</span>
@@ -529,7 +530,7 @@ export default function OnlineLobbyScreen({
                         onClick={() => onWatchMatch?.(m.id)}
                         className="rounded-xl border border-sky-300/75 bg-gradient-to-r from-sky-500 to-cyan-500 hover:brightness-110 text-slate-950 px-3 py-1.5 text-xs font-black tracking-wide shadow-[0_0_16px_rgba(56,189,248,0.35)] transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 flex items-center gap-1"
                       >
-                        <span>👁️</span>
+                        <span><GameIcon name="eye" /></span>
                         <span>Vào xem</span>
                       </button>
                     </div>
@@ -542,11 +543,11 @@ export default function OnlineLobbyScreen({
 
         {/* Card 1: ĐANG ONLINE */}
         <section
-          className="rounded-2xl border border-white/14 p-4 sm:p-5 shadow-2xl"
+          className="rounded-2xl border-2 border-sky-300/70 p-4 sm:p-5 shadow-2xl"
           style={{
-            background: 'linear-gradient(165deg, rgba(11, 26, 46, 0.86), rgba(6, 15, 29, 0.90))',
+            background: 'var(--panel-bg)',
             backdropFilter: 'blur(14px)',
-            boxShadow: '0 20px 50px rgba(2, 8, 22, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
+            boxShadow: 'var(--panel-shadow)',
           }}
         >
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
@@ -558,7 +559,7 @@ export default function OnlineLobbyScreen({
 
           <div className="mt-3 max-h-[250px] overflow-y-auto space-y-2.5 pr-0.5">
             {others.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-white/12 bg-black/25 py-7 px-4 text-center text-xs sm:text-sm text-slate-400">
+              <div className="rounded-xl border border-dashed border-white/12 bg-[#051F5C]/55 py-7 px-4 text-center text-xs sm:text-sm text-sky-100/75">
                 Chưa có người chơi nào khác online. Rủ hội vào sân ngay nhé!
               </div>
             ) : (
@@ -575,8 +576,8 @@ export default function OnlineLobbyScreen({
                     }`}
                     style={{
                       background: canWatch
-                        ? 'linear-gradient(135deg, rgba(244, 63, 94, 0.14), rgba(7, 20, 34, 0.84))'
-                        : 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(7, 20, 34, 0.82))',
+                        ? 'linear-gradient(135deg, rgba(244, 63, 94, 0.14), rgba(7, 35, 98, 0.8))'
+                        : 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(7, 35, 98, 0.8))',
                     }}
                   >
                     <HexAvatar src={p.avatarUrl} name={p.name} status={p.status} />
@@ -602,7 +603,7 @@ export default function OnlineLobbyScreen({
                                 ? 'text-rose-300'
                                 : p.status === 'spectate'
                                   ? 'text-sky-300'
-                                  : 'text-slate-300'
+                                  : 'text-sky-100'
                           }
                         >
                           {STATUS_LABEL[p.status] || 'Online'}
@@ -612,11 +613,11 @@ export default function OnlineLobbyScreen({
                         {p.name}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                        <span className="inline-flex items-center rounded-md bg-black/45 border border-white/12 px-1.5 py-0.5">
+                        <span className="inline-flex items-center rounded-md bg-[#051F5C]/55 border border-white/12 px-1.5 py-0.5">
                           <TierBadge rating={p.rating} small />
                         </span>
                         {p.guest && (
-                          <span className="rounded-md bg-white/10 border border-white/15 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">
+                          <span className="rounded-md bg-white/10 border border-white/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-100">
                             Khách
                           </span>
                         )}
@@ -629,7 +630,7 @@ export default function OnlineLobbyScreen({
                         onClick={() => onWatchMatch?.(p.matchId)}
                         className="rounded-xl border border-sky-300/75 bg-sky-500/25 hover:bg-sky-500/40 text-sky-100 px-3.5 py-2 text-xs font-black tracking-wide shadow-[0_0_14px_rgba(56,189,248,0.28)] transition-all cursor-pointer shrink-0 flex items-center gap-1.5"
                       >
-                        <span aria-hidden="true">👁️</span>
+                        <span aria-hidden="true"><GameIcon name="eye" /></span>
                         <span>Xem trận</span>
                       </button>
                     ) : (
@@ -640,7 +641,7 @@ export default function OnlineLobbyScreen({
                         className="rounded-xl border border-emerald-400/70 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 px-3.5 py-2 text-xs font-black tracking-wide shadow-[0_0_14px_rgba(52,211,153,0.22)] transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0 flex items-center gap-1.5"
                       >
                         <span>Thách đấu</span>
-                        <span aria-hidden="true">⚔️</span>
+                        <span aria-hidden="true"><GameIcon name="swords" /></span>
                       </button>
                     )}
                   </div>
@@ -653,11 +654,11 @@ export default function OnlineLobbyScreen({
         {/* Card 2: MỜI THÀNH VIÊN CLB (Collapsible Accordion) */}
         {invitees.length > 0 && (
           <section
-            className="rounded-2xl border border-white/14 p-4 sm:p-5 shadow-2xl"
+            className="rounded-2xl border-2 border-sky-300/70 p-4 sm:p-5 shadow-2xl"
             style={{
-              background: 'linear-gradient(165deg, rgba(11, 26, 46, 0.86), rgba(6, 15, 29, 0.90))',
+              background: 'var(--panel-bg)',
               backdropFilter: 'blur(14px)',
-              boxShadow: '0 20px 50px rgba(2, 8, 22, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
+              boxShadow: 'var(--panel-shadow)',
             }}
           >
             <button
@@ -668,15 +669,15 @@ export default function OnlineLobbyScreen({
             >
               <div>
                 <div className="flex items-center gap-2 font-display text-xs sm:text-sm font-black uppercase tracking-[0.12em] text-white">
-                  <span className="text-sky-300" aria-hidden="true">👥</span>
+                  <span className="text-sky-300" aria-hidden="true"><GameIcon name="users" /></span>
                   <span>MỜI THÀNH VIÊN CLB ({invitees.length})</span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
+                <div className="text-[11px] text-sky-100/75 mt-0.5">
                   Danh sách thành viên câu lạc bộ đang hoạt động
                 </div>
               </div>
               <span
-                className={`w-7 h-7 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-slate-300 transition-transform duration-200 ${
+                className={`w-7 h-7 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-sky-100 transition-transform duration-200 ${
                   clubOpen ? 'rotate-180' : ''
                 }`}
                 aria-hidden="true"
@@ -691,7 +692,7 @@ export default function OnlineLobbyScreen({
                   value={inviteFilter}
                   onChange={(e) => onInviteFilterChange(e.target.value)}
                   placeholder="Tìm thành viên CLB…"
-                  className="w-full rounded-xl bg-black/40 border border-white/12 focus:border-sky-400/65 focus:outline-none px-3 py-2 text-xs text-white placeholder:text-slate-400"
+                  className="w-full rounded-xl bg-[#051F5C]/55 border border-white/12 focus:border-sky-400/65 focus:outline-none px-3 py-2 text-xs text-white placeholder:text-sky-100/75"
                 />
 
                 <div className="max-h-[235px] overflow-y-auto space-y-2 pr-0.5">
@@ -709,7 +710,7 @@ export default function OnlineLobbyScreen({
                     return (
                       <div
                         key={m.id}
-                        className="flex items-center gap-2.5 rounded-xl bg-black/35 border border-white/10 hover:border-white/22 px-3 py-2 transition-colors"
+                        className="flex items-center gap-2.5 rounded-xl bg-[#051F5C]/55 border border-white/10 hover:border-white/22 px-3 py-2 transition-colors"
                       >
                         <span className="text-base leading-none shrink-0" aria-hidden="true">🇻🇳</span>
                         <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
@@ -727,7 +728,7 @@ export default function OnlineLobbyScreen({
                                 ? 'text-emerald-300'
                                 : on
                                   ? 'text-amber-300'
-                                  : 'text-slate-400'
+                                  : 'text-sky-100/75'
                             }`}
                           >
                             {statusText}
@@ -742,7 +743,7 @@ export default function OnlineLobbyScreen({
                             title={`Xem ${m.name} thi đấu trực tiếp`}
                             className="w-8 h-8 rounded-lg border border-sky-400/60 bg-sky-500/20 hover:bg-sky-500/38 text-sky-200 font-black text-sm flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0"
                           >
-                            👁️
+                            <GameIcon name="eye" />
                           </button>
                         ) : on ? (
                           <button
@@ -762,7 +763,7 @@ export default function OnlineLobbyScreen({
                             title={`Gửi link phòng cho ${m.name}`}
                             className="w-8 h-8 rounded-lg border border-white/15 bg-white/[0.06] hover:bg-sky-500/25 hover:border-sky-400/55 text-slate-200 hover:text-sky-200 text-xs flex items-center justify-center transition-colors disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0"
                           >
-                            👤+
+                            <GameIcon name="user" />+
                           </button>
                         )}
                       </div>
