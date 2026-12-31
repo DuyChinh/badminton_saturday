@@ -1076,7 +1076,10 @@ export default function MatchView({
   }, [paused, showHelp, showGuide, reviveOpen, intro, result, mode]);
   useEffect(() => {
     audioRef.current?.setMuted(muted);
+    menuAudio.setMuted(muted);
   }, [muted]);
+  const lost = !!result && !reel && !result.spectator && !result.won;
+  useEffect(() => (lost ? menuAudio.playScene('defeat') : undefined), [lost]);
   useEffect(() => {
     audioRef.current?.setVoice(voice);
   }, [voice]);

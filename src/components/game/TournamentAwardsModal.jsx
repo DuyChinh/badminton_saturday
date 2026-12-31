@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { tournamentById } from '../../game/tournaments';
 import { CeremonyStage } from '../../game/ceremony3d';
+import { menuAudio } from '../../game/menuAudio';
 
 const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
 
@@ -60,6 +61,9 @@ export default function TournamentAwardsModal({ run, userLook = null, onConfirm 
       stageRef.current = null;
     };
   }, [run?.id]);
+
+  useEffect(() => (run ? menuAudio.playScene('awards') : undefined), [run?.id]);
+  useEffect(() => menuAudio.setClimax(ceremonyAct >= 3), [ceremonyAct]); // the cup is raised
 
   if (!run || !t) return null;
   const meta = PLACEMENT_META[run.placement] || PLACEMENT_META.group;

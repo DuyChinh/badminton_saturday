@@ -4,6 +4,7 @@ import AthleteStage from './AthleteStage';
 import { TierBadge } from './Leaderboard';
 import { GearArt } from './ShopPanel';
 import { colorDistance } from '../../game/gearUtil';
+import { menuAudio } from '../../game/menuAudio';
 
 // Full-screen Arena Pre-Match VS Showcase:
 // - Live 3D stadium court + dual athletes with glowing floor rings and instant jersey switching
@@ -222,6 +223,8 @@ export default function VersusIntro({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onDone, onCancel]);
+
+  useEffect(() => menuAudio.playScene('vs'), []);
 
   const total = (s) => Math.round(ROWS.reduce((sum, r) => sum + s[r.k], 0) / ROWS.length);
   const isDoubles = !!(partner || opp2);
