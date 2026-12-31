@@ -85,6 +85,7 @@ export function lookOf(ids, catalog) {
     shortsBrand: shorts?.brand,
     shortsPattern: shorts?.look?.pattern,
     shortsIsStarter: !shorts || shorts.id === 'basic-shorts',
+    shoesId: shoes?.id,
     shoes: shoes?.look?.color,
     shoeAccent: shoes?.look?.accent,
     shoesIsStarter: !shoes || shoes.id === 'basic-shoes',

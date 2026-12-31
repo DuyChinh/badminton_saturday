@@ -177,6 +177,7 @@ export default function TrainingView({ me, gear, catalog, onComplete, onSkip }) 
       shirtIsStarter: false,
       shorts: '#0F172A',
       shortsIsStarter: false,
+      shoesId: 'lining-yunting-2',
       shoes: '#38BDF8',
       shoesIsStarter: false,
       racket: '#0A3D91',

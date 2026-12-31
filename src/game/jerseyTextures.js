@@ -652,7 +652,7 @@ function pathYonexYY(g) {
   g.closePath();
 }
 
-function drawBrandMarkOnCanvas(g, brand, cx, cy, scale, { lightBg, overrideColor = null }) {
+export function drawBrandMarkOnCanvas(g, brand, cx, cy, scale, { lightBg, overrideColor = null }) {
   g.save();
   g.translate(cx, cy);
   g.scale(scale, scale);

@@ -40,7 +40,7 @@ import {
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { SIGNATURE_KITS, createRacketStringTexture, createGripWrapTexture } from './jerseyTextures.js';
+import { SIGNATURE_KITS, drawBrandMarkOnCanvas, createRacketStringTexture, createGripWrapTexture } from './jerseyTextures.js';
 import { getFlagPatchTexture } from './flags.js';
 import { teamOf } from './physics.js';
 
@@ -125,6 +125,7 @@ export function gearLook(l) {
   if (l.shortsBrand) o.shortsBrand = l.shortsBrand;
   if (l.shortsPattern) o.shortsPattern = l.shortsPattern;
   if (l.shortsIsStarter != null) o.shortsIsStarter = l.shortsIsStarter;
+  if (l.shoesId) o.shoesId = l.shoesId;
   if (l.shoes) o.shoe = l.shoes;
   if (l.shoeAccent) o.shoeAccent = l.shoeAccent;
   if (l.shoesIsStarter != null) o.shoesIsStarter = l.shoesIsStarter;
@@ -141,7 +142,9 @@ export function gearLook(l) {
 //   1 = SHIRT (torso + short sleeves, excluding bare forearms & neck)
 //   2 = SHORTS (pelvis + shorts legs, excluding lower thighs)
 //   3 = SHOES (feet, excluding socks & gum outsole)
-//   4 = HEADBAND / WRISTBAND
+//   4 = WRISTBAND
+//   7 = HANDS (always skin: their pinker tone fails the generic skin test)
+//   8 = EARS, 9 = HEAD (skin, hair and headband are blended softly instead of classified per pixel)
 //   0 = SKIN / FACE / EYES / HAIR / SOCKS (NEVER recolored!)
 
 const MASK_SIZE = 1024;
@@ -219,8 +222,17 @@ function buildRegionMask(fbx) {
     } else if (cy < -0.425) {
       fill = '#0000FF'; // 3 = SHOES
       dilate = 1.0;
-    } else if ((cy >= 0.432 && cy <= 0.480) || (cy >= 0.036 && cy <= 0.060 && ax >= 0.195)) {
-      fill = '#FFFF00'; // 4 = HEADBAND & WRISTBANDS (strictly cuff ring, never forearm skin)
+    } else if (cy < 0.016 && ax >= 0.17) {
+      fill = '#FF8000'; // 7 = HANDS (no dilation: hair islands sit right next to them in UV space)
+      dilate = 0;
+    } else if (cy >= 0.394 && cy < 0.432 && ax >= 0.040) {
+      fill = '#0080FF'; // 8 = EARS (hair pixels are kept by the recolor pass)
+      dilate = 0;
+    } else if (cy >= 0.345 && ax < 0.09) {
+      fill = '#8000FF'; // 9 = HEAD (face, hair, headband)
+      dilate = 0;
+    } else if (cy >= 0.016 && cy <= 0.062 && ax >= 0.17) {
+      fill = '#FFFF00'; // 4 = WRISTBANDS (strictly cuff ring, never forearm skin)
       dilate = 0;
     }
     if (!fill) return;
@@ -264,7 +276,19 @@ function buildRegionMask(fbx) {
     const r = data[i * 4];
     const gr = data[i * 4 + 1];
     const b = data[i * 4 + 2];
-    if (r > 128 && gr > 128) mask[i] = 4;      // bands
+    // Hue tests, so antialiased edge pixels are not mistaken for the pure red/blue zones below
+    if (b > 60 && r + gr > b * 0.35 && r + gr < b * 0.65 && r > gr) {
+      mask[i] = 9; // head
+      continue;
+    }
+    if (r > 30 && gr > 30 && b > 30) {
+      // Blend of two zones: ear/head seams belong to the head, anything else keeps the base pixel
+      if (b > 200 && r + gr < 180) mask[i] = 9;
+      continue;
+    }
+    if (r > 100 && gr > r * 0.35 && gr < r * 0.65 && b < 40) mask[i] = 7;      // hands
+    else if (b > 100 && gr > b * 0.35 && gr < b * 0.65 && r < 40) mask[i] = 8; // ears
+    else if (r > 128 && gr > 128) mask[i] = 4; // bands
     else if (r > 128 && b > 128) mask[i] = 6;  // shirt collar & sleeves (skin-guarded)
     else if (gr > 128 && b > 128) mask[i] = 5; // bare legs
     else if (r > 128) mask[i] = 1;             // shirt core torso (100% cloth)
@@ -397,6 +421,11 @@ function getDynamicKitTexture(tpl, opts) {
     ];
   };
 
+  const smooth = (e0, e1, v) => {
+    const t = clamp((v - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+
   for (let y = 0; y < h; y++) {
     const my = Math.min(MASK_SIZE - 1, Math.floor((y * MASK_SIZE) / h)) * MASK_SIZE;
     const rowOff = y * w;
@@ -437,10 +466,51 @@ function getDynamicKitTexture(tpl, opts) {
         chroma > 34 &&
         (r > gr * 1.55 || gr > b * 1.65);
 
+      // Hands & ears, plus the non-red pixels of the wristband triangles that overlap the hand
+      const isPinkSkin =
+        zone === 7 ||
+        (zone === 4 && !isSkin && r > 90 && r > gr * 1.05 && r < gr * 2.1);
+
       let nr;
       let ng;
       let nb;
-      if (isSkin || isLegSkin || isLegOrangeRed) {
+      if (zone === 8 || zone === 9) {
+        // Continuous weights: hair fades into skin and skin into headband without a hard, jagged cut
+        const redness = zone === 9 ? smooth(1.9, 3.0, r / Math.max(1, gr)) * smooth(45, 85, r) : 0;
+        const warm = smooth(8, 30, r - b);
+        const skinW = zone === 8
+          ? Math.max(warm, smooth(45, 105, luma))
+          : smooth(42, 112, luma) * smooth(6, 20, r - b);
+        const shade = zone === 8
+          ? 0.80 + 0.22 * clamp((luma - 40) / 130, 0, 1)
+          : clamp(Math.pow(luma / 195, 0.55), 0.74, 1.08);
+        const keep = zone === 8 ? 0 : 0.35;
+        const tone = zone === 8 ? [232, 187, 151] : [241, 194, 155];
+        const raw = [r, gr, b];
+        const mean = luma * 1.14 - 4.8;
+        // Even dye for the band: only broad fold shading survives, not the painted blotches
+        const band = bandCol
+          ? shadeCloth(bandCol, clamp(0.72 + r / 480, 0.8, 1.05), 0.06)
+          : shadeCloth([196, 30, 34], clamp(0.72 + r / 480, 0.8, 1.05), 0.06);
+        const out = raw.map((v, ch) => {
+          const vivid = clamp(mean + ((v - 120) * 1.14 + 132 - mean) * 1.18, 0, 255);
+          const skin = v * keep + tone[ch] * shade * (1 - keep);
+          const base = vivid + (skin - vivid) * skinW;
+          return clamp(base + (band[ch] - base) * redness, 0, 255);
+        });
+        dst[i] = Math.round(out[0]);
+        dst[i + 1] = Math.round(out[1]);
+        dst[i + 2] = Math.round(out[2]);
+        dst[i + 3] = a;
+        continue;
+      }
+      if (isPinkSkin) {
+        // Same skin tone as the arms; painted finger creases survive as soft shading only
+        const shade = 0.80 + 0.22 * clamp((luma - 40) / 130, 0, 1);
+        nr = 232 * shade;
+        ng = 187 * shade;
+        nb = 151 * shade;
+      } else if (isSkin || isLegSkin || isLegOrangeRed) {
         // Lift shadowed skin smoothly toward natural warm athletic skin (#f1c29b / #e8b48a)
         // Strip 100% of any stray crimson/orange shorts-hem flame streaks bleeding into upper thigh!
         const shade = clamp(Math.pow(Math.max(luma, isLegSkin || isLegOrangeRed ? 102 : luma) / 195, 0.55), 0.74, 1.08);
@@ -468,6 +538,7 @@ function getDynamicKitTexture(tpl, opts) {
       // Original crimson/maroon fabric on shorts, collar, flanks, headband, wristband (distinctly redder than shadowed skin!)
       const isCrimson =
         !isSkin &&
+        !isPinkSkin &&
         r > 42 &&
         r > gr * 1.78 &&
         r > b * 1.82 &&
@@ -523,7 +594,7 @@ function getDynamicKitTexture(tpl, opts) {
           }
         }
       } else if (zone === 4 && bandCol && isCrimson) {
-        // HEADBAND & WRISTBAND: coordinate with jersey accent!
+        // WRISTBAND: coordinate with jersey accent!
         const [rr, rg, rb] = shadeCloth(bandCol, r / 145, 0.1);
         nr = rr; ng = rg; nb = rb;
       }
@@ -1423,12 +1494,362 @@ function buildShirtMaskTexture(fbx, baseImg) {
   return tex;
 }
 
-function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = null, backNameTex = null, fallbackShortsColor = null) {
+// ------------------------------------------------------------------ Shoe Artwork (shop photo -> 3D shoe)
+// Every shop shoe has a side-on 2048px photo with the toe pointing right. Each photo column is stretched
+// onto the silhouette of the sculpted shoe, then projected from both sides. The laces and tongue, which
+// a side view cannot show, are painted in a second panel that is projected from the front/top.
+
+const SHOE_PROFILE = {
+  // [z, y] in raw mesh units, heel -> toe
+  top: [[-0.082, -0.437], [-0.066, -0.429], [-0.045, -0.4425], [-0.03, -0.433], [-0.014, -0.4235], [-0.003, -0.431],
+    [0.014, -0.449], [0.037, -0.4615], [0.066, -0.47], [0.081, -0.4755], [0.094, -0.487]],
+  bottom: [[-0.082, -0.4995], [-0.04, -0.4995], [-0.022, -0.494], [0.0, -0.4995], [0.066, -0.5], [0.094, -0.492]],
+};
+const SHOE_WINDOW = { z: -0.082, y: -0.502, w: 0.176, h: 0.082 };
+const SHOE_TEX_SIZE = 1024;
+const SHOE_LOGO_U = 0.494; // the side logo sits at the same place on every branded photo
+const shoeAssetCache = new Map();
+
+function profileAt(points, z) {
+  for (let i = 1; i < points.length; i++) {
+    const [z0, y0] = points[i - 1];
+    const [z1, y1] = points[i];
+    if (z <= z1) return y0 + (y1 - y0) * clamp((z - z0) / (z1 - z0), 0, 1);
+  }
+  return points[points.length - 1][1];
+}
+
+function shoeUrl(shoesId) {
+  if (shoesId === 'basic-shoes') return '/gear/club/shoe_basic.png';
+  const brand = /^(yonex|lining|victor)-/.exec(shoesId)?.[1];
+  return brand ? `/gear/${brand}/shoe_${shoesId}.png` : null;
+}
+
+function buildShoeTexture(img, brand) {
+  // Half-size copy: enough detail for the 3D shoe and 4x cheaper to scan
+  const S = 1024;
+  const srcC = document.createElement('canvas');
+  srcC.width = S;
+  srcC.height = S;
+  const sg = srcC.getContext('2d', { willReadFrequently: true });
+  sg.fillStyle = '#ffffff';
+  sg.fillRect(0, 0, S, S);
+  sg.imageSmoothingQuality = 'high';
+  sg.drawImage(img, 0, 0, S, S);
+  const px = sg.getImageData(0, 0, S, S).data;
+  const isInk = (x, y) => {
+    const i = (y * S + x) * 4;
+    return Math.min(px[i], px[i + 1], px[i + 2]) < 215;
+  };
+
+  // Outline of the shoe per photo column (every photo has a dark contour on a white backdrop)
+  const top = new Int16Array(S).fill(-1);
+  const bot = new Int16Array(S).fill(-1);
+  let x0 = S;
+  let x1 = -1;
+  for (let x = 0; x < S; x++) {
+    let a = 0;
+    while (a < S - 1 && !(isInk(x, a) && isInk(x, a + 1))) a++;
+    if (a >= S - 1) continue;
+    let b = S - 1;
+    while (b > a && !(isInk(x, b) && isInk(x, b - 1))) b--;
+    if (b - a < 12) continue;
+    top[x] = a;
+    bot[x] = b;
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+  }
+  if (x1 - x0 < S * 0.3) return null;
+
+  const c = document.createElement('canvas');
+  c.width = SHOE_TEX_SIZE;
+  c.height = SHOE_TEX_SIZE;
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+
+  // Upper half of the texture: side view
+  const W = SHOE_TEX_SIZE;
+  const H = SHOE_TEX_SIZE / 2;
+  const yToPx = (y) => H - ((y - SHOE_WINDOW.y) / SHOE_WINDOW.h) * H;
+  const inset = (x1 - x0) * 0.012; // skip the dark contour at heel and toe
+  for (let x = 0; x < W; x++) {
+    const u = (x + 0.5) / W;
+    const z = SHOE_WINDOW.z + u * SHOE_WINDOW.w;
+    let sx = Math.round(x0 + inset + u * (x1 - x0 - inset * 2));
+    while (sx < x1 && top[sx] < 0) sx++;
+    const t = top[sx] + 4;
+    const h = Math.max(4, bot[sx] - 3 - t);
+    const dt = yToPx(profileAt(SHOE_PROFILE.top, z));
+    const db = yToPx(profileAt(SHOE_PROFILE.bottom, z));
+    // Extend the edge pixels past the silhouette so the projection never reaches the backdrop
+    g.drawImage(srcC, sx, t, 1, 1, x, 0, 1, dt + 1);
+    g.drawImage(srcC, sx, t + h - 1, 1, 1, x, db - 1, 1, H - db + 1);
+    g.drawImage(srcC, sx, t, 1, h, x, dt, 1, db - dt);
+  }
+
+  // Palette taken from the photo
+  const sample = (u, v, rad = 7) => {
+    const cx = Math.round(x0 + u * (x1 - x0));
+    const cy = Math.round(top[cx] + v * (bot[cx] - top[cx]));
+    const sum = [0, 0, 0];
+    let n = 0;
+    for (let y = cy - rad; y <= cy + rad; y++) {
+      for (let x = cx - rad; x <= cx + rad; x++) {
+        const i = (y * S + x) * 4;
+        sum[0] += px[i];
+        sum[1] += px[i + 1];
+        sum[2] += px[i + 2];
+        n++;
+      }
+    }
+    return sum.map((v2) => v2 / n);
+  };
+  const css = (rgb, f = 1) => `rgb(${rgb.map((v) => Math.round(clamp(v * f, 0, 255))).join(',')})`;
+  const upper = sample(0.72, 0.42);
+  let accent = null;
+  let best = 60;
+  for (let x = x0; x < x0 + (x1 - x0) * 0.6; x += 3) {
+    if (top[x] < 0) continue;
+    for (let y = top[x]; y < top[x] + (bot[x] - top[x]) * 0.6; y += 3) {
+      const i = (y * S + x) * 4;
+      const ch = Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]);
+      if (ch > best) {
+        best = ch;
+        accent = [px[i], px[i + 1], px[i + 2]];
+      }
+    }
+  }
+  // Accent-coloured tongue with a contrasting logo, so the brand reads from the front
+  const tongue = accent || upper.map((v) => v * 0.6);
+  const tongueLight = colorLuma(tongue) > 0.62;
+  const logoColor = tongueLight ? '#141a26' : '#ffffff';
+
+  // Lower-left quarter: tongue + laces, drawn in thousandths of a mesh unit (27 wide x 70 long)
+  g.save();
+  g.beginPath();
+  g.rect(0, H, W / 2, H);
+  g.clip();
+  g.translate(W / 4, H);
+  g.scale(W / 2 / 27, H / 70);
+  g.fillStyle = css(upper);
+  g.fillRect(-14, 0, 28, 70);
+  g.fillStyle = css(tongue);
+  g.beginPath();
+  g.moveTo(-14, 0);
+  g.lineTo(14, 0);
+  g.lineTo(11, 19);
+  g.lineTo(7, 58);
+  g.quadraticCurveTo(0, 65, -7, 58);
+  g.lineTo(-11, 19);
+  g.closePath();
+  g.fill();
+  g.strokeStyle = css(upper, 0.62);
+  g.lineWidth = 0.7;
+  g.stroke();
+  const laceLight = colorLuma(upper) > 0.42;
+  const lace = laceLight ? [250, 250, 250] : upper.map((v) => v * 0.55 + 105);
+  g.lineCap = 'round';
+  for (let i = 0; i < 7; i++) {
+    const y = 23 + i * 5.4;
+    const half = 10.2 - i * 0.62;
+    const dir = i % 2 ? 1 : -1;
+    for (const [w, col, dy] of [[3.7, css(tongue, 0.5), 0.6], [2.6, css(lace), 0], [0.5, css(lace, 0.8), 0.6]]) {
+      g.strokeStyle = col;
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(-half, y + dy - dir * 0.9);
+      g.lineTo(half, y + dy + dir * 0.9);
+      g.stroke();
+    }
+    g.fillStyle = css(upper, 0.35);
+    for (const sx of [-1, 1]) {
+      g.beginPath();
+      g.arc(sx * (half + 0.9), y + sx * dir * 0.9, 0.75, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  drawBrandMarkOnCanvas(g, brand, 0, 10.5, 0.36, { lightBg: tongueLight, overrideColor: logoColor });
+  g.restore();
+
+  return registerTexture(new CanvasTexture(c));
+}
+
+function getShoeAsset(shoesId) {
+  const url = shoeUrl(shoesId);
+  if (!url || typeof window === 'undefined') return null;
+  let entry = shoeAssetCache.get(shoesId);
+  if (entry) return entry;
+  const brand = shoesId === 'basic-shoes' ? 'basic' : shoesId.split('-')[0];
+  entry = { texture: null, ready: false, listeners: new Set() };
+  shoeAssetCache.set(shoesId, entry);
+  const img = new Image();
+  img.onload = () => {
+    entry.texture = buildShoeTexture(img, brand);
+    entry.ready = Boolean(entry.texture);
+    if (entry.ready) for (const fn of entry.listeners) fn(entry.texture);
+    entry.listeners.clear();
+  };
+  img.onerror = () => {
+    shoeAssetCache.delete(shoesId); // allow a retry; the recolored base shoe stays visible meanwhile
+    console.warn(`Failed to load shoe artwork ${url}`);
+  };
+  img.src = url;
+  return entry;
+}
+
+// The base texture only spends ~70px on the whole face, so eyes, brows and lips are painted here at
+// high resolution and projected from the front in bind space (window below, in raw mesh units).
+const FACE_WINDOW = { x: -0.042, y: 0.36, size: 0.082 };
+const FACE_TEX_SIZE = 1024;
+let faceTexture = null;
+
+function getFaceTexture() {
+  if (faceTexture || typeof document === 'undefined') return faceTexture;
+  const c = document.createElement('canvas');
+  c.width = FACE_TEX_SIZE;
+  c.height = FACE_TEX_SIZE;
+  const g = c.getContext('2d');
+  // Opaque skin backdrop: the shader blends it in with soft masks, so there are no alpha fringes
+  g.fillStyle = '#d8af8d';
+  g.fillRect(0, 0, FACE_TEX_SIZE, FACE_TEX_SIZE);
+
+  // Draw in thousandths of a mesh unit, y up, around a feature centre
+  const k = FACE_TEX_SIZE / (FACE_WINDOW.size * 1000);
+  const at = (x, y, mirror, draw) => {
+    g.save();
+    g.translate((x - FACE_WINDOW.x) * 1000 * k, FACE_TEX_SIZE - (y - FACE_WINDOW.y) * 1000 * k);
+    g.scale(k * mirror, -k);
+    g.lineCap = 'round';
+    draw();
+    g.restore();
+  };
+
+  // +x points to the outer corner of each eye
+  for (const side of [-1, 1]) {
+    at(-0.001 + side * 0.0168, 0.4195, side, () => {
+      const socket = g.createRadialGradient(0, 1, 2, 0, 1, 11);
+      socket.addColorStop(0, 'rgba(120, 72, 50, 0.34)');
+      socket.addColorStop(1, 'rgba(120, 72, 50, 0)');
+      g.fillStyle = socket;
+      g.fillRect(-12, -11, 24, 24);
+
+      const almond = () => {
+        g.beginPath();
+        g.moveTo(-7.2, -0.9);
+        g.bezierCurveTo(-4.2, 2.9, 2.8, 4.1, 7.6, 0.7);
+        g.bezierCurveTo(4.6, -2.7, -2.8, -3.2, -7.2, -0.9);
+        g.closePath();
+      };
+      g.save();
+      almond();
+      g.fillStyle = '#efe9e2';
+      g.fill();
+      g.clip();
+      const iris = g.createRadialGradient(0, 0.4, 0.8, 0, 0.4, 3.3);
+      iris.addColorStop(0, '#5a3420');
+      iris.addColorStop(0.75, '#3b2115');
+      iris.addColorStop(1, '#1c0f0a');
+      g.fillStyle = iris;
+      g.beginPath();
+      g.arc(0, 0.4, 3.3, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#080506';
+      g.beginPath();
+      g.arc(0, 0.4, 1.5, 0, Math.PI * 2);
+      g.fill();
+      // Shadow the upper lid casts on the eyeball
+      const lid = g.createLinearGradient(0, 3.4, 0, 0.6);
+      lid.addColorStop(0, 'rgba(30, 14, 10, 0.6)');
+      lid.addColorStop(1, 'rgba(30, 14, 10, 0)');
+      g.fillStyle = lid;
+      g.fillRect(-9, 0, 18, 5);
+      // Same screen side on both eyes, so undo the mirroring
+      g.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      g.beginPath();
+      g.arc(1.1 * side, 1.6, 0.7, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+
+      g.strokeStyle = '#1b100d';
+      g.lineWidth = 1.05;
+      g.beginPath();
+      g.moveTo(-7.2, -0.9);
+      g.bezierCurveTo(-4.2, 2.9, 2.8, 4.1, 8.0, 0.8);
+      g.stroke();
+      g.strokeStyle = 'rgba(92, 50, 36, 0.6)';
+      g.lineWidth = 0.45;
+      g.beginPath();
+      g.moveTo(-6.6, -1.2);
+      g.bezierCurveTo(-2.8, -3.2, 4.6, -2.7, 7.4, 0.5);
+      g.stroke();
+      g.strokeStyle = 'rgba(104, 58, 40, 0.65)';
+      g.beginPath();
+      g.moveTo(-6.2, 1.4);
+      g.bezierCurveTo(-3.0, 4.4, 3.4, 5.3, 8.0, 2.2);
+      g.stroke();
+
+      // Eyebrow: solid soft shape plus fine hairs
+      g.fillStyle = 'rgba(32, 21, 17, 0.82)';
+      g.beginPath();
+      g.moveTo(-8.4, 6.5);
+      g.bezierCurveTo(-3, 8.4, 4, 9.9, 11.2, 6.9);
+      g.bezierCurveTo(5, 12.0, -3, 11.4, -8.2, 9.3);
+      g.closePath();
+      g.fill();
+      g.strokeStyle = 'rgba(24, 15, 12, 0.5)';
+      g.lineWidth = 0.28;
+      for (let i = 0; i <= 26; i++) {
+        const t = i / 26;
+        const x = -8.2 + t * 17.5;
+        const y = 6.8 + Math.sin(t * Math.PI * 0.8) * 2.0;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + 0.6 + t * 1.6, y + 2.7 - t * 1.7);
+        g.stroke();
+      }
+    });
+  }
+
+  at(0, 0.3793, 1, () => {
+    g.fillStyle = '#b5695c';
+    g.beginPath();
+    g.moveTo(-12.5, 0.2);
+    g.bezierCurveTo(-8, 2.4, -4, 4.4, -2, 4.1);
+    g.quadraticCurveTo(0, 3.1, 2, 4.1);
+    g.bezierCurveTo(4, 4.4, 8, 2.4, 12.5, 0.2);
+    g.quadraticCurveTo(0, -1.4, -12.5, 0.2);
+    g.fill();
+    const lower = g.createLinearGradient(0, 0, 0, -5.8);
+    lower.addColorStop(0, '#b86e60');
+    lower.addColorStop(0.5, '#cb8576');
+    lower.addColorStop(1, '#bd7767');
+    g.fillStyle = lower;
+    g.beginPath();
+    g.moveTo(-12.5, 0.2);
+    g.quadraticCurveTo(0, -1.4, 12.5, 0.2);
+    g.bezierCurveTo(7, -4.6, 3.5, -5.8, 0, -5.8);
+    g.bezierCurveTo(-3.5, -5.8, -7, -4.6, -12.5, 0.2);
+    g.fill();
+    g.strokeStyle = 'rgba(82, 34, 30, 0.85)';
+    g.lineWidth = 0.6;
+    g.beginPath();
+    g.moveTo(-12.7, 0.3);
+    g.quadraticCurveTo(-5, -0.9, 0, -0.3);
+    g.quadraticCurveTo(5, -0.9, 12.7, 0.3);
+    g.stroke();
+  });
+
+  faceTexture = registerTexture(new CanvasTexture(c));
+  return faceTexture;
+}
+
+function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = null, backNameTex = null, fallbackShortsColor = null, shoesId = null) {
   const shirtAsset = vipKey ? getVipJerseyAsset(vipKey) : null;
   const shortsAsset = vipShortsKey ? getVipShortsAsset(vipShortsKey) : null;
+  const shoeAsset = shoesId ? getShoeAsset(shoesId) : null;
   const flagTex = country ? getFlagPatchTexture(country) : null;
   const hasShortsHem = Boolean(shortsAsset || fallbackShortsColor);
-  if ((!shirtAsset && !hasShortsHem && !flagTex && !backNameTex) || !tpl.shirtMaskTex) return null;
+  if (!tpl.shirtMaskTex) return null;
   const spec = shirtAsset?.spec || { rightSleeve: '#FFFFFF', leftSleeve: '#FFFFFF', cuff: '#111827' };
 
   const uniforms = {
@@ -1445,6 +1866,11 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = nul
     uHasBackName: { value: backNameTex ? 1.0 : 0.0 },
     uBackNameMap: { value: backNameTex || getDummyWhiteTexture() },
     uShirtMask: { value: tpl.shirtMaskTex },
+    uFaceMap: { value: getFaceTexture() },
+    uHasShoe: { value: shoeAsset?.ready ? 1.0 : 0.0 },
+    uShoeMap: { value: shoeAsset?.texture || getDummyWhiteTexture() },
+    // The starter and Comfort Z3 photos have side stripes instead of a logo at this spot
+    uShoeLogo: { value: ['basic-shoes', 'yonex-comfort-z3'].includes(shoesId) ? 0.0 : 1.0 },
     uRightSleeveColor: { value: new Color(spec.rightSleeve) },
     uLeftSleeveColor: { value: new Color(spec.leftSleeve) },
     uSleeveCuffColor: { value: new Color(spec.cuff) },
@@ -1470,7 +1896,16 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = nul
     shortsAsset.listeners.add(onShortsReady);
   }
 
-  material.customProgramCacheKey = () => 'athlete-vip-planar-v16';
+  let onShoeReady = null;
+  if (shoeAsset && !shoeAsset.ready) {
+    onShoeReady = (tex) => {
+      uniforms.uShoeMap.value = tex;
+      uniforms.uHasShoe.value = 1.0;
+    };
+    shoeAsset.listeners.add(onShoeReady);
+  }
+
+  material.customProgramCacheKey = () => 'athlete-vip-planar-v18';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
 
@@ -1478,11 +1913,14 @@ function applyVipPlanarShader(material, tpl, vipKey, vipShortsKey, country = nul
       .replace(
         '#include <common>',
         `#include <common>
-varying vec3 vBindPos;`,
+attribute vec3 aBindPos;
+varying vec3 vBindPos;
+varying vec3 vBindNormal;`,
       )
       .replace(
         '#include <begin_vertex>',
-        `vBindPos = position;
+        `vBindPos = aBindPos;
+vBindNormal = normal;
 #include <begin_vertex>`,
       );
 
@@ -1506,12 +1944,82 @@ uniform sampler2D uBackNameMap;
 uniform sampler2D uShirtMask;
 uniform vec3 uRightSleeveColor;
 uniform vec3 uLeftSleeveColor;
-uniform vec3 uSleeveCuffColor;`,
+uniform vec3 uSleeveCuffColor;
+uniform sampler2D uFaceMap;
+varying vec3 vBindNormal;
+uniform float uHasShoe;
+uniform float uShoeLogo;
+uniform sampler2D uShoeMap;
+
+// Upper edge of the shoe opening, so the sock above it is left alone
+float shoeCollarY(float z) {
+  float y = mix(-0.437, -0.429, smoothstep(-0.082, -0.066, z));
+  y = mix(y, -0.4425, clamp((z + 0.066) / 0.021, 0.0, 1.0));
+  return mix(y, -0.4225, clamp((z + 0.045) / 0.031, 0.0, 1.0));
+}
+
+float softEllipse(vec2 p, vec2 c, vec2 r) {
+  return 1.0 - smoothstep(0.62, 1.0, length((p - c) / r));
+}
+// Offset from the kneecap centre, x > 0 towards the outside of the leg
+vec2 kneeOffset(vec3 p) {
+  return vec2(abs(p.x) - 0.081, p.y + 0.240);
+}
+float kneeFront(vec3 p) {
+  return smoothstep(-0.022, 0.002, p.z) * step(abs(p.x), 0.148);
+}
+// Knee relief in mesh units: kneecap, patellar tendon, and the hollows on both sides
+float kneeHeight(vec3 p) {
+  vec2 k = kneeOffset(p);
+  float cap = exp(-pow(dot(k / vec2(0.0150, 0.0165), k / vec2(0.0150, 0.0165)), 2.0));
+  vec2 t = (k - vec2(0.0, -0.027)) / vec2(0.0065, 0.013);
+  vec2 h = (vec2(abs(k.x), k.y) - vec2(0.0185, -0.010)) / vec2(0.0075, 0.015);
+  return (0.0042 * cap + 0.0018 * exp(-dot(t, t)) - 0.0022 * exp(-dot(h, h))) * kneeFront(p);
+}`,
       )
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
 #ifdef USE_MAP
+{
+  // Knee definition: soft contact shading around the kneecap and a slightly warmer cap
+  vec2 k = kneeOffset(vBindPos);
+  float kd = length(k / vec2(0.0165, 0.0185));
+  float ring = exp(-pow((kd - 1.12) / 0.26, 2.0)) * mix(1.0, 0.45, smoothstep(-0.006, 0.016, k.y));
+  float kw = kneeFront(vBindPos);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.55, 0.48), ring * kw * 0.62);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 0.95, 0.91), (1.0 - smoothstep(0.5, 1.0, kd)) * kw);
+
+  // Shop shoe artwork: side photo on both flanks, laces + tongue logo on top
+  if (uHasShoe > 0.5 && vBindPos.y < -0.418) {
+    float shoeW = 1.0 - smoothstep(-0.0008, 0.0008, vBindPos.y - shoeCollarY(vBindPos.z));
+    vec2 sUv = (vBindPos.zy - vec2(${SHOE_WINDOW.z.toFixed(4)}, ${SHOE_WINDOW.y.toFixed(4)})) / vec2(${SHOE_WINDOW.w.toFixed(4)}, ${SHOE_WINDOW.h.toFixed(4)});
+    // Seen from +x the photo is mirrored: flip the logo patch back so it reads correctly
+    vec2 lp = (sUv - vec2(${SHOE_LOGO_U.toFixed(4)}, 0.43)) / vec2(0.088, 0.135);
+    if (uShoeLogo > 0.5 && vBindNormal.x > 0.0 && max(abs(lp.x), abs(lp.y)) < 1.0) sUv.x = 2.0 * ${SHOE_LOGO_U.toFixed(4)} - sUv.x;
+    sUv = clamp(sUv, vec2(0.004), vec2(0.996));
+    vec3 shoeCol = texture2D(uShoeMap, vec2(sUv.x, 0.5 + 0.5 * sUv.y)).rgb;
+
+    // Distance down the instep, roughly arc length: tongue tip = 0, last lace = 1
+    float inst = ((vBindPos.z - vBindPos.y) * 0.7071 - 0.2895) / 0.070;
+    float side = sign(vBindPos.x);
+    float lat = (vBindPos.x - side * mix(0.094, 0.101, inst)) / 0.0135;
+    vec3 topCol = texture2D(uShoeMap, vec2(0.25 + 0.245 * clamp(lat, -1.0, 1.0), 0.5 - 0.5 * clamp(inst, 0.006, 0.994))).rgb;
+    float topW = (1.0 - smoothstep(0.86, 0.98, abs(lat))) * (1.0 - smoothstep(0.90, 0.97, inst)) *
+      step(-0.03, inst) * smoothstep(0.05, 0.2, vBindNormal.y + max(vBindNormal.z, 0.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(shoeCol, topCol, topW), shoeW);
+  }
+
+  // High-resolution eyes, brows and lips
+  if (vBindPos.z > 0.015 && vBindPos.y > 0.36 && vBindPos.y < 0.442) {
+    float faceW = max(
+      softEllipse(vec2(abs(vBindPos.x + 0.001), vBindPos.y), vec2(0.0175, 0.4230), vec2(0.0205, 0.0150)),
+      softEllipse(vBindPos.xy, vec2(0.0, 0.3790), vec2(0.0215, 0.0110))
+    ) * smoothstep(0.015, 0.028, vBindPos.z);
+    vec2 faceUv = (vBindPos.xy - vec2(${FACE_WINDOW.x.toFixed(4)}, ${FACE_WINDOW.y.toFixed(4)})) / ${FACE_WINDOW.size.toFixed(4)};
+    diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uFaceMap, faceUv).rgb, faceW);
+  }
+}
 if (uHasVipJersey > 0.5 || uHasShortsHem > 0.5 || uHasFlag > 0.5 || uHasBackName > 0.5) {
   vec3 origClothRgb = diffuseColor.rgb;
   vec4 vipMask = texture2D(uShirtMask, vMapUv);
@@ -1625,12 +2133,30 @@ if (uHasVipJersey > 0.5 || uHasShortsHem > 0.5 || uHasFlag > 0.5 || uHasBackName
   }
 }
 #endif`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  // Bump the knee relief into the normal so it reacts to the scene lights (1.75 = metres per mesh unit)
+  float kh = kneeHeight(vBindPos) * ${TARGET_HEIGHT.toFixed(2)};
+  vec2 dH = vec2(dFdx(kh), dFdy(kh));
+  vec3 sx = dFdx(-vViewPosition);
+  vec3 sy = dFdy(-vViewPosition);
+  vec3 r1 = cross(sy, normal);
+  vec3 r2 = cross(normal, sx);
+  float det = dot(sx, r1);
+  if (abs(det) > 1e-12 && dot(dH, dH) > 0.0) {
+    normal = normalize(abs(det) * normal - sign(det) * (dH.x * r1 + dH.y * r2));
+  }
+}`,
       );
   };
   material.needsUpdate = true;
 
   return () => {
     if (onShirtReady) shirtAsset?.listeners.delete(onShirtReady);
+    if (onShoeReady) shoeAsset?.listeners.delete(onShoeReady);
     if (onShortsReady) shortsAsset?.listeners.delete(onShortsReady);
   };
 }
@@ -1737,6 +2263,32 @@ function levelShortsCuffGeometry(geometry) {
     geometry.computeBoundingSphere();
   }
   return moved;
+}
+
+// The sculpted shorts end ~17cm above the knee joint. Slide the hem down by SHORTS_EXTRA_LENGTH (mesh
+// units, ~5cm), stretching the cloth above it and compressing the bare thigh below it. A pure remap of y
+// keeps the topology and flat cuff intact. The original position is kept in `aBindPos`, so region
+// masks and planar artwork projection still work in the sculpted space.
+const SHORTS_EXTRA_LENGTH = 0.03;
+
+function lengthenShortsGeometry(geometry) {
+  const pos = geometry?.attributes?.position;
+  if (!pos) return;
+  geometry.setAttribute('aBindPos', new BufferAttribute(new Float32Array(pos.count * 3), 3));
+  const bind = geometry.attributes.aBindPos;
+  const TOP = -0.05;
+  const HEM = -0.153;
+  const BOTTOM = -0.23;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    bind.setXYZ(i, x, y, pos.getZ(i));
+    if (y >= TOP || y <= BOTTOM || Math.abs(x) > 0.148) continue;
+    const w = y >= HEM ? (TOP - y) / (TOP - HEM) : (y - BOTTOM) / (HEM - BOTTOM);
+    pos.setY(i, y - SHORTS_EXTRA_LENGTH * w);
+  }
+  pos.needsUpdate = true;
+  ensureSmoothVertexNormals(geometry, true);
 }
 
 // Compute area-weighted smooth vertex normals for non-indexed FBX meshes that ship without a
@@ -1890,6 +2442,10 @@ export function loadPlayerModel() {
       // Build exact UV region mask & VIP torso/sleeve cloth mask from the flipped UVs & raw 3D vertex heights
       const regionMask = buildRegionMask(fbx);
       const shirtMaskTex = buildShirtMaskTexture(fbx, baseImg);
+      // After the masks: they are measured on the sculpted, un-lengthened mesh
+      fbx.traverse((o) => {
+        if (o.isMesh) lengthenShortsGeometry(o.geometry);
+      });
 
       fbx.updateMatrixWorld(true);
       const rawBox = new Box3().setFromObject(fbx);
@@ -3009,6 +3565,7 @@ export class PlayerRig {
     shorts = null,
     shortsAccent = null,
     shortsIsStarter = true,
+    shoesId = 'basic-shoes',
     shoe = null,
     shoeAccent = null,
     shoesIsStarter = true,
@@ -3048,6 +3605,7 @@ export class PlayerRig {
       shorts,
       shortsAccent,
       shortsIsStarter,
+      shoesId,
       shoe,
       shoeAccent,
       shoesIsStarter,
@@ -3151,7 +3709,7 @@ export class PlayerRig {
               : null)
       : null;
     const vipShortsKey = !this.isUmpire && VIP_SHORTS_SPECS[this.kitOpts.shortsId] ? this.kitOpts.shortsId : null;
-    const fallbackShortsColor = !this.isUmpire ? (this.kitOpts.shorts || '#111827') : null;
+    const fallbackShortsColor = this.kitOpts.shorts || (this.isUmpire ? '#1e293b' : '#111827');
 
     // Build sublimated back name & jersey number texture printed directly into the back jersey fabric!
     let backNameTex = null;
@@ -3184,10 +3742,8 @@ export class PlayerRig {
         if (selectedMap) cm.map = selectedMap;
         if (cm.map) registerTexture(cm.map);
         const flagCountry = !this.isUmpire ? (this.country || 'VIE') : null;
-        if (vipKey || vipShortsKey || fallbackShortsColor || flagCountry || backNameTex) {
-          const cleanup = applyVipPlanarShader(cm, tpl, vipKey, vipShortsKey, flagCountry, backNameTex, fallbackShortsColor);
-          if (cleanup) this.vipCleanups.push(cleanup);
-        }
+        const cleanup = applyVipPlanarShader(cm, tpl, vipKey, vipShortsKey, flagCountry, backNameTex, fallbackShortsColor, this.kitOpts.shoesId);
+        if (cleanup) this.vipCleanups.push(cleanup);
         return cm;
       };
       o.material = Array.isArray(o.material) ? o.material.map(cloneMat) : cloneMat(o.material);
