@@ -5905,3 +5905,31 @@ body {
 /* ping: in the scoreboard header, or a chip under the board where the header is hidden */
 .match-ping-chip { display: none; }
 @media (max-width: 767px), (max-height: 520px) { .match-ping-chip { display: table; margin-top: 4px; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; background: rgba(6, 18, 30, 0.78); } }
+
+/* ----- Site dialogs ----- */
+/* The page content sits below the sticky header; while a dialog is open it must cover the header. */
+main:has(.modal-overlay, .site-dialog) { z-index: 60; }
+/* Taller than the screen: scroll instead of cutting off the title and the buttons. */
+.modal-overlay { overflow-y: auto; }
+.modal-overlay > .modal-content { margin: auto; }
+@media (max-width: 639px) {
+  .modal-overlay:not(.game-skin, .game-skin *, .season-overlay) { padding-block: 16px; }
+  .modal-overlay:not(.game-skin, .game-skin *, .season-overlay) > .modal-content { padding: 20px; }
+}
+
+/* ----- History tables: one compact card per row on phones ----- */
+@media (max-width: 639px) {
+  select.input-field { padding-inline: 12px 8px; }
+  .row-cards, .row-cards tbody { display: block; }
+  .row-cards thead { display: none; }
+  .row-cards tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 14px 16px; }
+  .row-cards td { display: block; padding: 0; }
+  .row-cards td:nth-child(1) { grid-area: 3 / 1; font-size: 12px; }
+  .row-cards td:nth-child(2) { grid-area: 1 / 1; }
+  .row-cards td:nth-child(5) { grid-area: 3 / 2; justify-self: end; }
+  .row-cards.is-tx td:nth-child(3) { grid-area: 1 / 2; font-size: 16px; text-align: right; }
+  .row-cards.is-tx td:nth-child(4) { grid-area: 2 / 1 / auto / span 2; }
+  .row-cards.is-spin td:nth-child(3) { grid-area: 2 / 1; }
+  .row-cards.is-spin td:nth-child(4) { grid-area: 1 / 2; font-size: 16px; text-align: right; }
+  .row-cards.is-spin td:nth-child(6) { grid-area: 2 / 2; justify-self: end; }
+}

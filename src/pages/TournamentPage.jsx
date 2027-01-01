@@ -99,7 +99,7 @@ const PlayerNamesList = ({
       {players.map((p, i) => (
         <span
           key={p._id || i}
-          className={`block text-[11px] sm:text-xs font-medium ${textColor} leading-snug whitespace-nowrap`}
+          className={`block text-[11px] sm:text-xs font-medium ${textColor} leading-snug sm:whitespace-nowrap`}
         >
           {p.name}
         </span>

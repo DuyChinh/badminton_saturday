@@ -660,21 +660,21 @@ const AdminDashboard = () => {
             </form>
             <div className="flex gap-4">
               <select
-                className="input-field"
+                className="input-field sm:w-36"
                 value={txMonth}
                 onChange={(e) => setTxMonth(e.target.value)}
               >
-                <option value="">Tất cả các tháng</option>
+                <option value="">Mọi tháng</option>
                 {[...Array(12)].map((_, i) => (
                   <option key={i+1} value={i+1}>Tháng {i+1}</option>
                 ))}
               </select>
               <select
-                className="input-field"
+                className="input-field sm:w-36"
                 value={txYear}
                 onChange={(e) => setTxYear(e.target.value)}
               >
-                <option value="">Tất cả các năm</option>
+                <option value="">Mọi năm</option>
                 {Array.from(
                   { length: Math.max(2026, new Date().getFullYear()) - 2024 + 1 },
                   (_, i) => String(2024 + i)
@@ -1269,8 +1269,8 @@ const MemberRow = ({ member, defaultSpinsPerWeek = 1, isSelected, onSelect, onEd
 
   return (
     <div className={`glass-card p-4 sm:p-5 transition-colors border-2 ${isSelected ? 'border-amber-500/50 bg-amber-500/5' : 'border-transparent'}`}>
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
           <input 
             type="checkbox" 
             checked={isSelected}
@@ -1328,15 +1328,15 @@ const MemberRow = ({ member, defaultSpinsPerWeek = 1, isSelected, onSelect, onEd
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center justify-end gap-1 sm:gap-2 w-full sm:w-auto shrink-0">
           {/* Inline amount edit */}
           {isEditing ? (
-            <div className="flex items-center gap-1">
+            <div className="mr-auto sm:mr-0 flex items-center gap-1">
               <input
                 type="number"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="input-field w-28 text-sm py-1.5 px-2"
+                className="input-field w-20 min-[390px]:w-28 text-sm py-1.5 px-2"
                 min="0"
                 autoFocus
                 onKeyDown={(e) => {
@@ -1353,7 +1353,7 @@ const MemberRow = ({ member, defaultSpinsPerWeek = 1, isSelected, onSelect, onEd
                 setAmount(String(member.amountDue ?? 0));
                 setIsEditing(true);
               }}
-              className={`font-bold text-sm px-3 py-1.5 rounded-lg transition-colors ${
+              className={`mr-auto sm:mr-0 font-bold text-sm px-3 py-1.5 rounded-lg transition-colors ${
                 member.paymentStatus === 'paid'
                   ? 'text-success bg-success/10 hover:bg-success/20'
                   : 'text-danger bg-danger/10 hover:bg-danger/20'
@@ -1364,7 +1364,7 @@ const MemberRow = ({ member, defaultSpinsPerWeek = 1, isSelected, onSelect, onEd
             </button>
           )}
 
-          <span className={member.paymentStatus === 'paid' ? 'badge-paid' : 'badge-unpaid'}>
+          <span className={`whitespace-nowrap ${member.paymentStatus === 'paid' ? 'badge-paid' : 'badge-unpaid'} ${isEditing ? 'hidden sm:inline' : ''}`}>
             {member.paymentStatus === 'paid' ? '✓ Đã TT' : 'Chưa TT'}
           </span>
 

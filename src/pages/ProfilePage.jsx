@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import toast from 'react-hot-toast';
@@ -257,11 +258,11 @@ const ProfilePage = () => {
           </div>
 
           {/* Info Section (Right) */}
-          <div className="w-full flex-1 space-y-4">
+          <div className="w-full min-w-0 flex-1 space-y-4">
             {/* Họ và tên */}
             <div className="bg-surface p-4 rounded-xl border border-border-color">
               <div className="flex justify-between items-start">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <p className="text-xs text-muted mb-1 font-semibold uppercase tracking-wider">Họ và tên</p>
                   {isEditingName ? (
                     <div className="flex items-center gap-2 mt-2">
@@ -269,7 +270,7 @@ const ProfilePage = () => {
                         type="text" 
                         value={nameValue} 
                         onChange={(e) => setNameValue(e.target.value)} 
-                        className="input-field w-full text-sm py-1.5 px-3"
+                        className="input-field min-w-0 w-full text-sm py-1.5 px-3"
                         placeholder="Nhập họ và tên..."
                         autoFocus
                       />
@@ -295,7 +296,7 @@ const ProfilePage = () => {
             {/* Note / Ghi chú */}
             <div className="bg-surface p-4 rounded-xl border border-border-color">
               <div className="flex justify-between items-start">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <p className="text-xs text-muted mb-1 font-semibold uppercase tracking-wider">Ghi chú</p>
                   {isEditingNote ? (
                     <div className="flex items-center gap-2 mt-2">
@@ -303,7 +304,7 @@ const ProfilePage = () => {
                         type="text" 
                         value={noteValue} 
                         onChange={(e) => setNoteValue(e.target.value)} 
-                        className="input-field w-full text-sm py-1.5 px-3"
+                        className="input-field min-w-0 w-full text-sm py-1.5 px-3"
                         placeholder="Thêm ghi chú..."
                         autoFocus
                       />
@@ -340,7 +341,7 @@ const ProfilePage = () => {
             {/* Member Code */}
             <div className="bg-surface p-4 rounded-xl border border-border-color">
               <div className="flex justify-between items-start">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <p className="text-xs text-muted mb-1 font-semibold uppercase tracking-wider">Mã thành viên</p>
                   {isEditingMemberCode ? (
                     <div className="flex items-center gap-2 mt-2">
@@ -348,7 +349,7 @@ const ProfilePage = () => {
                         type="text" 
                         value={memberCodeValue} 
                         onChange={(e) => setMemberCodeValue(e.target.value.toUpperCase())} 
-                        className="input-field w-full text-sm py-1.5 px-3 uppercase"
+                        className="input-field min-w-0 w-full text-sm py-1.5 px-3 uppercase"
                         placeholder="Mã không dấu..."
                         autoFocus
                       />
@@ -362,7 +363,7 @@ const ProfilePage = () => {
                       ) : (
                         <p className="text-muted italic">Chưa có mã</p>
                       )}
-                      {canEdit && (
+                      {user?.role === 'admin' && (
                         <button onClick={() => setIsEditingMemberCode(true)} className="text-primary hover:text-primary-light ml-2 p-1" title="Chỉnh sửa">
                           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
@@ -404,9 +405,9 @@ const ProfilePage = () => {
       </div>
 
       {/* Fullscreen Image Modal */}
-      {showImageModal && profileData.avatarUrl && (
+      {showImageModal && profileData.avatarUrl && createPortal(
         <div 
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
           onClick={() => setShowImageModal(false)}
         >
           <div className="relative max-w-5xl max-h-[90vh] w-full flex items-center justify-center">
@@ -425,7 +426,8 @@ const ProfilePage = () => {
               onClick={(e) => e.stopPropagation()} // prevent closing when clicking the image itself
             />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Change Password Modal */}

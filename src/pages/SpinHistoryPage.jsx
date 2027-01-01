@@ -56,9 +56,9 @@ const SpinHistoryPage = () => {
     <div className="w-full">
       <div className="text-center mb-10 animate-fade-in relative">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 bg-primary/20 rounded-full blur-[60px] -z-10"></div>
-        <h1 className="text-3xl sm:text-5xl font-extrabold text-main mb-4 tracking-tight flex items-center justify-center gap-3">
+        <h1 className="text-[27px] sm:text-5xl font-extrabold text-main mb-4 tracking-tight flex items-center justify-center gap-3">
           <span className="text-primary text-[42px] leading-none">🎁</span>
-          Lịch sử <span className="text-primary">Quay Thưởng</span>
+          <span>Lịch sử <span className="text-primary">Quay Thưởng</span></span>
         </h1>
         <p className="text-muted text-lg max-w-xl mx-auto">
           Danh sách các thành viên đã may mắn trúng thưởng từ vòng quay
@@ -88,7 +88,7 @@ const SpinHistoryPage = () => {
               value={prizeId}
               onChange={(e) => setPrizeId(e.target.value)}
             >
-              <option value="">Tất cả phần thưởng</option>
+              <option value="">Mọi giải</option>
               <option value="cash1">10.000đ</option>
               <option value="cash2">2.000đ</option>
               <option value="cash3">15.000đ</option>
@@ -101,7 +101,7 @@ const SpinHistoryPage = () => {
               value={day}
               onChange={(e) => setDay(e.target.value)}
             >
-              <option value="">Tất cả ngày</option>
+              <option value="">Mọi ngày</option>
               {[...Array(31)].map((_, i) => (
                 <option key={i+1} value={i+1}>Ngày {i+1}</option>
               ))}
@@ -111,7 +111,7 @@ const SpinHistoryPage = () => {
               value={month}
               onChange={(e) => setMonth(e.target.value)}
             >
-              <option value="">Tất cả tháng</option>
+              <option value="">Mọi tháng</option>
               {[...Array(12)].map((_, i) => (
                 <option key={i+1} value={i+1}>Tháng {i+1}</option>
               ))}
@@ -121,7 +121,7 @@ const SpinHistoryPage = () => {
               value={year}
               onChange={(e) => setYear(e.target.value)}
             >
-              <option value="">Tất cả năm</option>
+              <option value="">Mọi năm</option>
               {Array.from(
                 { length: Math.max(2026, new Date().getFullYear()) - 2024 + 1 },
                 (_, i) => String(2024 + i)
@@ -149,7 +149,7 @@ const SpinHistoryPage = () => {
           <div className="animate-slide-up space-y-4">
             <div className="glass-card overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="row-cards is-spin w-full text-left text-sm">
                   <thead className="bg-surface border-b border-border-color text-muted uppercase text-xs">
                     <tr>
                       <th className="px-6 py-4 font-semibold">Thời gian</th>

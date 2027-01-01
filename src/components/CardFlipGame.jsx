@@ -394,7 +394,7 @@ const CardFlipGame = ({
                 <div
                   key={theme.id}
                   onClick={() => handleCardClick(idx)}
-                  className={`relative select-none transition-all duration-300 w-[64px] min-[390px]:w-[72px] min-[480px]:w-[88px] sm:w-[120px] md:w-[135px] lg:w-[150px] h-[155px] min-[390px]:h-[170px] min-[480px]:h-[190px] sm:h-[215px] lg:h-[238px] shrink-0 ${
+                  className={`relative select-none transition-all duration-300 flex-1 min-w-0 max-w-[88px] sm:flex-none sm:max-w-none sm:w-[120px] md:w-[135px] lg:w-[150px] h-[155px] min-[390px]:h-[170px] min-[480px]:h-[190px] sm:h-[215px] lg:h-[238px] sm:shrink-0 ${
                     isSelected ? 'z-30' : 'z-10'
                   } ${
                     !isBusy && !disabled
@@ -432,12 +432,12 @@ const CardFlipGame = ({
                           : `0 4px 12px rgba(0,0,0,0.5)`,
                       }}
                     >
-                      <div className={`w-full flex justify-between items-center text-[8px] min-[390px]:text-[9.5px] sm:text-[11px] ${theme.accentText} font-mono`}>
-                        <span>{theme.rune}</span>
-                        <span className={`font-extrabold text-[6.5px] min-[390px]:text-[7.5px] sm:text-[9.5px] uppercase tracking-wider px-1 sm:px-1.5 py-0.5 rounded border ${theme.badge}`}>
+                      <div className={`w-full flex justify-center sm:justify-between items-center text-[8px] min-[390px]:text-[9.5px] sm:text-[11px] ${theme.accentText} font-mono`}>
+                        <span className="hidden sm:inline">{theme.rune}</span>
+                        <span className={`whitespace-nowrap font-extrabold text-[6.5px] min-[390px]:text-[7.5px] sm:text-[9.5px] uppercase tracking-wider px-1 sm:px-1.5 py-0.5 rounded border ${theme.badge}`}>
                           {theme.tag}
                         </span>
-                        <span>{theme.rune}</span>
+                        <span className="hidden sm:inline">{theme.rune}</span>
                       </div>
 
                       <div className="flex flex-col items-center my-auto">
@@ -453,10 +453,10 @@ const CardFlipGame = ({
                             className="w-5 min-[390px]:w-6 sm:w-8 lg:w-9 h-5 min-[390px]:h-6 sm:h-8 lg:h-9 object-contain drop-shadow"
                           />
                         </div>
-                        <span className={`text-[9.5px] min-[390px]:text-[11px] sm:text-[13px] lg:text-[14px] font-black ${theme.accentText} mt-1 sm:mt-1.5 text-center leading-tight whitespace-nowrap`}>
+                        <span className={`text-[9.5px] min-[390px]:text-[11px] sm:text-[13px] lg:text-[14px] font-black ${theme.accentText} mt-1 sm:mt-1.5 text-center leading-tight sm:whitespace-nowrap`}>
                           {theme.title}
                         </span>
-                        <span className="text-[6.5px] min-[390px]:text-[7.5px] sm:text-[9px] lg:text-[9.5px] text-muted uppercase tracking-wider font-semibold">
+                        <span className="text-[6.5px] min-[390px]:text-[7.5px] sm:text-[9px] lg:text-[9.5px] text-muted text-center uppercase tracking-wider font-semibold">
                           {theme.sub}
                         </span>
                       </div>
@@ -470,7 +470,7 @@ const CardFlipGame = ({
                             : 'bg-white/5 border-white/10 text-muted font-medium'
                         }`}
                       >
-                        <span className="text-[7px] min-[390px]:text-[8px] sm:text-[9.5px] lg:text-[10px] uppercase tracking-wider font-extrabold block truncate">
+                        <span className="text-[7px] min-[390px]:text-[8px] sm:text-[9.5px] lg:text-[10px] uppercase tracking-normal sm:tracking-wider font-extrabold block truncate">
                           {isLocked && isSelected
                             ? '✨ ĐÃ CHỌN'
                             : !isBusy
@@ -482,7 +482,7 @@ const CardFlipGame = ({
 
                     {/* FRONT FACE (Mặt ngửa - Khi hé lộ giải thưởng) */}
                     <div
-                      className={`card-side card-side-front absolute inset-0 rounded-2xl p-1.5 min-[390px]:p-2 sm:p-3 flex flex-col items-center justify-between border-2 text-center overflow-hidden bg-gradient-to-b ${theme.bgDark} ${
+                      className={`card-side card-side-front absolute inset-0 rounded-2xl px-0.5 py-1.5 min-[390px]:py-2 sm:p-3 flex flex-col items-center justify-between border-2 text-center overflow-hidden bg-gradient-to-b ${theme.bgDark} ${
                         isWinner
                           ? `${theme.cardBorder} ${theme.winGlow}`
                           : 'border-white/20 shadow-md'
@@ -510,7 +510,7 @@ const CardFlipGame = ({
                                 className="w-5 min-[390px]:w-6 sm:w-8 lg:w-9 h-5 min-[390px]:h-6 sm:h-8 lg:h-9 object-contain drop-shadow"
                               />
                             </div>
-                            <span className="mt-1 sm:mt-1.5 text-[10.5px] min-[390px]:text-[12px] sm:text-[16px] lg:text-[18px] font-black text-amber-300 leading-tight block w-full truncate">
+                            <span className="mt-1 sm:mt-1.5 text-[9.5px] tracking-tight min-[390px]:text-[12.5px] sm:tracking-normal sm:text-[16px] lg:text-[18px] font-black text-amber-300 leading-tight block w-full sm:truncate">
                               {displayPrize?.label}
                             </span>
                             <span className="text-[6.5px] min-[390px]:text-[7.5px] sm:text-[9px] lg:text-[9.5px] font-extrabold text-emerald-400 uppercase tracking-widest mt-0.5 bg-black/60 px-1 sm:px-2 py-0.5 rounded-full border border-emerald-400/30">
@@ -531,7 +531,7 @@ const CardFlipGame = ({
 
                       <div className="w-full">
                         <span
-                          className={`text-[7px] min-[390px]:text-[8px] sm:text-[9px] lg:text-[9.5px] font-black uppercase tracking-wider block py-0.5 sm:py-1 rounded-lg truncate border ${
+                          className={`text-[7px] min-[390px]:text-[8px] sm:text-[9px] lg:text-[9.5px] font-black uppercase tracking-normal sm:tracking-wider block py-0.5 sm:py-1 rounded-lg truncate border ${
                             isWinner
                               ? 'bg-amber-400/20 text-amber-300 border-amber-400/30'
                               : 'bg-white/5 text-muted border-white/10'

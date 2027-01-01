@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import api from '../api/axios';
 import toast from 'react-hot-toast';
 import { useAuth } from '../contexts/AuthContext';
@@ -43,9 +44,10 @@ const ChangePasswordModal = ({ isOpen, onClose, isFirstLogin }) => {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
-      <div className="bg-card w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-border-color">
+  // On the body: inside an animated card, "fixed" would be relative to that card, not the screen
+  return createPortal(
+    <div className="fixed inset-0 z-[130] flex overflow-y-auto bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
+      <div className="m-auto bg-card w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-border-color">
         <div className="p-6 border-b border-border-color bg-surface relative">
           <h2 className="text-xl font-bold text-main">
             {isFirstLogin ? 'Yêu cầu Đổi Mật Khẩu' : 'Đổi Mật Khẩu'}
@@ -124,7 +126,8 @@ const ChangePasswordModal = ({ isOpen, onClose, isFirstLogin }) => {
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

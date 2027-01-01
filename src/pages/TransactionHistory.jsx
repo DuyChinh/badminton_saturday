@@ -39,11 +39,11 @@ const TransactionHistory = () => {
     <div className="w-full">
       <div className="text-center mb-10 animate-fade-in relative">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 bg-accent/20 rounded-full blur-[60px] -z-10"></div>
-        <h1 className="text-3xl sm:text-5xl font-extrabold text-main mb-4 tracking-tight flex items-center justify-center gap-3">
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 sm:h-12 sm:w-12 text-accent animate-bounce" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <h1 className="text-[27px] sm:text-5xl font-extrabold text-main mb-4 tracking-tight flex items-center justify-center gap-3">
+          <svg xmlns="http://www.w3.org/2000/svg" className="shrink-0 h-10 w-10 sm:h-12 sm:w-12 text-accent animate-bounce" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
-          Lịch sử <span className="text-accent">Giao dịch</span>
+          <span>Lịch sử <span className="text-accent">Giao dịch</span></span>
         </h1>
         <p className="text-muted text-lg max-w-xl mx-auto">
           Lịch sử các khoản thanh toán được hệ thống ghi nhận từ ngân hàng
@@ -69,21 +69,21 @@ const TransactionHistory = () => {
           </form>
           <div className="flex gap-4">
             <select
-              className="input-field"
+              className="input-field sm:w-36"
               value={month}
               onChange={(e) => setMonth(e.target.value)}
             >
-              <option value="">Tất cả các tháng</option>
+              <option value="">Mọi tháng</option>
               {[...Array(12)].map((_, i) => (
                 <option key={i+1} value={i+1}>Tháng {i+1}</option>
               ))}
             </select>
             <select
-              className="input-field"
+              className="input-field sm:w-36"
               value={year}
               onChange={(e) => setYear(e.target.value)}
             >
-              <option value="">Tất cả các năm</option>
+              <option value="">Mọi năm</option>
               {Array.from(
                 { length: Math.max(2026, new Date().getFullYear()) - 2024 + 1 },
                 (_, i) => String(2024 + i)
@@ -112,7 +112,7 @@ const TransactionHistory = () => {
             
             <div className="glass-card overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="row-cards is-tx w-full text-left text-sm">
                   <thead className="bg-surface border-b border-border-color text-muted uppercase text-xs">
                     <tr>
                       <th className="px-6 py-4 font-semibold">Thời gian</th>

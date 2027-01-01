@@ -382,12 +382,12 @@ const PaymentPage = () => {
       <BackLink />
 
       {/* Name, status and the wheel share one band so the game can have ample room */}
-      <div className="mt-0 grid lg:grid-cols-[auto_1fr] xl:grid-cols-[auto_1fr_auto] items-center gap-x-6 xl:gap-x-10 2xl:gap-x-12 gap-y-3">
+      <div className="mt-0 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[auto_1fr] xl:grid-cols-[auto_1fr_auto] items-center gap-x-6 xl:gap-x-10 2xl:gap-x-12 gap-y-3">
         <div className="lg:self-start lg:pt-1 shrink-0 min-w-fit">
           <p className="text-xs font-bold tracking-[0.16em] uppercase text-primary m-0 whitespace-nowrap">
             Hóa đơn thanh toán
           </p>
-          <h1 className="font-display text-[clamp(1.35rem,2.2vw,1.9rem)] font-extrabold text-main mt-1.5 m-0 whitespace-nowrap">
+          <h1 className="font-display text-[clamp(1.35rem,2.2vw,1.9rem)] font-extrabold text-main mt-1.5 m-0 lg:whitespace-nowrap">
             {member.name}
           </h1>
           <p className="font-mono text-[13px] text-muted mt-1 m-0 whitespace-nowrap">#{member.memberCode}</p>
@@ -411,7 +411,7 @@ const PaymentPage = () => {
                       if (!spinning) setSelectedGame(tab.id);
                     }}
                     disabled={spinning}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    className={`flex items-center gap-1.5 px-2 min-[390px]:px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                       isActive
                         ? 'bg-primary text-white shadow-md shadow-primary/25 scale-[1.02]'
                         : 'text-muted hover:text-main hover:bg-white/5'
@@ -685,7 +685,7 @@ const PaymentPage = () => {
       />
 
       {showOdds && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-fade-in" onClick={() => setShowOdds(false)}>
+        <div className="site-dialog fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-fade-in" onClick={() => setShowOdds(false)}>
           <div
             className="relative w-full max-w-[340px] max-h-[90vh] overflow-y-auto p-7 rounded-[28px] text-center animate-scale-up scrollbar-hide"
             onClick={(e) => e.stopPropagation()}

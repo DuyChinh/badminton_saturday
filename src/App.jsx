@@ -14,6 +14,7 @@ import TransactionHistory from './pages/TransactionHistory';
 import SpinHistoryPage from './pages/SpinHistoryPage';
 import NewsBoard from './pages/NewsBoard';
 import TournamentPage from './pages/TournamentPage';
+import NotFoundPage from './pages/NotFoundPage';
 import SeasonResultPopup from './components/SeasonResultPopup';
 import GameLaunchPopup from './components/GameLaunchPopup';
 
@@ -79,6 +80,7 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </Layout>
         </BrowserRouter>
