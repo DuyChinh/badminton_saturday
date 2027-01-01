@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import AthleteStage from './AthleteStage';
 import GearInspectModal from './GearInspectModal';
 import { lookOf, SLOTS } from '../../game/gearUtil';
+import { cutOutArt } from '../../game/artJobs';
 
 // In-game gear shop. Data comes from GET /api/game/shop; buying and equipping go through the
 // onBuy / onEquip callbacks the page passes in. Brand marks and gear art are drawn here in SVG,
@@ -819,139 +820,16 @@ function loadTransparentJerseyDataUrl(url, isRacket = false) {
   if (transparentJerseyCache.has(cacheKey)) return Promise.resolve(transparentJerseyCache.get(cacheKey));
   if (transparentJerseyPending.has(cacheKey)) return transparentJerseyPending.get(cacheKey);
 
-  const p = new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        const S = Math.min(1024, img.naturalWidth || 1024);
-        const c = document.createElement('canvas');
-        c.width = S;
-        c.height = S;
-        const g = c.getContext('2d', { willReadFrequently: true });
-        g.drawImage(img, 0, 0, S, S);
-        const im = g.getImageData(0, 0, S, S);
-        const d = im.data;
-        const visited = new Uint8Array(S * S);
-        const queue = new Int32Array(S * S);
-        let head = 0;
-        let tail = 0;
-
-        const isOuterWhite = (idx) => {
-          const o = idx * 4;
-          if (d[o + 3] < 30) return true;
-          const r = d[o];
-          const gr = d[o + 1];
-          const b = d[o + 2];
-          const maxC = Math.max(r, gr, b);
-          const minC = Math.min(r, gr, b);
-          return minC > 224 && maxC - minC < 24;
-        };
-
-        const pushIfBg = (x, y) => {
-          const idx = y * S + x;
-          if (visited[idx] || !isOuterWhite(idx)) return;
-          visited[idx] = 1;
-          queue[tail++] = idx;
-        };
-
-        for (let x = 0; x < S; x++) {
-          pushIfBg(x, 0);
-          pushIfBg(x, S - 1);
-        }
-        for (let y = 0; y < S; y++) {
-          pushIfBg(0, y);
-          pushIfBg(S - 1, y);
-        }
-
-        // BFS flood-fill exterior white background from all 4 borders only (preserves internal white stitching & logos!)
-        while (head < tail) {
-          const idx = queue[head++];
-          d[idx * 4 + 3] = 0;
-          const x = idx % S;
-          const y = (idx - x) / S;
-          if (x > 0) pushIfBg(x - 1, y);
-          if (x < S - 1) pushIfBg(x + 1, y);
-          if (y > 0) pushIfBg(x, y - 1);
-          if (y < S - 1) pushIfBg(x, y + 1);
-        }
-
-        // For diagonal rackets (head top-right, white grip bottom-left): make pure white stringbed cells
-        // see-through inside the upper-right head zone while preserving the solid white overgrip at bottom-left!
-        if (isRacket) {
-          const minHeadX = Math.floor(S * 0.44);
-          const maxHeadY = Math.floor(S * 0.56);
-          for (let y = 0; y < maxHeadY; y++) {
-            for (let x = minHeadX; x < S; x++) {
-              const idx = y * S + x;
-              if (visited[idx]) continue;
-              const o = idx * 4;
-              const r = d[o];
-              const gr = d[o + 1];
-              const b = d[o + 2];
-              const minC = Math.min(r, gr, b);
-              const maxC = Math.max(r, gr, b);
-              if (minC > 226 && maxC - minC < 18) {
-                d[o + 3] = 0;
-                visited[idx] = 1;
-              } else if (minC > 195 && maxC - minC < 18) {
-                d[o + 3] = Math.round(((235 - minC) / 40) * 255);
-              }
-            }
-          }
-        }
-
-        // Erode / defringe 1px inward along exterior boundary so dark shorts & jerseys never show white speckles/halos
-        const borderIdx = [];
-        for (let y = 1; y < S - 1; y++) {
-          for (let x = 1; x < S - 1; x++) {
-            const idx = y * S + x;
-            if (visited[idx]) continue;
-            if (visited[idx - 1] || visited[idx + 1] || visited[idx - S] || visited[idx + S]) {
-              borderIdx.push(idx);
-            }
-          }
-        }
-        for (let i = 0; i < borderIdx.length; i++) {
-          const idx = borderIdx[i];
-          const o = idx * 4;
-          const minC = Math.min(d[o], d[o + 1], d[o + 2]);
-          const maxC = Math.max(d[o], d[o + 1], d[o + 2]);
-          // Fully clear 1px anti-aliased bright fringe and feather remaining edge cleanly
-          if (minC > 185 && maxC - minC < 30) {
-            d[o + 3] = 0;
-            visited[idx] = 1;
-          } else {
-            d[o + 3] = Math.min(d[o + 3], 180);
-          }
-        }
-        // Second 1px feather pass on the newly exposed interior edge for smooth anti-aliasing
-        for (let y = 1; y < S - 1; y++) {
-          for (let x = 1; x < S - 1; x++) {
-            const idx = y * S + x;
-            if (visited[idx]) continue;
-            if (visited[idx - 1] || visited[idx + 1] || visited[idx - S] || visited[idx + S]) {
-              const o = idx * 4;
-              const minC = Math.min(d[o], d[o + 1], d[o + 2]);
-              const maxC = Math.max(d[o], d[o + 1], d[o + 2]);
-              if (minC > 210 && maxC - minC < 24) {
-                d[o + 3] = Math.round(((255 - minC) / 45) * 200);
-              }
-            }
-          }
-        }
-
-        g.putImageData(im, 0, 0);
-        const outUrl = c.toDataURL('image/png');
-        transparentJerseyCache.set(cacheKey, outUrl);
-        resolve(outUrl);
-      } catch {
-        resolve(url);
-      }
-    };
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
+  const p = cutOutArt(url, isRacket).then(
+    (out) => {
+      transparentJerseyCache.set(cacheKey, out);
+      return out;
+    },
+    () => {
+      transparentJerseyPending.delete(cacheKey); // allow a retry
+      return null;
+    },
+  );
 
   transparentJerseyPending.set(cacheKey, p);
   return p;

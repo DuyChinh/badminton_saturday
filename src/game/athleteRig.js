@@ -1,6 +1,6 @@
 // Unified Mixamo-Rigged 3D Badminton Player (`PlayerRig`)
-// Loads `/models/player_rigged.fbx` via FBXLoader once, automatically recovers missing textures from
-// `/models/player.glb` via GLTFLoader, generates a crisp distinct Royal Navy jersey texture for the
+// Loads `/models/player_rigged.fbx` via FBXLoader once, paints it with
+// `/models/player_skin.webp`, generates a crisp distinct Royal Navy jersey texture for the
 // Opponent/Bot (recoloring ONLY cloth pixels while keeping skin/face/hair 100% natural), enforces max
 // anisotropic filtering + sRGB + matte athletic cloth (metalness = 0, roughness = 0.8), attaches the
 // 3D racket centered on the grip at `mixamorigRightHand`, and drives smooth 3-phase eased biomechanics
@@ -33,21 +33,22 @@ import {
   RGBAFormat,
   LinearFilter,
   LinearMipmapLinearFilter,
+  RepeatWrapping,
   DoubleSide,
   AdditiveBlending,
   MathUtils,
 } from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SIGNATURE_KITS, drawBrandMarkOnCanvas, createRacketStringTexture, createGripWrapTexture } from './jerseyTextures.js';
 import { getFlagPatchTexture } from './flags.js';
+import { flatLayArt } from './artJobs.js';
 import { teamOf } from './physics.js';
 
 export const WAIST = 0.92;
 const TARGET_HEIGHT = 1.75;
 const FBX_URL = '/models/player_rigged.fbx';
-const GLB_URL = '/models/player.glb';
+const SKIN_URL = '/models/player_skin.webp';
 
 // 3-phase swing durations (seconds): 120ms prep -> 100ms contact whip -> 250ms follow-through recovery
 const SWING_PREP_S = 0.12;
@@ -949,8 +950,6 @@ const VIP_SHORTS_SPECS = {
   'victor-shorts-white': '/gear/victor/shorts_victor-crown-white.webp',
 };
 
-const vipTextureLoader = new TextureLoader();
-
 // Artwork finished loading or failed: release everyone waiting for it
 function settleArt(entry) {
   entry.settled = true;
@@ -980,17 +979,10 @@ const DEFAULT_SHORTS_CROP = new Vector4(0.115, 0.885, 0.185, 0.820);
 // Auto-detect exact fabric bounds inside a 2048x2048 flat-lay shorts PNG so every brand's shorts
 // (whether wide-margin or tight-margin, dark or white with dark contour) map edge-to-edge with
 // their lower-left thigh brand logo centered cleanly on the front left thigh!
-function detectShortsCrop(img) {
-  if (typeof document === 'undefined' || !img) return DEFAULT_SHORTS_CROP.clone();
+function detectShortsCrop(data) { // 256x256 RGBA pixels
   try {
     const w = 256;
     const h = 256;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
-    const data = g.getImageData(0, 0, w, h).data;
 
     const isBg = (x, y) => {
       const i = (y * w + x) * 4;
@@ -1073,17 +1065,10 @@ function detectShortsCrop(img) {
 
 // Auto-detect exact fabric torso bounds inside a 2048x2048 flat-lay PNG so white/transparent outer
 // margins (like Victor Solar Wave / Thunderbolt / Yonex Tour) never bleed as a white band at the hem.
-function detectJerseyCrop(img) {
-  if (typeof document === 'undefined' || !img) return DEFAULT_JERSEY_CROP.clone();
+function detectJerseyCrop(data) { // 256x256 RGBA pixels
   try {
     const w = 256;
     const h = 256;
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, w, h);
-    const data = g.getImageData(0, 0, w, h).data;
 
     const cIdx = (2 * w + 2) * 4;
     const bgR = data[cIdx];
@@ -1162,125 +1147,21 @@ function detectJerseyCrop(img) {
   }
 }
 
-// Process a 2048x2048 flat-lay garment PNG at high resolution (1024x1024) using BFS flood-fill
-// strictly from the 4 outer borders so internal white stitching/logos on black shorts & jerseys
-// are NEVER touched, then erode/defringe 1px along the exterior outline and bleed fabric color
-// outward into the exterior background so WebGL mipmaps never produce white speckles or fringes!
-function buildDefringedFlatLayTexture(img) {
-  if (typeof document === 'undefined' || !img) return null;
-  try {
-    const S = 1024;
-    const c = document.createElement('canvas');
-    c.width = S;
-    c.height = S;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, 0, 0, S, S);
-    const im = g.getImageData(0, 0, S, S);
-    const d = im.data;
-    const total = S * S;
-    const bg = new Uint8Array(total);
-    const queue = new Int32Array(total);
-    let head = 0;
-    let tail = 0;
-
-    const isOuterBg = (idx) => {
-      const o = idx * 4;
-      if (d[o + 3] < 32) return true;
-      const r = d[o];
-      const gr = d[o + 1];
-      const b = d[o + 2];
-      const minC = Math.min(r, gr, b);
-      const maxC = Math.max(r, gr, b);
-      return minC > 224 && maxC - minC < 24;
-    };
-
-    const pushBg = (x, y) => {
-      const idx = y * S + x;
-      if (bg[idx] || !isOuterBg(idx)) return;
-      bg[idx] = 1;
-      queue[tail++] = idx;
-    };
-
-    for (let x = 0; x < S; x++) {
-      pushBg(x, 0);
-      pushBg(x, S - 1);
-    }
-    for (let y = 0; y < S; y++) {
-      pushBg(0, y);
-      pushBg(S - 1, y);
-    }
-
-    // 1) BFS flood-fill exterior white background only (stops cleanly at the garment outline)
-    while (head < tail) {
-      const idx = queue[head++];
-      const x = idx % S;
-      const y = (idx - x) / S;
-      if (x > 0) pushBg(x - 1, y);
-      if (x < S - 1) pushBg(x + 1, y);
-      if (y > 0) pushBg(x, y - 1);
-      if (y < S - 1) pushBg(x, y + 1);
-    }
-
-    // 2) Erode / defringe 1px inward along the exterior boundary to strip white anti-aliasing halos
-    const erodeList = [];
-    for (let y = 1; y < S - 1; y++) {
-      for (let x = 1; x < S - 1; x++) {
-        const idx = y * S + x;
-        if (bg[idx]) continue;
-        if (bg[idx - 1] || bg[idx + 1] || bg[idx - S] || bg[idx + S]) {
-          erodeList.push(idx);
-        }
-      }
-    }
-    for (let i = 0; i < erodeList.length; i++) bg[erodeList[i]] = 1;
-
-    // 3) Outward BFS color bleed: fill exterior bg pixels with nearest clean interior fabric color
-    //    so bilinear/trilinear mipmap taps near hems or between shorts legs never mix with white!
-    head = 0;
-    tail = 0;
-    const filled = new Uint8Array(total);
-    for (let y = 1; y < S - 1; y++) {
-      for (let x = 1; x < S - 1; x++) {
-        const idx = y * S + x;
-        if (bg[idx]) continue;
-        filled[idx] = 1;
-        if (bg[idx - 1] || bg[idx + 1] || bg[idx - S] || bg[idx + S]) {
-          queue[tail++] = idx;
-        }
-      }
-    }
-    while (head < tail) {
-      const srcIdx = queue[head++];
-      const so = srcIdx * 4;
-      const sr = d[so];
-      const sg = d[so + 1];
-      const sb = d[so + 2];
-      const x = srcIdx % S;
-      const y = (srcIdx - x) / S;
-      const spread = (nx, ny) => {
-        const ni = ny * S + nx;
-        if (filled[ni]) return;
-        filled[ni] = 1;
-        const no = ni * 4;
-        d[no] = sr;
-        d[no + 1] = sg;
-        d[no + 2] = sb;
-        d[no + 3] = 255;
-        queue[tail++] = ni;
-      };
-      if (x > 0) spread(x - 1, y);
-      if (x < S - 1) spread(x + 1, y);
-      if (y > 0) spread(x, y - 1);
-      if (y < S - 1) spread(x, y + 1);
-    }
-
-    g.putImageData(im, 0, 0);
-    const tex = new CanvasTexture(c);
-    tex.flipY = true;
-    return registerTexture(tex);
-  } catch {
-    return null;
-  }
+// Loads garment artwork into a cache entry, then tells everyone wearing it.
+function loadGarment(entry, url, detectCrop) {
+  if (typeof window === 'undefined') return;
+  flatLayArt(url)
+    .then(({ canvas, small }) => {
+      entry.crop = detectCrop(small);
+      const tex = new CanvasTexture(canvas);
+      tex.flipY = true;
+      entry.texture = registerTexture(tex);
+      entry.ready = true;
+      for (const fn of entry.listeners) fn(entry.texture, entry.crop);
+      entry.listeners.clear();
+    })
+    .catch((err) => console.warn(`Failed to load garment artwork ${url}:`, err))
+    .finally(() => settleArt(entry));
 }
 
 function getVipJerseyAsset(vipKey) {
@@ -1297,35 +1178,7 @@ function getVipJerseyAsset(vipKey) {
     listeners: new Set(),
   };
 
-  if (typeof window !== 'undefined') {
-    const tex = vipTextureLoader.load(
-      spec.url,
-      (loaded) => {
-        entry.crop = detectJerseyCrop(loaded.image);
-        const cleanTex = buildDefringedFlatLayTexture(loaded.image);
-        if (cleanTex) {
-          trackedTextures.delete(loaded);
-          loaded.dispose();
-          entry.texture = cleanTex;
-        } else {
-          registerTexture(loaded);
-          entry.texture = loaded;
-        }
-        entry.ready = true;
-        for (const fn of entry.listeners) fn(entry.texture, entry.crop);
-        entry.listeners.clear();
-        settleArt(entry);
-      },
-      undefined,
-      (err) => {
-        console.warn(`Failed to load VIP jersey texture ${spec.url}:`, err);
-        settleArt(entry);
-      },
-    );
-    registerTexture(tex);
-    entry.texture = tex;
-  }
-
+  loadGarment(entry, spec.url, detectJerseyCrop);
   vipAssetCache.set(vipKey, entry);
   return entry;
 }
@@ -1344,35 +1197,7 @@ function getVipShortsAsset(shortsKey) {
     listeners: new Set(),
   };
 
-  if (typeof window !== 'undefined') {
-    const tex = vipTextureLoader.load(
-      url,
-      (loaded) => {
-        entry.crop = detectShortsCrop(loaded.image);
-        const cleanTex = buildDefringedFlatLayTexture(loaded.image);
-        if (cleanTex) {
-          trackedTextures.delete(loaded);
-          loaded.dispose();
-          entry.texture = cleanTex;
-        } else {
-          registerTexture(loaded);
-          entry.texture = loaded;
-        }
-        entry.ready = true;
-        for (const fn of entry.listeners) fn(entry.texture, entry.crop);
-        entry.listeners.clear();
-        settleArt(entry);
-      },
-      undefined,
-      (err) => {
-        console.warn(`Failed to load VIP shorts texture ${url}:`, err);
-        settleArt(entry);
-      },
-    );
-    registerTexture(tex);
-    entry.texture = tex;
-  }
-
+  loadGarment(entry, url, detectShortsCrop);
   vipShortsCache.set(shortsKey, entry);
   return entry;
 }
@@ -1695,7 +1520,8 @@ function getShoeAsset(shoesId) {
   entry = { texture: null, ready: false, listeners: new Set() };
   shoeAssetCache.set(shoesId, entry);
   const img = new Image();
-  img.onload = () => {
+  img.onload = async () => {
+    await img.decode?.().catch(() => {}); // decode off the main thread
     entry.texture = buildShoeTexture(img, brand);
     entry.ready = Boolean(entry.texture);
     if (entry.ready) for (const fn of entry.listeners) fn(entry.texture);
@@ -2391,46 +2217,33 @@ function ensureSmoothVertexNormals(geometry, force = false) {
   geometry.setAttribute('normal', new BufferAttribute(normals, 3));
 }
 
-function extractGlbTextures(glbRoot) {
-  const out = { map: null, normalMap: null, roughnessMap: null };
-  if (!glbRoot) return out;
-  glbRoot.traverse((o) => {
-    if (!o.isMesh || !o.material) return;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats) {
-      if (!out.map && m.map) out.map = m.map;
-      if (!out.normalMap && m.normalMap) out.normalMap = m.normalMap;
-      if (!out.roughnessMap && m.roughnessMap) out.roughnessMap = m.roughnessMap;
-    }
-  });
-  if (out.map) registerTexture(out.map);
-  return out;
-}
-
 export function loadPlayerModel() {
   if (cachedTemplate) return Promise.resolve(cachedTemplate);
   if (loadPromise) return loadPromise;
 
   const fbxLoader = new FBXLoader();
-  const gltfLoader = new GLTFLoader();
 
   const loadFbx = new Promise((resolve, reject) => {
     fbxLoader.load(FBX_URL, resolve, undefined, reject);
   });
-  const loadGlb = new Promise((resolve) => {
-    gltfLoader.load(
-      GLB_URL,
-      (gltf) => resolve(gltf?.scene || null),
+  const loadSkin = new Promise((resolve) => {
+    new TextureLoader().load(
+      SKIN_URL,
+      (tex) => {
+        tex.flipY = false; // the UVs below follow the glTF convention
+        tex.wrapS = RepeatWrapping;
+        tex.wrapT = RepeatWrapping;
+        resolve(registerTexture(tex));
+      },
       undefined,
       () => resolve(null),
     );
   });
 
-  loadPromise = Promise.all([loadFbx, loadGlb])
-    .then(([fbx, glbScene]) => {
-      const glbTex = extractGlbTextures(glbScene);
+  loadPromise = Promise.all([loadFbx, loadSkin])
+    .then(([fbx, skin]) => {
       let baseImg = null;
-      let fallbackMap = glbTex.map || null;
+      let fallbackMap = skin;
 
       fbx.traverse((o) => {
         if (!o.isMesh) return;
@@ -2438,19 +2251,17 @@ export function loadPlayerModel() {
         ensureSmoothVertexNormals(o.geometry, leveled);
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         const missingMap = mats.every((m) => !m || !m.map);
-        if (missingMap && glbTex.map) {
+        if (missingMap && skin) {
           // Flip FBX V once to match glTF flipY=false UV space cleanly across all browsers
           const uv = o.geometry?.attributes?.uv;
           if (uv) {
             for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
             uv.needsUpdate = true;
           }
-          if (!baseImg) baseImg = captureBaseImageData(glbTex.map);
+          if (!baseImg) baseImg = captureBaseImageData(skin);
           o.material = new MeshStandardMaterial({
             color: 0xffffff,
-            map: registerTexture(glbTex.map),
-            normalMap: glbTex.normalMap || null,
-            roughnessMap: null,
+            map: skin,
             roughness: 0.75,
             metalness: 0.0,
           });
@@ -2520,8 +2331,21 @@ export function loadPlayerModel() {
   return loadPromise;
 }
 
+// Uniforms of the umpire and the other officials (see renderer3d.js)
+export const UNIFORM_WHITE = { shirt: '#f8fafc', shirtAccent: '#1e3a8a', shirtAccent2: '#dc2626', shorts: '#1e293b', shoe: '#f8fafc' };
+export const UNIFORM_SKY = { ...UNIFORM_WHITE, shirt: '#38bdf8', shirtAccent2: '#f8fafc' };
+
 if (typeof window !== 'undefined') {
-  loadPlayerModel().catch(() => {});
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
+  loadPlayerModel()
+    .then((tpl) => {
+      // Dye the officials' uniforms while the lobby is idle, so opening a match does not have to
+      idle(() => {
+        getDynamicKitTexture(tpl, { ...UNIFORM_WHITE, isUmpire: true });
+        idle(() => getDynamicKitTexture(tpl, { ...UNIFORM_SKY, isUmpire: true }));
+      });
+    })
+    .catch(() => {});
 }
 
 // ------------------------------------------------------------------ Bone Finder & Bind-Pose Capture

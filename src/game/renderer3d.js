@@ -46,7 +46,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF, NET_H, SHORT_SERVICE, DOUBLES_LONG_SERVICE, SINGLES_Z, DOUBLES_Z } from './physics.js';
 import { SHOT_INFO } from './shots.js';
-import { PlayerRig, gearLook, stagePose, setMaxAnisotropy } from './athleteRig.js';
+import { UNIFORM_SKY, UNIFORM_WHITE, PlayerRig, gearLook, stagePose, setMaxAnisotropy } from './athleteRig.js';
 import { drawCountryFlag } from './flags.js';
 
 export { PlayerRig, PlayerRig as Athlete, gearLook, stagePose };
@@ -1065,6 +1065,76 @@ function prepCrowdPart(geo) {
   return g;
 }
 
+// Simplified spectators (about 1/4 of the triangles, same silhouette): on phones, and on computers
+// that cannot keep up. In the stands they are only a few dozen pixels tall.
+function buildCrowdGeometriesLite() {
+  const merge = (parts) => {
+    const list = parts.map(prepCrowdPart);
+    const g = mergeGeometries(list, false);
+    for (const p of list) p.dispose();
+    return g;
+  };
+  const sides = (make) => [-1, 1].flatMap(make);
+
+  const pelvis = new SphereGeometry(0.13, 6, 4);
+  pelvis.scale(1.25, 0.64, 0.8);
+  pelvis.translate(0, 0.085, -0.02);
+  const legsGeo = merge([pelvis, ...sides((sx) => {
+    const thigh = new CylinderGeometry(0.068, 0.057, 0.38, 5, 1, true);
+    thigh.rotateX(Math.PI / 2);
+    thigh.translate(sx * 0.092, 0.095, 0.15);
+    const calf = new CylinderGeometry(0.056, 0.038, 0.42, 5);
+    calf.translate(sx * 0.092, -0.07, 0.305);
+    const shoe = new SphereGeometry(0.05, 5, 3);
+    shoe.scale(0.75, 0.6, 1.7);
+    shoe.translate(sx * 0.092, -0.255, 0.355);
+    return [thigh, calf, shoe];
+  })]);
+
+  const trunk = new LatheGeometry([
+    new Vector2(0.125, -0.15),
+    new Vector2(0.120, -0.04),
+    new Vector2(0.160, 0.14),
+    new Vector2(0.148, 0.20),
+    new Vector2(0.060, 0.245),
+  ], 8);
+  trunk.scale(1.16, 1.0, 0.78);
+  const torsoGeo = merge([trunk, ...sides((sx) => {
+    const sleeve = new CylinderGeometry(0.056, 0.048, 0.19, 5);
+    sleeve.rotateZ(sx * 0.24);
+    sleeve.translate(sx * 0.186, 0.145, 0);
+    return [sleeve];
+  })]);
+
+  const neck = new CylinderGeometry(0.042, 0.052, 0.09, 5, 1, true);
+  neck.translate(0, -0.085, -0.006);
+  const cranium = new SphereGeometry(0.094, 8, 6);
+  cranium.scale(0.9, 1.12, 0.98);
+  cranium.translate(0, 0.002, 0.002);
+  const headGeo = merge([neck, cranium]);
+
+  const crown = new SphereGeometry(0.103, 8, 3, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  crown.scale(0.95, 1.05, 1.02);
+  crown.translate(0, 0.018, -0.006);
+  const backHair = new SphereGeometry(0.095, 7, 3, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  backHair.rotateX(-0.95);
+  backHair.translate(0, 0.005, -0.018);
+  const hairGeo = merge([crown, backHair]);
+
+  const buildArm = (sx) => {
+    const upper = new CylinderGeometry(0.039, 0.033, 0.17, 5, 1, true);
+    upper.rotateZ(sx * 0.14);
+    upper.translate(sx * 0.012, -0.08, 0);
+    const forearm = new CylinderGeometry(0.033, 0.026, 0.19, 5, 1, true);
+    forearm.rotateX(-0.62);
+    forearm.translate(sx * 0.016, -0.222, 0.052);
+    const hand = new SphereGeometry(0.032, 4, 3);
+    hand.translate(sx * 0.012, -0.292, 0.104);
+    return merge([upper, forearm, hand]);
+  };
+  return { legsGeo, torsoGeo, headGeo, hairGeo, armLGeo: buildArm(1), armRGeo: buildArm(-1) };
+}
+
 function buildCrowdGeometries() {
   // 1) Seated human lower body: sculpted hips/pelvis + bent thighs + knees + calves + shoes (static matrix!)
   const legParts = [];
@@ -1215,12 +1285,19 @@ function buildCrowdGeometries() {
 
 // ------------------------------------------------------------------ renderer
 
+// Automatic quality: when a device cannot keep up, lower the resolution step by step, as long as that
+// really helps. Remembered for the next match of this visit.
+const PIXEL_STEPS = [1, 0.85, 0.72, 0.6];
+const SLOW_FRAME_MS = 21; // below about 48 frames a second
+const auto = { step: 0, lite: isMobile, locked: false };
+
 export class Renderer3D {
   constructor(container) {
     this.container = container;
     const dprCap = isMobile ? 1.5 : 2;
     this.dprCap = dprCap;
     this.gl = new WebGLRenderer({ antialias: !isMobile || (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance' });
+    this.gl.debug.checkShaderErrors = import.meta.env.DEV; // the check blocks until every shader is compiled
     this.gl.outputColorSpace = SRGBColorSpace;
     this.gl.toneMapping = ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.3;
@@ -1262,9 +1339,12 @@ export class Renderer3D {
     this.landMark = null;
     this.prevReplay = false;
 
+    this.speed = { last: 0, sum: 0, n: 0, from: performance.now() + 5000, before: 0 };
+    this.warmT0 = 0; // when shader preparation started
+    this.warm = false;
+    this.frameNo = 0;
+    this.athletes = []; // filled by setPlayers()
     this.buildScene();
-    this.athletes = [];
-    this.setPlayers(this.names, this.colors);
   }
 
   // looks[i] (optional): { shirt, shorts, shoes, racket, racketAccent } colours from equipped gear
@@ -1310,11 +1390,77 @@ export class Renderer3D {
     this.digitalBoard?.setNames(boardNames, opts.teamCountries);
   }
 
+  pixelRatio() {
+    return Math.max(0.75, Math.min(this.askedDpr || 1, this.dprCap) * PIXEL_STEPS[auto.step]);
+  }
+
+  // Crowd detail and shadow rate; cheap to switch during a match.
+  applyLite() {
+    this.gl.shadowMap.autoUpdate = !(auto.lite && auto.step > 0);
+    if (this.crowdLite === auto.lite) return;
+    this.crowdLite = auto.lite;
+    const g = auto.lite ? buildCrowdGeometriesLite() : buildCrowdGeometries();
+    const layers = [this.crowdLegs, this.crowdTorsos, this.crowdHeads, this.crowdHair, this.crowdArmsL, this.crowdArmsR];
+    [g.legsGeo, g.torsoGeo, g.headGeo, g.hairGeo, g.armLGeo, g.armRGeo].forEach((geo, i) => {
+      layers[i].geometry.dispose();
+      layers[i].geometry = geo;
+    });
+  }
+
+  // Averages two seconds of frames at a time and lowers the quality one step when they are slow.
+  watchSpeed() {
+    const s = this.speed;
+    const now = performance.now();
+    const gap = now - s.last;
+    s.last = now;
+    if (gap > 250 || now < s.from) {
+      s.sum = s.n = 0; // just opened, tab hidden, or a one-off stall
+      return;
+    }
+    s.sum += gap;
+    s.n++;
+    if (s.sum < 2000) return;
+    const avg = s.sum / s.n;
+    s.sum = s.n = 0;
+    if (s.before) {
+      // No real gain: the screen or the processor is the limit, so give the sharpness back.
+      const helped = avg < s.before * 0.93;
+      s.before = 0;
+      if (!helped) {
+        auto.step--;
+        auto.locked = true;
+        this.gl.setPixelRatio(this.pixelRatio());
+        this.applyLite();
+        return;
+      }
+    }
+    if (auto.locked || avg < SLOW_FRAME_MS || auto.step >= PIXEL_STEPS.length - 1) return;
+    auto.step++;
+    auto.lite = true;
+    s.before = avg;
+    s.from = now + 600;
+    this.gl.setPixelRatio(this.pixelRatio());
+    this.applyLite();
+  }
+
+  // Shaders compile in the background on the first frames; drawing before they are done would freeze.
+  shadersReady() {
+    if (this.warm) return true;
+    const now = performance.now();
+    if (!this.warmT0) {
+      this.warmT0 = now;
+      this.gl.compile(this.scene, this.camera);
+      return false;
+    }
+    this.warm = now - this.warmT0 > 2500 || this.gl.info.programs.every((p) => p.isReady());
+    return this.warm;
+  }
+
   resize(w, h, dpr) {
     this.w = Math.max(1, w);
     this.h = Math.max(1, h);
-    const pr = Math.min(dpr, this.dprCap);
-    this.gl.setPixelRatio(pr);
+    this.askedDpr = dpr;
+    this.gl.setPixelRatio(this.pixelRatio());
     this.gl.setSize(this.w, this.h, false);
     this.gl.domElement.style.width = `${this.w}px`;
     this.gl.domElement.style.height = `${this.h}px`;
@@ -1585,7 +1731,8 @@ export class Renderer3D {
 
     // Sculpted seated low-poly human spectators (6 InstancedMesh layers -> locked 60 FPS!)
     const nCrowd = occupied.length;
-    const crowdGeos = buildCrowdGeometries();
+    this.crowdLite = auto.lite;
+    const crowdGeos = auto.lite ? buildCrowdGeometriesLite() : buildCrowdGeometries();
     const legM = new MeshStandardMaterial({ roughness: 0.86, metalness: 0.0 });
     const torsoM = new MeshStandardMaterial({ roughness: 0.76, metalness: 0.0 });
     const headM = new MeshStandardMaterial({ roughness: 0.75, metalness: 0.0 });
@@ -1826,11 +1973,7 @@ export class Renderer3D {
     this.umpire = new PlayerRig({
       name: 'UMPIRE',
       color: '#f8fafc',
-      shirt: '#f8fafc',
-      shirtAccent: '#1e3a8a',
-      shirtAccent2: '#dc2626',
-      shorts: '#1e293b',
-      shoe: '#f8fafc',
+      ...UNIFORM_WHITE,
       racket: false,
       isUmpire: true,
     });
@@ -1849,7 +1992,7 @@ export class Renderer3D {
     const chairAssets = createOfficialChairAssets();
     this.officials = [];
     const lowSeatRigY = 0.0;
-    const addOfficial = (x, z, chairYaw, role, uniformOpts = {}) => {
+    const addOfficial = (x, z, chairYaw, role, uniform) => {
       const ch = buildLowJudgeChair(chairAssets);
       ch.position.set(x, 0, z);
       ch.rotation.y = chairYaw;
@@ -1857,12 +2000,8 @@ export class Renderer3D {
 
       const rig = new PlayerRig({
         name: role.toUpperCase(),
-        color: uniformOpts.shirt || '#f8fafc',
-        shirt: uniformOpts.shirt || '#f8fafc',
-        shirtAccent: uniformOpts.shirtAccent || '#1e3a8a',
-        shirtAccent2: uniformOpts.shirtAccent2 || '#dc2626',
-        shorts: '#1e293b',
-        shoe: '#f8fafc',
+        color: uniform.shirt,
+        ...uniform,
         racket: false,
         isUmpire: true,
         castShadow: !isMobile || role === 'service' || role === 'scorer',
@@ -1895,11 +2034,9 @@ export class Renderer3D {
       return entry;
     };
 
-    const skyUniform = { shirt: '#38bdf8', shirtAccent: '#1e3a8a', shirtAccent2: '#f8fafc' };
-    const whiteUniform = { shirt: '#f8fafc', shirtAccent: '#1e3a8a', shirtAccent2: '#dc2626' };
 
     // 1) Service Judge seated opposite the Main Umpire at the right net post
-    addOfficial(0, DOUBLES_Z + 1.35, Math.PI, 'service', skyUniform);
+    addOfficial(0, DOUBLES_Z + 1.35, Math.PI, 'service', UNIFORM_SKY);
 
     // 2) Manual Flip Scoreboard Table + Scorekeeper Official right beside the net (right sideline)
     const scorerYaw = Math.PI + 0.34; // angled toward court & player camera for clear scoreboard view
@@ -1914,15 +2051,15 @@ export class Renderer3D {
     const seatBackOff = 0.56;
     const scorerX = deskX - Math.sin(scorerYaw) * seatBackOff;
     const scorerZ = deskZ - Math.cos(scorerYaw) * seatBackOff;
-    this.scorerOfficial = addOfficial(scorerX, scorerZ, scorerYaw, 'scorer', skyUniform);
+    this.scorerOfficial = addOfficial(scorerX, scorerZ, scorerYaw, 'scorer', UNIFORM_SKY);
 
     // 3) 4 Line Judges seated neatly at the baseline / sideline corners inside the BWF corridor
-    addOfficial(HALF + 1.15, -DOUBLES_Z - 1.10, -Math.PI * 0.34, 'line', whiteUniform);
-    addOfficial(HALF + 1.15, DOUBLES_Z + 1.10, -Math.PI * 0.66, 'line', whiteUniform);
+    addOfficial(HALF + 1.15, -DOUBLES_Z - 1.10, -Math.PI * 0.34, 'line', UNIFORM_WHITE);
+    addOfficial(HALF + 1.15, DOUBLES_Z + 1.10, -Math.PI * 0.66, 'line', UNIFORM_WHITE);
     // On touch screens the near pair would sit right under the joystick and the stroke buttons
     if (!isMobile && !window.matchMedia?.('(pointer: coarse)').matches) {
-      addOfficial(-HALF + 0.45, -DOUBLES_Z - 1.65, 0.48, 'line', whiteUniform);
-      addOfficial(-HALF + 0.45, DOUBLES_Z + 1.65, Math.PI - 0.48, 'line', whiteUniform);
+      addOfficial(-HALF + 0.45, -DOUBLES_Z - 1.65, 0.48, 'line', UNIFORM_WHITE);
+      addOfficial(-HALF + 0.45, DOUBLES_Z + 1.65, Math.PI - 0.48, 'line', UNIFORM_WHITE);
     }
 
     // court markers: player rings, landing marks, service court, prediction
@@ -2201,7 +2338,10 @@ export class Renderer3D {
     for (const t of this.ledBoards) t.offset.x = (t.offset.x + dt * 0.035) % 1;
     this.updateCamera(engine, players, sh, frame, replay, dt, opts.camMode || 'team0');
 
-    this.gl.render(this.scene, this.camera);
+    this.watchSpeed();
+    this.frameNo++;
+    if (!this.gl.shadowMap.autoUpdate) this.gl.shadowMap.needsUpdate = (this.frameNo & 1) === 0;
+    if (this.shadersReady()) this.gl.render(this.scene, this.camera);
     this.drawOverlay(engine, sh, frame, replay, dt);
     this.excite = Math.max(0.08, this.excite - dt * 0.03);
   }
