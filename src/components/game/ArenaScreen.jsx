@@ -7,6 +7,7 @@ const QUICK_TABS = [
   { id: 'practice', label: 'Tập luyện', icon: 'shuttle' },
   { id: 'shop', label: 'Cửa hàng', icon: 'cart' },
   { id: 'online', label: 'Online', icon: 'globe' },
+  { id: 'club', label: 'CLB', icon: 'users' },
   { id: 'leaderboard', label: 'BXH', icon: 'chart' },
 ];
 

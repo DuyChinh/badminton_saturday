@@ -12,6 +12,7 @@ import ArenaScreen from '../components/game/ArenaScreen';
 import TournamentScreen from '../components/game/TournamentScreen';
 import PracticeScreen from '../components/game/PracticeScreen';
 import OnlineLobbyScreen from '../components/game/OnlineLobbyScreen';
+import ClubScreen from '../components/game/ClubScreen';
 import ProfileScreen from '../components/game/ProfileScreen';
 import MatchHistoryScreen from '../components/game/MatchHistoryScreen';
 import TournamentAwardsModal from '../components/game/TournamentAwardsModal';
@@ -155,6 +156,9 @@ export default function GamePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [pendingRoom, setPendingRoom] = useState(() => (searchParams.get('room') || '').toUpperCase() || null);
   const [pendingWatch, setPendingWatch] = useState(() => (searchParams.get('watch') || '').trim() || null);
+  // Player clubs: an invite code from /game?club=CODE, and the last club the server said has changed.
+  const [clubCode, setClubCode] = useState(() => (searchParams.get('club') || '').trim().toUpperCase().slice(0, 6) || null);
+  const [clubChange, setClubChange] = useState(null);
   const [nickOpen, setNickOpen] = useState(false);
   // Shop: catalog for everyone, plus coins / owned / equipped for the current player.
   const [shop, setShop] = useState(null);
@@ -479,6 +483,7 @@ export default function GamePage() {
         );
       },
       lobby: (d) => setLobby(d),
+      'club:changed': (d) => setClubChange(d),
       'session:replaced': () => {
         replaced = true;
         toast.error('Bạn vừa mở game ở tab khác.');
@@ -509,6 +514,7 @@ export default function GamePage() {
           matchType: isDbl ? 'doubles' : 'singles',
           key: `${start.id}-${Date.now()}`,
           online: { socket, start },
+          roundLabel: start.cup ? `${start.cup.name} · ${start.cup.round}` : null,
           partner: partner ? { name: partner.name, avatarUrl: partner.avatarUrl, rating: partner.rating } : null,
           opponent: { name: opp?.name || 'Đối thủ', avatarUrl: opp?.avatarUrl, rating: opp?.rating },
           opponent2: opp2 ? { name: opp2.name, avatarUrl: opp2.avatarUrl, rating: opp2.rating } : null,
@@ -600,6 +606,16 @@ export default function GamePage() {
       });
     });
   }, [pendingWatch, hasPlayer, conn, setSearchParams, setModal]);
+
+  // Opened from a shared /game?club=CODE link: show the club screen with the code filled in.
+  useEffect(() => {
+    if (!clubCode) return;
+    autoTrainedRef.current = true; // the invite comes first, the tutorial can wait
+    setSearchParams({}, { replace: true });
+    setModal('club');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Live countdowns for matchmaking and invites.
   useEffect(() => {
     if (!searching && !incoming && !outgoing) return undefined;
@@ -929,6 +945,15 @@ export default function GamePage() {
     });
   };
 
+  const playCupMatch = (cupId, matchId) => {
+    const s = socketRef.current;
+    if (!s?.connected) return toast.error('Chưa kết nối được máy chủ game');
+    s.emit('cup:play', { cupId, matchId }, (r) => {
+      if (!r?.ok) toast.error(r?.message || 'Không gọi được đối thủ');
+      else if (!r.started) setOutgoing({ id: r.id, to: r.to, until: Date.now() + r.ttl });
+    });
+  };
+
   const createRoom = (roomMatchType = 'singles') => {
     if (!hasPlayer) {
       setGate({});
@@ -1113,6 +1138,7 @@ export default function GamePage() {
     const spectateMatchId = wasSpectate ? active?.online?.start?.id : null;
     const finishedTourId = active?.tournamentId;
     const wasPractice = !!active?.isPractice;
+    const wasCup = !!active?.online?.start?.cup;
     if (wasSpectate && spectateMatchId) {
       socketRef.current?.emit('spectate:leave', { matchId: spectateMatchId });
     }
@@ -1120,7 +1146,9 @@ export default function GamePage() {
     loadMe();
     loadBoard();
     loadShop();
-    if (wasSpectate) {
+    if (wasCup && !wasSpectate) {
+      setModal('club');
+    } else if (wasSpectate) {
       setModal('online');
     } else if (finishedTourId && result) {
       handleTournamentResult(finishedTourId, result);
@@ -1277,12 +1305,12 @@ export default function GamePage() {
           <Link
             to="/"
             className="hub-pill hub-pill-blue h-10 sm:h-11 px-3 sm:px-4 text-xs sm:text-sm font-black shrink-0"
-            title="Quay lại trang CLB"
+            title="Thoát game, về trang web"
           >
             <svg className="w-4 h-4 shrink-0 text-cyan-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
             </svg>
-            <span className="hub-clb-text hidden sm:inline tracking-wider">CLB</span>
+            <span className="hub-clb-text hidden sm:inline tracking-wider">Thoát</span>
           </Link>
 
           {hasPlayer ? (
@@ -1510,6 +1538,10 @@ export default function GamePage() {
           />
           <span className="hub-side-tile-label">Online</span>
           {others.length > 0 && <span className="hub-side-badge">{others.length}</span>}
+        </button>
+        <button type="button" onClick={() => setModal('club')} className="hub-side-tile" title="Tạo CLB của bạn và tổ chức giải đấu">
+          <span className="hub-side-icon hub-side-glyph"><GameIcon name="users" /></span>
+          <span className="hub-side-tile-label">CLB</span>
         </button>
         <button type="button" onClick={() => setModal('bots')} className="hub-side-tile">
           <img
@@ -1931,6 +1963,34 @@ export default function GamePage() {
         </ArenaScreen>
       )}
 
+      {/* 3B. PLAYER CLUBS & THEIR CUPS FULL SCREEN */}
+      {modal === 'club' && (
+        <ArenaScreen
+          screenId="club"
+          title="Câu lạc bộ"
+          subtitle="Tạo CLB, mời bạn bè và tổ chức giải đấu online"
+          icon={<GameIcon name="users" className="text-amber-300" />}
+          maxWidth="max-w-6xl"
+          {...screenNavProps}
+        >
+          <ClubScreen
+            hasPlayer={hasPlayer}
+            isMember={isMember}
+            myId={myId}
+            headers={guestHeaders(guestPlayer)}
+            lobby={lobby}
+            conn={conn}
+            change={clubChange}
+            inviteCode={clubCode}
+            outgoing={outgoing}
+            onInviteUsed={() => setClubCode(null)}
+            onOpenGate={() => setGate({ pending: () => setModal('club') })}
+            onPlayCupMatch={playCupMatch}
+            onWatchMatch={watchMatch}
+          />
+        </ArenaScreen>
+      )}
+
       {/* 4. LEADERBOARD FULL SCREEN */}
       {modal === 'leaderboard' && (
         <ArenaScreen
@@ -2108,7 +2168,8 @@ export default function GamePage() {
               <TierBadge rating={incoming.from.rating} />
             </div>
             <div className="text-sm text-muted mt-2">
-              thách đấu bạn · {FORMATS[incoming.format]?.label} · {incoming.ranked ? 'tính hạng' : 'giao hữu'}
+              {incoming.cup ? `gọi bạn vào trận ${incoming.cup.round} · ${incoming.cup.name}` : 'thách đấu bạn'} · {FORMATS[incoming.format]?.label}
+              {!incoming.cup && ` · ${incoming.ranked ? 'tính hạng' : 'giao hữu'}`}
             </div>
             <div className="mt-3 h-1.5 rounded-full bg-surface overflow-hidden">
               <div className="h-full bg-primary transition-all" style={{ width: `${Math.max(0, (incoming.until - Date.now()) / incoming.ttl) * 100}%` }} />

@@ -1333,7 +1333,7 @@ export default function MatchView({
               </span>
             )}
             {isDoubles && <span className="rounded bg-sky-400/25 px-1.5 py-0.5 text-[9px] font-extrabold text-sky-200 tracking-wider">ĐÔI 2V2</span>}
-            {isOnline
+            {isOnline && !tournamentRound
               ? (online?.start?.ranked ? 'XẾP HẠNG' : 'GIAO HỮU')
               : tournamentRound
                 ? tournamentRound.toUpperCase()
@@ -1868,7 +1868,7 @@ export default function MatchView({
             )
           ) : tournamentRound && !isPractice ? (
             <button onClick={() => onExit?.(result)} className="btn-primary">
-              Tiếp tục giải đấu
+              {isOnline ? 'Về nhánh đấu' : 'Tiếp tục giải đấu'}
             </button>
           ) : mode === 'bot' ? (
             <>
