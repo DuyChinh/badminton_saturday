@@ -152,8 +152,7 @@ const LoginPage = () => {
           </form>
 
           <p className="mt-7 px-4 py-3.5 rounded-xl bg-surface border border-border-light text-[13.5px] leading-relaxed text-muted m-0">
-            Lần đầu đăng nhập? Tên đăng nhập là tên không dấu, mật khẩu mặc định{' '}
-            <code className="font-mono text-[12.5px] px-1.5 py-0.5 rounded-md bg-card text-main">12345678</code>.
+            Lần đầu đăng nhập? Tên đăng nhập là tên không dấu. Chưa có hoặc quên mật khẩu thì hỏi quản trị viên.
           </p>
         </div>
       </div>

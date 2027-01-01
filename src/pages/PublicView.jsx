@@ -701,9 +701,8 @@ const PublicView = () => {
           <p className="flex-1 m-0">
             <strong className="font-semibold text-main">Mẹo đăng nhập:</strong> đăng nhập để đổi avatar và chỉ thấy giao
             dịch của mình. Tên đăng nhập là tên không dấu (VD: Trần Thế Chiến →{' '}
-            <code className="font-mono text-[13px] px-1.5 py-0.5 rounded-md bg-surface text-main">chientt</code>), mật
-            khẩu mặc định{' '}
-            <code className="font-mono text-[13px] px-1.5 py-0.5 rounded-md bg-surface text-main">12345678</code>.
+            <code className="font-mono text-[13px] px-1.5 py-0.5 rounded-md bg-surface text-main">chientt</code>).
+            Chưa có hoặc quên mật khẩu thì hỏi quản trị viên.
           </p>
           <Link to="/login" className="font-semibold text-primary whitespace-nowrap hover:underline">
             Đăng nhập →

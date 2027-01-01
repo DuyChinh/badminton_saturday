@@ -54,20 +54,14 @@ const Layout = ({ children }) => {
   const { isAuthenticated, logout, user, isAdmin, isScorer } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     setIsMobileMenuOpen(false);
   }, [location.pathname]);
 
-  useEffect(() => {
-    if (user && user.isFirstLogin && user.role === 'user') {
-      setShowPasswordModal(true);
-    } else if (!user) {
-      setShowPasswordModal(false);
-    }
-  }, [user]);
+  // The server refuses everything else until the member has chosen their own password
+  const mustChangePassword = user?.role === 'user' && !!user.isFirstLogin;
 
   const isActive = (to) => (to === '/' ? location.pathname === '/' : location.pathname.startsWith(to));
   const isFullScreenGame = location.pathname.startsWith('/game');
@@ -75,12 +69,7 @@ const Layout = ({ children }) => {
   if (isFullScreenGame) {
     return (
       <div className="min-h-[100dvh] w-full bg-[#071226]">
-        {children}
-        <ChangePasswordModal
-          isOpen={showPasswordModal}
-          onClose={() => setShowPasswordModal(false)}
-          isFirstLogin={user?.isFirstLogin}
-        />
+        {mustChangePassword ? <ChangePasswordModal isOpen isFirstLogin /> : children}
       </div>
     );
   }
@@ -341,11 +330,7 @@ const Layout = ({ children }) => {
         </div>
       </footer>
 
-      <ChangePasswordModal
-        isOpen={showPasswordModal}
-        onClose={() => setShowPasswordModal(false)}
-        isFirstLogin={user?.isFirstLogin}
-      />
+      {mustChangePassword && <ChangePasswordModal isOpen isFirstLogin />}
     </div>
   );
 };

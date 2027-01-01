@@ -1080,13 +1080,15 @@ const AdminDashboard = () => {
                     Mật khẩu
                   </label>
                   <input
-                    type="password"
+                    type="text"
+                    spellCheck={false}
                     value={formPassword}
                     onChange={(e) => setFormPassword(e.target.value)}
                     className="input-field"
-                    placeholder={editingMember ? "(Bỏ trống để giữ nguyên)" : "Mật khẩu cho user..."}
-                    autoComplete="new-password"
+                    placeholder={editingMember ? "(Bỏ trống để giữ nguyên)" : "Ít nhất 8 ký tự"}
+                    autoComplete="off"
                   />
+                  <p className="text-xs text-muted mt-1.5">Mật khẩu tạm: thành viên phải tự đổi khi đăng nhập.</p>
                 </div>
               </div>
               <div>
