@@ -41,7 +41,7 @@ import { FORMATS } from '../game/physics';
 import { findPlayerCountry, pickSameCountryPartner } from '../game/flags';
 import { connectGame, closeGame } from '../game/net';
 import { tierOf } from '../game/ranks';
-import { lookOf } from '../game/gearUtil';
+import { lookOf, STARTER_LOOK } from '../game/gearUtil';
 import { menuAudio } from '../game/menuAudio';
 
 const FORMAT_ORDER = ['quick', 'standard', 'bo3'];
@@ -158,6 +158,7 @@ export default function GamePage() {
   const [nickOpen, setNickOpen] = useState(false);
   // Shop: catalog for everyone, plus coins / owned / equipped for the current player.
   const [shop, setShop] = useState(null);
+  const [shopFailed, setShopFailed] = useState(false);
   const [shirtOrder, setShirtOrder] = useState([]);
   const [switchingShirt, setSwitchingShirt] = useState(false);
   const [inviteFilter, setInviteFilter] = useState('');
@@ -317,7 +318,7 @@ export default function GamePage() {
     api
       .get('/game/shop', { headers: guestHeaders(guestPlayer) })
       .then((r) => setShop(r.data))
-      .catch(() => {});
+      .catch(() => setShopFailed(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasPlayer, guestPlayer?.token]);
 
@@ -338,7 +339,29 @@ export default function GamePage() {
     return total;
   }, [shop?.equipped, shop?.caps, catalog]);
 
-  const myLook = useMemo(() => [lookOf(shop?.equipped, catalog)], [shop?.equipped, catalog]);
+  // What the player wears. Until the server answers, the outfit remembered from last time; null when
+  // there is nothing to go by yet, so the lobby waits instead of showing somebody else's shirt.
+  const lookKey = `game_last_look:${isMember ? user?.id || user?._id : guestPlayer?.id || 'guest'}`;
+  const wornLook = useMemo(() => lookOf(shop?.equipped, catalog), [shop?.equipped, catalog]);
+  const lastLook = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem(lookKey) || 'null');
+    } catch {
+      return null;
+    }
+  }, [lookKey]);
+  useEffect(() => {
+    if (!wornLook) return;
+    try {
+      localStorage.setItem(lookKey, JSON.stringify(wornLook));
+    } catch {
+      /* storage full or blocked: only costs the head start next time */
+    }
+  }, [wornLook, lookKey]);
+  const myLook = useMemo(() => {
+    const look = wornLook || (!shop && lastLook) || (shop || shopFailed ? STARTER_LOOK : null);
+    return look && [look];
+  }, [wornLook, lastLook, shop, shopFailed]);
 
   const setCoins = (c) => setShop((cur) => (cur ? { ...cur, coins: c } : cur));
   const buyItem = async (itemId) => {

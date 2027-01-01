@@ -63,6 +63,18 @@ export function pickContrastingBotGear(playerIds, catalog, seed = 1) {
 }
 
 // slot -> item id map  =>  colours, kit textures, and brand marks the 3D athlete wears.
+// Free starter outfit, for visitors and when the shop cannot be reached.
+export const STARTER_LOOK = {
+  shirtId: 'basic-shirt',
+  shirt: '#F8FAFC',
+  shirtPattern: 'hoa-long',
+  shirtIsStarter: true,
+  shortsId: 'basic-shorts',
+  shortsIsStarter: true,
+  shoesId: 'basic-shoes',
+  shoesIsStarter: true,
+};
+
 export function lookOf(ids, catalog) {
   if (!ids || !catalog) return null;
   const it = (slot) => catalog.get(ids[slot]);

@@ -321,8 +321,9 @@ export class PreviewStage {
 
   // looks: [{ shirt, shorts, shoes, racket, racketAccent } | null], names: [string], colors: [string]
   // The current figures stay until the new artwork is loaded; swapping earlier would flash the
-  // plain stand-in shirt first.
+  // plain stand-in shirt first. looks = null: not known yet, so nothing changes.
   setLooks(looks, names = [], colors = []) {
+    if (!looks) return;
     const token = (this.looksToken = (this.looksToken || 0) + 1);
     const kits = Array.from({ length: this.count }, (_, i) => gearLook(looks?.[i]));
     const show = () => {
@@ -336,7 +337,7 @@ export class PreviewStage {
     loadPlayerModel()?.catch?.(() => {}); // fetch the body meanwhile
     let timer = null;
     const slow = new Promise((done) => {
-      timer = setTimeout(done, this.slots.length ? 8000 : 4000);
+      timer = setTimeout(done, 15000);
     });
     Promise.race([wait, slow]).then(() => {
       clearTimeout(timer);
