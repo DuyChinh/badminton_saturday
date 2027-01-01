@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Tailwind 4 leaves the arrow cursor on buttons: show the hand on everything clickable.
+   In the base layer, so cursor-* classes (not-allowed, wait...) still win. */
+@layer base {
+  :is(button, [role='button'], [role='tab'], summary, select):not(:disabled, [aria-disabled='true']),
+  input:is([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='submit'], [type='button']):not(:disabled),
+  label:has(input:is([type='checkbox'], [type='radio'], [type='file']):not(:disabled)) {
+    cursor: pointer;
+  }
+}
+
 /* ==========================================================================
    Design tokens — "Emerald" palette
    Dark is the designed default; light is its counterpart for the theme toggle.
@@ -5933,3 +5943,5 @@ main:has(.modal-overlay, .site-dialog) { z-index: 60; }
   .row-cards.is-spin td:nth-child(4) { grid-area: 1 / 2; font-size: 16px; text-align: right; }
   .row-cards.is-spin td:nth-child(6) { grid-area: 2 / 2; justify-self: end; }
 }
+
+.shop-card { cursor: pointer; } /* a click anywhere on the card tries the item on */
